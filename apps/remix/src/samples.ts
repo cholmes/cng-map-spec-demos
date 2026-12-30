@@ -29,7 +29,7 @@ export const SAMPLES: MapDocument[] = [
       "h3"
     ],
     "extensions": [
-      "https://raw.githubusercontent.com/cholmes/cng-map-spec/main/extensions/annotations/schema.json"
+      "https://cholmes.github.io/cng-map-spec/extensions/annotations/schema.json"
     ],
     "view": {
       "bbox": [
@@ -1189,7 +1189,7 @@ export const SAMPLES: MapDocument[] = [
       "filters"
     ],
     "extensions": [
-      "https://raw.githubusercontent.com/cholmes/cng-map-spec/main/extensions/filters/schema.json"
+      "https://cholmes.github.io/cng-map-spec/extensions/filters/schema.json"
     ],
     "view": {
       "center": [
@@ -1560,7 +1560,7 @@ export const SAMPLES: MapDocument[] = [
     ],
     "links": [
       {
-        "href": "https://raw.githubusercontent.com/cholmes/cng-map-spec/main/samples/earthquakes-live.map.json",
+        "href": "https://cholmes.github.io/cng-map-spec/samples/earthquakes-live.map.json",
         "rel": "derived_from",
         "type": "application/json",
         "title": "A month of earthquakes, live"
