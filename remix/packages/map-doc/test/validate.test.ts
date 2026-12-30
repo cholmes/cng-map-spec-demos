@@ -4,13 +4,14 @@ import { test } from 'node:test';
 import { parseMapDocument, styleApplies, validateMapDocument } from '../src/validate.ts';
 import type { MapDocument } from '../src/types.ts';
 
-const SPEC_EXAMPLES = '/Users/cholmes/repos/cng-map-spec/examples';
+const SPEC_REPO = '/Users/cholmes/repos/cng-map-spec';
 
 const base = (): MapDocument => ({ map_version: '0.1.0', type: 'Map', title: 'A map' });
 
-test('the spec\'s own examples validate', () => {
-  for (const name of ['simple.map.json', 'remix.map.json']) {
-    const { doc, warnings } = parseMapDocument(readFileSync(`${SPEC_EXAMPLES}/${name}`, 'utf8'));
+test('the spec\'s own documents validate', () => {
+  // samples/ holds the all-real renderable maps, examples/ the teaching docs.
+  for (const name of ['samples/simple.map.json', 'examples/remix.map.json']) {
+    const { doc, warnings } = parseMapDocument(readFileSync(`${SPEC_REPO}/${name}`, 'utf8'));
     assert.equal(doc.type, 'Map');
     // The examples are allowed warnings; they must not error.
     assert.ok(Array.isArray(warnings));
