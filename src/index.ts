@@ -26,8 +26,8 @@ import {
 import { buildBasemapStyle } from './basemap.js';
 import { deliversData, resolveSource } from './sources/index.js';
 import { defaultPortrayal } from './style/defaults.js';
-import { translateStyleLayer, type TranslatedStyleLayer } from './style/translate.js';
-import { buildDeckLayers, type PreparedLayer } from './layers.js';
+import { type TranslatedStyleLayer } from './style/translate.js';
+import { buildDeckLayers, prepareStyleLayers, type PreparedLayer } from './layers.js';
 
 export * from './types.js';
 export { compile, convertLegacyFilter, isLegacyFilter } from './style/expressions.js';
@@ -55,6 +55,7 @@ export {
   bindSourceLayer,
   cachedSelectFeatures,
   layerActiveAtZoom,
+  prepareStyleLayers,
   firstPosition
 } from './layers.js';
 export { selectFeatures, chooseDelivery, supportability, COG_PARAMETERS } from './sources/index.js';
@@ -201,14 +202,7 @@ export async function applyMapDocument(
         resolvedStyle && resolvedStyle.layers.length > 0
           ? resolvedStyle.layers
           : defaultPortrayal(resolved.kind === 'vector-tiles' ? sourceLayerHint : undefined);
-      styleLayers = mlLayers.map((sl) =>
-        translateStyleLayer(sl, {
-          layerId: layer.id,
-          opacity: layer.opacity,
-          visible: layer.visible !== false,
-          paintOverrides: layer['maplibre:paint-overrides']
-        })
-      );
+      styleLayers = prepareStyleLayers(layer, mlLayers);
       for (const t of styleLayers) diagnostics.push(...t.diagnostics);
     } else if (resolved.kind === 'raster-tiles' && layer['maplibre:paint-overrides']) {
       diagnostics.push({

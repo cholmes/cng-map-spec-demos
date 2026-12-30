@@ -1,7 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import type { Feature } from 'geojson';
 
-import { cachedSelectFeatures, layerActiveAtZoom } from '../src/layers.js';
+import {
+  buildDeckLayers,
+  cachedSelectFeatures,
+  layerActiveAtZoom,
+  prepareStyleLayers,
+  type PreparedLayer
+} from '../src/layers.js';
+import type { MapLayer } from '../src/types.js';
 import { translateStyleLayer } from '../src/style/translate.js';
 import type { MapLibreStyleLayer } from '../src/types.js';
 
@@ -79,6 +86,63 @@ describe('cachedSelectFeatures', () => {
     const two = cachedSelectFeatures([poly('a'), poly('b')], t, 4);
     expect(two).not.toBe(one);
     expect(two).toHaveLength(2);
+  });
+});
+
+/**
+ * Regression: counties.map.json's second layer ("Counties named 'Washington'",
+ * `visible: false` in the document) drew nothing when toggled visible. The
+ * Layer Object's `visible` was baked into every translated style layer's
+ * `visible`, which `activeAtZoom` checks; `setLayerVisible` only flips
+ * `PreparedLayer.visible`, so the baked-in false stuck forever.
+ */
+describe('a layer that starts visible:false and is toggled on', () => {
+  const mapLayer = {
+    id: 'counties-large-only',
+    visible: false,
+    source: { type: 'flatgeobuf', href: 'https://example.com/x.fgb' }
+  } as unknown as MapLayer;
+  const styleLayer: MapLibreStyleLayer = {
+    id: 'picked',
+    type: 'fill',
+    filter: ['==', ['get', 'name'], 'Washington'],
+    paint: { 'fill-color': '#d9664e' }
+  };
+
+  it('prepareStyleLayers does not bake the Layer Object visible into style layers', () => {
+    const [t] = prepareStyleLayers(mapLayer, [styleLayer]);
+    expect(t!.visible).toBe(true); // only layout.visibility:'none' may clear this
+  });
+
+  it('still honours layout visibility none', () => {
+    const [t] = prepareStyleLayers(mapLayer, [{ ...styleLayer, layout: { visibility: 'none' } }]);
+    expect(t!.visible).toBe(false);
+  });
+
+  it('draws once the PreparedLayer is toggled visible, and the filter selects', () => {
+    const prepared: PreparedLayer = {
+      layer: mapLayer,
+      resolved: {
+        kind: 'features',
+        data: { features: [poly('Washington'), poly('Lincoln')], diagnostics: [] }
+      },
+      styleLayers: prepareStyleLayers(mapLayer, [styleLayer]),
+      visible: true // the user toggle
+    };
+    const layers = buildDeckLayers([prepared], { zoom: 4, interleaved: false });
+    expect(layers).toHaveLength(1);
+    const data = (layers[0]!.props as { data: Feature[] }).data;
+    expect(data.map((f) => f.properties!.name)).toEqual(['Washington']);
+  });
+
+  it('draws nothing while the PreparedLayer stays hidden', () => {
+    const prepared: PreparedLayer = {
+      layer: mapLayer,
+      resolved: { kind: 'features', data: { features: [poly('Washington')], diagnostics: [] } },
+      styleLayers: prepareStyleLayers(mapLayer, [styleLayer]),
+      visible: false
+    };
+    expect(buildDeckLayers([prepared], { zoom: 4, interleaved: false })).toHaveLength(0);
   });
 });
 
