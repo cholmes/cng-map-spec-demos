@@ -8,8 +8,10 @@ executes the plan.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from pathlib import Path
 
 from qgis_cng_map.core.document import Group, Layer, MapDocument, Source, bbox_2d
+from qgis_cng_map.core.hrefs import local_path
 from qgis_cng_map.core.zoom import scale_range
 
 # What QGIS does with each source type. A type absent from this table is
@@ -26,7 +28,13 @@ SUPPORT = {
     "ogc-tiles": "XYZ layer built from the tileset's item template",
     "pmtiles": "GDAL PMTiles layer (raster), or OGR features (vector)",
     "maplibre-style": "one vector tile layer per tiled source, style converted",
+    "local": "a file beside the document, read by GDAL or OGR",
 }
+
+# Purposes an alternate may declare. A client SHOULD NOT prefer a
+# lower-fidelity or rendered delivery over a readable one unless its
+# capabilities force it, which is what DEMOTED_PURPOSES implements.
+DEMOTED_PURPOSES = ("lower-fidelity", "rendered")
 
 # How well QGIS serves one delivery. The spec lets a client pick a later
 # supported alternate that serves it better, which is what DEGRADED is for.
@@ -49,6 +57,11 @@ def quality(source: Source) -> tuple[int, str]:
     """
     if source.type not in SUPPORT:
         return UNSUPPORTED, f"QGIS has no reader for a {source.type!r} source"
+    if source.type == "local":
+        name = str(source.get("name") or "the local file")
+        if source.href and Path(local_path(source.href)).exists():
+            return NATIVE, f"local file {name!r}, resolved against the document's directory"
+        return DEGRADED, f"the local file {name!r} is not on this machine"
     if source.type == "pmtiles" and str(source.get("data_type") or "") != "raster":
         return DEGRADED, (
             "QGIS has no PMTiles vector tile provider, so GDAL reads the archive as plain "
@@ -59,18 +72,29 @@ def quality(source: Source) -> tuple[int, str]:
     return NATIVE, SUPPORT[source.type]
 
 
+def demoted(source: Source) -> bool:
+    """Return whether a delivery declares a purpose a client should avoid."""
+    return str(source.get("purpose") or "") in DEMOTED_PURPOSES
+
+
 def choose(source: Source) -> tuple[Source, int, int, str]:
     """Return the delivery to draw, its index, its quality, and why.
 
     Index 0 is the canonical source. The walk takes the first delivery QGIS
     draws natively; with none, the first it can draw at all; with none of
-    those, the canonical source, which the caller then skips.
+    those, the canonical source, which the caller then skips. Within each
+    quality rank an entry whose ``purpose`` is ``lower-fidelity`` or
+    ``rendered`` yields to one without — the spec's "SHOULD NOT prefer them
+    over a readable delivery unless capabilities force it". A demoted entry
+    QGIS draws natively still beats a non-demoted one it draws degraded:
+    that is the capability-forced case.
     """
     graded = [(index, item, *quality(item)) for index, item in enumerate(source.deliveries)]
     for wanted in (NATIVE, DEGRADED):
-        for index, item, rank, reason in graded:
-            if rank == wanted:
-                return item, index, rank, reason
+        for avoid_demoted in (True, False):
+            for index, item, rank, reason in graded:
+                if rank == wanted and (not demoted(item) if avoid_demoted else True):
+                    return item, index, rank, reason
     return source, 0, UNSUPPORTED, graded[0][3]
 
 
@@ -159,6 +183,17 @@ def build(document: MapDocument) -> Plan:
             f"The document asks for {document.projection}. QGIS uses it as the project CRS, "
             "but every zoom stays a WebMercatorQuad zoom, so the scale limits are unchanged."
         )
+    if document.interaction is not None and any(
+        value is False for value in document.interaction.values()
+    ):
+        off = ", ".join(
+            sorted(key for key, value in document.interaction.items() if value is False)
+        )
+        plan.notes.append(
+            f"The document switches interaction off ({off}). QGIS is not an embedded viewer "
+            "and has no per-project gesture switches, so interaction is approximated: the "
+            "fields are kept for export only."
+        )
     if document.basemap is not None:
         plan.entries.append(_entry(document.basemap, document, latitude, basemap=True))
     visible = _exclusive_visibility(document)
@@ -208,6 +243,28 @@ def _entry(layer: Layer, document: MapDocument, latitude: float, *, basemap: boo
         entry.notes.append(
             f"{_DEGRADED_NOTE}{reason}. No alternate delivery in the document reads better."
         )
+    if rank != UNSUPPORTED and demoted(drawn):
+        entry.notes.append(
+            f"The drawn delivery declares purpose {drawn.get('purpose')!r}, so the layer is "
+            "approximated: no delivery QGIS reads better was available."
+        )
+    auth = drawn.get("auth") if entry.supported else None
+    if isinstance(auth, dict) and auth.get("scheme") not in (None, "none"):
+        named = f" ({auth.get('name')})" if auth.get("name") else ""
+        entry.notes.append(
+            f"The source declares it needs credentials: scheme {auth.get('scheme')!r}{named}. "
+            "The document carries no secret; supply the credential in QGIS if the request fails."
+        )
+    if layer.highlight:
+        entry.notes.append(
+            "The layer asks for hover highlight, which QGIS has no per-layer concept for; "
+            "the layer is approximated."
+        )
+    if layer.legend is not None and _legend_has_values(layer.legend):
+        entry.notes.append(
+            "The legend carries entry values, which this plugin does not wire to anything; "
+            "they are ignored."
+        )
     if layer.group is not None and group is None:
         entry.notes.append(
             f"Group {layer.group!r} matches no Group Object, so the layer is ungrouped."
@@ -215,6 +272,13 @@ def _entry(layer: Layer, document: MapDocument, latitude: float, *, basemap: boo
     if basemap and (layer.minzoom is not None or layer.maxzoom is not None):
         entry.notes.append("minzoom and maxzoom are ignored on the basemap, per the spec.")
     return entry
+
+
+def _legend_has_values(legend: dict) -> bool:
+    entries = legend.get("entries")
+    if not isinstance(entries, list):
+        return False
+    return any(isinstance(item, dict) and "values" in item for item in entries)
 
 
 def _exclusive_visibility(document: MapDocument) -> dict[str, bool]:
@@ -239,7 +303,7 @@ def with_discovery(entry: Entry, source: Source, label: str) -> bool:
     Discovered deliveries rank after the document's own, so this only
     replaces a delivery QGIS draws worse. Returns whether it was used.
     """
-    rank, reason = quality(source)
+    rank, _ = quality(source)
     chosen, _reason = quality(entry.drawn)
     if rank >= chosen or rank == UNSUPPORTED:
         return False

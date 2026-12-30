@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Any
 
 from qgis.core import (
@@ -61,6 +62,8 @@ def build(source: Source, title: str) -> Built:
         return _features(source, title)
     if kind == "pmtiles":
         return _pmtiles(source, title)
+    if kind == "local":
+        return _local(source, title)
     raise LayerError(f"This plugin has no reader for a {kind!r} source.")
 
 
@@ -299,6 +302,35 @@ def _pmtiles(source: Source, title: str) -> Built:
             "source.alternates) would render natively.",
         ],
     )
+
+
+def _local(source: Source, title: str) -> Built:
+    """Open a ``local`` source: the file named beside the document.
+
+    The parser resolved ``name`` against the document's directory into
+    ``href``; a file that is not there fails with the name, so the reader is
+    told which file to re-supply.
+
+    Raises:
+        LayerError: The file is not on this machine, or QGIS cannot read it.
+    """
+    from qgis_cng_map.core.hrefs import local_path
+
+    name = str(source.get("name") or "")
+    path = local_path(source.href) if source.href else None
+    if not path or not Path(path).exists():
+        raise LayerError(
+            f"The local file {name or '(unnamed)'!r} is not on this machine; the document "
+            "expects the reader to supply it."
+        )
+    if extension(path) in {"tif", "tiff", "png", "jpg", "jpeg", "webp"}:
+        raster = QgsRasterLayer(path, title, "gdal")
+        if raster.isValid():
+            return Built(layers=[raster], mapping="GDAL raster layer from a local file")
+    vector = QgsVectorLayer(path, title, "ogr")
+    if not vector.isValid():
+        raise LayerError(f"QGIS could not read the local file {path}: {vector.error().summary()}")
+    return Built(layers=[vector], mapping="OGR vector layer from a local file")
 
 
 def _whole(value: object) -> int | None:

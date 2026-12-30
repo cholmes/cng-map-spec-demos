@@ -34,10 +34,8 @@ def test_the_simple_example_keeps_its_shape():
 def test_the_simple_example_keeps_its_source_and_its_circle_style():
     _original, document, _notes = round_trip("simple.map.json")
     layer = document["layers"][0]
-    assert layer["source"] == {
-        "type": "pmtiles",
-        "href": "https://data.example.com/nyc/coffee.pmtiles",
-    }
+    assert layer["source"]["type"] == "pmtiles"
+    assert layer["source"]["href"] == "https://data.example.com/nyc/coffee.pmtiles"
     paint = layer["style"]["layers"][0]["paint"]
     assert paint["circle-color"] == "#D9664E"
     assert paint["circle-radius"] == 6
@@ -72,12 +70,14 @@ def test_the_remix_example_keeps_its_groups_and_zoom_limits():
     )
 
 
-def test_the_remix_example_loses_the_cog_render_parameters():
+def test_the_remix_example_keeps_the_cog_render_parameters():
+    # The whole Source Object rides along (SOURCE_JSON in QGIS), so the
+    # type-specific render parameters survive the round trip.
     _original, document, _notes = round_trip("remix.map.json")
     flood = next(layer for layer in document["layers"] if layer["id"] == "flood-aug-15")
     assert flood["source"]["type"] == "cog"
-    assert "colormap_name" not in flood["source"]
-    assert "rescale" not in flood["source"]
+    assert flood["source"]["colormap_name"] == "blues"
+    assert flood["source"]["rescale"] == [[0, 1]]
 
 
 def test_the_remix_example_loses_a_referenced_stylesheet():
@@ -91,6 +91,6 @@ def test_the_remix_example_loses_a_referenced_stylesheet():
     assert "style" not in fields_out
 
 
-def test_the_extent_survives_as_a_bbox_without_its_zoom_limits():
+def test_the_extent_survives_with_its_zoom_range():
     _original, document, _notes = round_trip("remix.map.json")
-    assert document["extent"] == {"bbox": [9.0, 47.7, 10.5, 48.7]}
+    assert document["extent"] == {"bbox": [9.0, 47.7, 10.5, 48.7], "zoom_range": [7.0, 16.0]}

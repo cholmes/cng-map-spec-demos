@@ -51,7 +51,30 @@ def read(project: QgsProject | None = None, canvas: Any = None, node: Any = None
         draft.scale = float(canvas.scale())
     draft.bbox = _project_bbox(target, draft)
     draft.thumbnail = target.readEntry(ENTRY_SCOPE, "thumbnail", "")[0] or None
+    _read_kept_fields(target, draft)
     return draft
+
+
+def _read_kept_fields(project: QgsProject, draft: ProjectDraft) -> None:
+    """Read back the document fields the open stored for the export."""
+    raw = project.readEntry(ENTRY_SCOPE, "document", "")[0]
+    if not raw:
+        return
+    try:
+        kept = json.loads(raw)
+    except ValueError:
+        return
+    if not isinstance(kept, dict):
+        return
+    if isinstance(kept.get("projection"), str | dict):
+        draft.projection = kept["projection"]
+    if isinstance(kept.get("style_spec"), dict):
+        draft.style_spec = kept["style_spec"]
+    if isinstance(kept.get("interaction"), dict):
+        draft.interaction = kept["interaction"]
+    pair = kept.get("zoom_range")
+    if isinstance(pair, list) and len(pair) == 2:
+        draft.zoom_range = (float(pair[0]), float(pair[1]))
 
 
 def _walk(node: Any, draft: ProjectDraft, group: str | None) -> None:
@@ -63,6 +86,7 @@ def _walk(node: Any, draft: ProjectDraft, group: str | None) -> None:
                     id=group_id,
                     title=child.name(),
                     exclusive=bool(child.isMutuallyExclusive()),
+                    parent=group,
                 )
             )
             _walk(child, draft, group_id)

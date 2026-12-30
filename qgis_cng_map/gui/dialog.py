@@ -62,6 +62,15 @@ class MapDialog(QDialog):
         )
         self.fallback.setChecked(True)
         layout.addWidget(self.fallback)
+        self.publishable = QCheckBox(
+            "Export for publishing: leave out layers that read local files"
+        )
+        self.publishable.setToolTip(
+            "Unchecked, the export is a working document: layers that read local files are "
+            "written as `local` sources, valid only on this machine. Checked, those layers "
+            "are left out so the document is publishable."
+        )
+        layout.addWidget(self.publishable)
         layout.addWidget(QLabel("Conversion report"))
         self.report = QPlainTextEdit()
         self.report.setReadOnly(True)
@@ -128,7 +137,7 @@ class MapDialog(QDialog):
         canvas = self.iface.mapCanvas() if self.iface is not None else None
         node = self._selected_group()
         draft = reader.read(QgsProject.instance(), canvas, node)
-        document, notes = export.build(draft)
+        document, notes = export.build(draft, published=self.publishable.isChecked())
         settings = QgsSettings()
         folder = str(settings.value(LAST_FOLDER, "", type=str))
         path, _selected = QFileDialog.getSaveFileName(

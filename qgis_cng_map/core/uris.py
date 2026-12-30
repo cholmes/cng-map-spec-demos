@@ -10,7 +10,7 @@ from __future__ import annotations
 from urllib.parse import parse_qsl, unquote
 
 from qgis_cng_map.core.export import SourceDraft
-from qgis_cng_map.core.hrefs import extension
+from qgis_cng_map.core.hrefs import extension, is_remote
 
 # The file extensions of each source type that holds features or pixels.
 FILE_TYPES = {
@@ -101,6 +101,10 @@ def _file(source: str) -> tuple[SourceDraft | None, str | None]:
     suffix = extension(href)
     kind = FILE_TYPES.get(suffix)
     if kind is None:
+        if not is_remote(href):
+            # A local file of any format can still be a `local` source in a
+            # working document; the export decides whether to keep it.
+            return SourceDraft(type="local", href=href), None
         return None, f"A .{suffix or '?'} file has no source type in this spec version."
     extra: dict[str, object] = {}
     if kind == "pmtiles":
