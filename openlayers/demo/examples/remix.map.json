@@ -3,7 +3,7 @@
   "type": "Map",
   "id": "flood-analysis-2026-remix",
   "title": "River flooding, August 2026 (annotated remix)",
-  "description": "Fork of the original flood map with field boundaries added and a different basemap.",
+  "description": "Fork of the original flood map with field boundaries added and a different basemap. Illustrative teaching document: every URL is a deliberate placeholder (*.example.com) and none is meant to resolve or render; it pairs with the maps-catalog STAC example.",
   "attribution": "Composed by Example Org",
   "license": "CC-BY-4.0",
   "created": "2026-12-30T12:00:00Z",

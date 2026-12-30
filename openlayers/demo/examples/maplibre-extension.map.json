@@ -12,7 +12,7 @@
     "alps"
   ],
   "extensions": [
-    "https://cholmes.github.io/cng-map-spec/extensions/maplibre/v0.1.0/schema.json"
+    "https://raw.githubusercontent.com/cholmes/cng-map-spec/main/extensions/maplibre/schema.json"
   ],
   "projection": "EPSG:3857",
   "view": {
@@ -36,7 +36,7 @@
     {
       "id": "topo",
       "title": "Topographic",
-      "attribution": "© OpenTopoMap (CC-BY-SA)",
+      "attribution": "\u00a9 OpenTopoMap (CC-BY-SA)",
       "source": {
         "type": "xyz",
         "href": "https://tile.opentopomap.org/{z}/{x}/{y}.png",
@@ -157,9 +157,10 @@
   },
   "links": [
     {
-      "href": "https://cholmes.github.io/cng-map-spec/examples/maplibre-extension.map.json",
-      "rel": "self",
-      "type": "application/json"
+      "href": "https://raw.githubusercontent.com/cholmes/cng-map-spec/main/extensions/maplibre/README.md",
+      "rel": "describedby",
+      "type": "text/markdown",
+      "title": "MapLibre extension"
     }
   ]
 }

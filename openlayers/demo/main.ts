@@ -23,22 +23,24 @@ interface ExampleEntry {
   path: string;
 }
 
-// Vendored from the cng-map-spec repo's canonical examples/ directory by
-// scripts/sync-examples.mjs — edit the documents there, not in demo/examples/.
+// Vendored from the cng-map-spec repo by scripts/sync-examples.mjs — the
+// 'Samples' group is the spec's samples/ directory (every URL real and
+// link-checked), the teaching group is its examples/ directory (deliberate
+// placeholder URLs). Edit the documents there, not in demo/examples/.
 const examples: ExampleEntry[] = [
-  { group: 'Spec examples', label: 'simple.map.json (All The Places cafes)', path: './examples/simple.map.json' },
-  { group: 'Spec examples', label: 'remix.map.json (illustrative placeholder URLs)', path: './examples/remix.map.json' },
-  { group: 'Spec examples', label: 'maplibre-extension.map.json (maplibre: fields ignored)', path: './examples/maplibre-extension.map.json' },
-  { group: 'Real data', label: 'Store locators (PMTiles + hosted style + provenance)', path: './examples/store-locators.map.json' },
-  { group: 'Real data', label: 'US counties (FlatGeobuf, inline style)', path: './examples/us-counties.map.json' },
-  { group: 'Real data', label: 'Sentinel-2 COG (true colour, nodata)', path: './examples/sentinel-2-cog.map.json' },
-  { group: 'Real data', label: 'Italy orthophotos (exclusive group, tilejson)', path: './examples/italy-orthophotos.map.json' },
-  { group: 'Real data', label: 'COG, client-side (bidx/rescale/resampling)', path: './examples/cog-rescale.map.json' },
-  { group: 'Real data', label: 'OGC API - Tiles, vector (ldproxy Zoomstack)', path: './examples/ogc-api-tiles.map.json' },
-  { group: 'Real data', label: 'WMS + WMTS (exclusive group, slot)', path: './examples/wms-wmts.map.json' },
-  { group: 'Real data', label: 'FlatGeobuf + GeoParquet', path: './examples/vector-files.map.json' },
-  { group: 'Real data', label: 'PMTiles vector (288MB archive, range requests)', path: './examples/nz-buildings-pmtiles.map.json' },
-  { group: 'Real data', label: 'Alternate deliveries (broken source falls back)', path: './examples/source-alternates.map.json' },
+  { group: 'Samples (real data)', label: 'simple.map.json (All The Places cafes)', path: './examples/simple.map.json' },
+  { group: 'Samples (real data)', label: 'maplibre-extension.map.json (maplibre: fields ignored)', path: './examples/maplibre-extension.map.json' },
+  { group: 'Samples (real data)', label: 'Store locators (PMTiles + hosted style + provenance)', path: './examples/store-locators.map.json' },
+  { group: 'Samples (real data)', label: 'US counties (FlatGeobuf, inline style)', path: './examples/us-counties.map.json' },
+  { group: 'Samples (real data)', label: 'Sentinel-2 COG (true colour, nodata)', path: './examples/sentinel-2-cog.map.json' },
+  { group: 'Samples (real data)', label: 'Italy orthophotos (exclusive group, tilejson)', path: './examples/italy-orthophotos.map.json' },
+  { group: 'Samples (real data)', label: 'COG, client-side (bidx/rescale/resampling)', path: './examples/cog-rescale.map.json' },
+  { group: 'Samples (real data)', label: 'OGC API - Tiles, vector (ldproxy Zoomstack)', path: './examples/ogc-api-tiles.map.json' },
+  { group: 'Samples (real data)', label: 'WMS + WMTS (exclusive group, slot)', path: './examples/wms-wmts.map.json' },
+  { group: 'Samples (real data)', label: 'FlatGeobuf + GeoParquet', path: './examples/vector-files.map.json' },
+  { group: 'Samples (real data)', label: 'PMTiles vector (288MB archive, range requests)', path: './examples/nz-buildings-pmtiles.map.json' },
+  { group: 'Samples (real data)', label: 'Alternate deliveries (deliberate 404 primary falls back)', path: './examples/source-alternates.map.json' },
+  { group: 'Teaching documents (placeholder URLs)', label: 'remix.map.json (nothing renders by design)', path: './examples/remix.map.json' },
 ];
 
 const map = new Map({
@@ -159,7 +161,20 @@ exportBtn.addEventListener('click', () => {
   URL.revokeObjectURL(url);
 });
 
-async function loadExample(pathOrKey: string): Promise<void> {
+// Loads are serialised and stamped: switching the dropdown mid-load must
+// neither let the older load's layers/description land after the newer
+// one's (the stale-description bug), nor leave a superseded document's
+// tiles fetching.
+let loadGeneration = 0;
+let loadChain: Promise<void> = Promise.resolve();
+
+function loadExample(pathOrKey: string): Promise<void> {
+  const mine = ++loadGeneration;
+  loadChain = loadChain.then(() => (mine === loadGeneration ? doLoadExample(pathOrKey) : undefined));
+  return loadChain;
+}
+
+async function doLoadExample(pathOrKey: string): Promise<void> {
   warningsEl.textContent = '';
   switcherEl.innerHTML = '';
   legendEl.innerHTML = '';
@@ -173,6 +188,11 @@ async function loadExample(pathOrKey: string): Promise<void> {
     renderSwitcher(result.doc);
     renderLegend();
   } catch (err) {
+    // applyMapDocument rejects before it touches the map, so clear the
+    // previous document's layers ourselves: otherwise they keep rendering
+    // (and keep fetching tiles) under the newly selected entry's name.
+    map.getLayers().clear();
+    map.set('cng-doc', undefined);
     metaEl.textContent = '';
     warningsEl.textContent = `Failed to load: ${(err as Error).message}`;
   }
