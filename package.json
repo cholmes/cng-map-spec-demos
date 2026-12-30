@@ -1,0 +1,13 @@
+{
+  "name": "cng-map-remix",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "workspaces": ["packages/*", "apps/*"],
+  "scripts": {
+    "build": "npm run build -w @cng-map-remix/map-doc && npm run build -w @cng-map-remix/remix",
+    "typecheck": "npm run typecheck -w @cng-map-remix/map-doc && npm run typecheck -w @cng-map-remix/remix",
+    "test": "npm run test -w @cng-map-remix/map-doc",
+    "dev": "npm run dev -w @cng-map-remix/remix"
+  }
+}
