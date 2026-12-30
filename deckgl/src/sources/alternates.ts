@@ -107,8 +107,16 @@ export function chooseDelivery(
 
   const first = supported[0]!;
   // Take a later entry only when it is strictly better by this renderer's cost
-  // model, never merely different.
-  const best = supported.reduce((a, b) => (b.score > a.score ? b : a));
+  // model, never merely different — and never *prefer* an entry declaring
+  // `purpose: "lower-fidelity"` or `"rendered"` over a readable earlier one
+  // (the spec's SHOULD NOT); such entries are still used when nothing before
+  // them is supported.
+  const upgradeable = supported.filter(
+    (c) =>
+      c === first ||
+      (c.source.purpose !== 'lower-fidelity' && c.source.purpose !== 'rendered')
+  );
+  const best = upgradeable.reduce((a, b) => (b.score > a.score ? b : a));
 
   if (best !== first) {
     diagnostics.push({

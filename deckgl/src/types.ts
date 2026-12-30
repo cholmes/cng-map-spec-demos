@@ -19,9 +19,11 @@ export interface View {
 
 export interface Extent {
   bbox?: Bbox;
-  /** Inclusive. */
+  /** `[min, max]`, both inclusive — the zooms the reader can reach. */
+  zoom_range?: [number, number];
+  /** Legacy 0.1.0 spelling of `zoom_range[0]`. Read, never written. */
   minzoom?: number;
-  /** Inclusive — unlike a Layer's maxzoom. */
+  /** Legacy 0.1.0 spelling of `zoom_range[1]` (inclusive). Read, never written. */
   maxzoom?: number;
 }
 
@@ -36,11 +38,26 @@ export type SourceType =
   | 'ogc-tiles'
   | 'wms'
   | 'wmts'
-  | 'maplibre-style';
+  | 'maplibre-style'
+  | 'local';
+
+/** Why an alternate delivery exists. The containing source is `primary`. */
+export type SourcePurpose = 'primary' | 'faster' | 'fallback' | 'lower-fidelity' | 'rendered';
+
+/** What the source needs in order to be fetched — never the secret itself. */
+export interface SourceAuth {
+  scheme: 'none' | 'query-param' | 'header' | 'referrer-restricted' | 'oauth';
+  name?: string;
+  [k: string]: unknown;
+}
 
 export interface SourceBase {
   type: SourceType;
   href?: string;
+  /** The CRS the source's own data is in (what we read, not what we display). */
+  crs?: string;
+  auth?: SourceAuth;
+  purpose?: SourcePurpose;
   /**
    * Other deliveries of the same data, in the author's order of preference
    * after the containing source. Entries MUST NOT carry `alternates`.
@@ -135,6 +152,17 @@ export interface MapLibreStyleSource extends SourceBase {
   href: string;
 }
 
+/**
+ * Data the reader must supply — a file on the authoring machine, not a URL.
+ * Valid in a working document, non-conforming in a published one.
+ */
+export interface LocalSource extends SourceBase {
+  type: 'local';
+  name: string;
+  media_type?: string;
+  size?: number;
+}
+
 export type Source =
   | PmtilesSource
   | TileJsonSource
@@ -146,7 +174,8 @@ export type Source =
   | OgcTilesSource
   | WmsSource
   | WmtsSource
-  | MapLibreStyleSource;
+  | MapLibreStyleSource
+  | LocalSource;
 
 export interface Provenance {
   href: string;
@@ -190,6 +219,8 @@ export interface Group {
   id: string;
   title?: string;
   visibility_mode?: 'independent' | 'exclusive';
+  /** `id` of another Group Object; absent means top-level. Cycles are invalid. */
+  parent?: string;
   [k: string]: unknown;
 }
 
@@ -210,6 +241,8 @@ export type LegendSymbol =
 export interface LegendEntry {
   label: string;
   symbol: LegendSymbol;
+  /** Which values of the Legend's `field` this entry covers: discrete values or `[min, max]` pairs. */
+  values?: unknown[];
   [k: string]: unknown;
 }
 
@@ -223,7 +256,38 @@ export interface Legend {
 
 export interface Popup {
   attributes: string[];
+  /**
+   * Removed from the spec. Legacy 0.1.0 alias: `trigger: "hover"` reads as a
+   * `tooltip`. Read, never written.
+   */
   trigger?: 'click' | 'hover';
+  [k: string]: unknown;
+}
+
+/** Which input gestures move the camera. All default to `true`. */
+export interface Interaction {
+  scroll_zoom?: boolean;
+  drag_pan?: boolean;
+  drag_rotate?: boolean;
+  touch_zoom?: boolean;
+  touch_rotate?: boolean;
+  keyboard?: boolean;
+  [k: string]: unknown;
+}
+
+/** The object form of `projection`; the string form is shorthand for `code`. */
+export interface ProjectionObject {
+  code: string;
+  /** PROJ string or WKT2. */
+  def?: string;
+  extent?: Bbox;
+  [k: string]: unknown;
+}
+
+/** Which style dialect the document's stylesheets are written in. */
+export interface StyleSpec {
+  dialect: string;
+  min_version?: string;
   [k: string]: unknown;
 }
 
@@ -252,7 +316,12 @@ export interface MapLayer {
   maxzoom?: number;
   slot?: 'below-labels' | 'above-labels';
   group?: string;
+  /** Shown on click (or tap). */
   popup?: Popup;
+  /** Same shape as `popup`, shown on hover. Ignored for imagery sources. */
+  tooltip?: Popup;
+  /** Indicate the feature under the cursor. Default `false`. */
+  highlight?: boolean;
   legend?: Legend;
   /** maplibre: vendor extension, Layer scope. */
   'maplibre:paint-overrides'?: Record<string, unknown>;
@@ -274,12 +343,14 @@ export interface MapDocument {
   thumbnail?: string;
   view?: View;
   extent?: Extent;
-  projection?: string;
+  interaction?: Interaction;
+  projection?: string | ProjectionObject;
   basemap?: MapLayer;
   layers?: MapLayer[];
   groups?: Group[];
   legend?: Legend;
   links?: Link[];
+  style_spec?: StyleSpec;
   extensions?: string[];
   /** maplibre: vendor extension, Map scope. */
   'maplibre:light'?: Record<string, unknown>;

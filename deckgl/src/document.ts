@@ -9,10 +9,14 @@
 import type {
   Bbox,
   Diagnostic,
+  Extent,
   Group,
+  Interaction,
   MapDocument,
   MapLayer,
   MapLibreStyleLayer,
+  Popup,
+  ProjectionObject,
   StyleObject,
   View
 } from './types.js';
@@ -323,6 +327,118 @@ export function initialVisibility(doc: MapDocument): Map<string, boolean> {
     }
   }
   return vis;
+}
+
+/* ------------------------------------------------------------------ *
+ * Normalisation: legacy spellings and new optional objects
+ * ------------------------------------------------------------------ */
+
+/**
+ * The extent's reachable zooms, `[min, max]` both inclusive.
+ *
+ * `extent.zoom_range` is the current spelling; `extent.minzoom`/`maxzoom`
+ * (0.1.0, also both inclusive) are read as a legacy alias and lose to
+ * `zoom_range` when both appear. Either end may be undefined.
+ */
+export function extentZoomRange(
+  extent: Extent | undefined
+): { min?: number; max?: number } {
+  if (!extent) return {};
+  if (Array.isArray(extent.zoom_range)) {
+    const [min, max] = extent.zoom_range;
+    return {
+      min: typeof min === 'number' ? min : undefined,
+      max: typeof max === 'number' ? max : undefined
+    };
+  }
+  return {
+    min: typeof extent.minzoom === 'number' ? extent.minzoom : undefined,
+    max: typeof extent.maxzoom === 'number' ? extent.maxzoom : undefined
+  };
+}
+
+/** A Layer's effective click/hover behavior, with the legacy alias applied. */
+export interface LayerInteraction {
+  /** Shown on click. */
+  popup?: Popup;
+  /** Shown on hover. */
+  tooltip?: Popup;
+  highlight: boolean;
+}
+
+/**
+ * Read a Layer's `popup`/`tooltip`/`highlight`, honouring the removed
+ * `popup.trigger`: a 0.1.0 `popup` with `trigger: "hover"` reads as a
+ * `tooltip` (and is then not a click popup), unless the layer already has an
+ * explicit `tooltip`, which wins.
+ */
+export function layerInteraction(layer: MapLayer): LayerInteraction {
+  const highlight = layer.highlight === true;
+  const tooltip = layer.tooltip;
+  const popup = layer.popup;
+  if (popup?.trigger === 'hover') {
+    return { tooltip: tooltip ?? popup, highlight };
+  }
+  return { popup, tooltip, highlight };
+}
+
+/**
+ * The projection's authority code: the string form, or the object form's
+ * `code`. ESRI `102100` MUST be read as `EPSG:3857`. Default `EPSG:3857`.
+ */
+export function projectionCode(projection: string | ProjectionObject | undefined): string {
+  const raw = typeof projection === 'string' ? projection : projection?.code;
+  if (!raw) return 'EPSG:3857';
+  if (/(^|:)102100$/.test(raw)) return 'EPSG:3857';
+  return raw;
+}
+
+/** How `interaction` maps onto MapLibre's camera handlers. */
+export interface InteractionPlan {
+  scrollZoom: boolean;
+  dragPan: boolean;
+  dragRotate: boolean;
+  keyboard: boolean;
+  /** MapLibre's combined pinch handler. */
+  touchZoomRotate: boolean;
+  /** Rotation within the pinch handler (`touchZoomRotate.disableRotation()`). */
+  touchRotation: boolean;
+  diagnostics: Diagnostic[];
+}
+
+/**
+ * Translate the Interaction Object into MapLibre handler switches.
+ *
+ * MapLibre folds pinch-zoom and two-finger rotate into one handler
+ * (`touchZoomRotate`), with rotation separately switchable inside it — so
+ * `touch_zoom: false` with `touch_rotate: true` cannot be honoured: disabling
+ * the handler takes rotation with it, and that case is reported.
+ */
+export function interactionPlan(interaction: Interaction | undefined): InteractionPlan {
+  const on = (v: unknown): boolean => v !== false;
+  const i = interaction ?? {};
+  const diagnostics: Diagnostic[] = [];
+  const touchZoom = on(i.touch_zoom);
+  const touchRotate = on(i.touch_rotate);
+  if (!touchZoom && touchRotate) {
+    diagnostics.push({
+      scope: 'map',
+      kind: 'approximated',
+      construct: 'interaction.touch_rotate',
+      message:
+        'touch_zoom is false but touch_rotate is true: MapLibre implements both in one ' +
+        'touchZoomRotate handler, so disabling pinch-zoom disables two-finger rotate too.'
+    });
+  }
+  return {
+    scrollZoom: on(i.scroll_zoom),
+    dragPan: on(i.drag_pan),
+    dragRotate: on(i.drag_rotate),
+    keyboard: on(i.keyboard),
+    touchZoomRotate: touchZoom,
+    touchRotation: touchZoom && touchRotate,
+    diagnostics
+  };
 }
 
 /** A layer's `group` that matches no Group Object is ignored. */

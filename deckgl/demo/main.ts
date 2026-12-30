@@ -157,6 +157,7 @@ const diagFiltersEl = $<HTMLDivElement>('diag-filters');
 const diagCountsEl = $<HTMLSpanElement>('diag-counts');
 const attributionEl = $<HTMLParagraphElement>('attribution');
 const popupEl = $<HTMLDivElement>('popup');
+const tooltipEl = $<HTMLDivElement>('tooltip');
 const statusEl = $<HTMLDivElement>('status');
 const importBtn = $<HTMLButtonElement>('import-btn');
 const exportBtn = $<HTMLButtonElement>('export-btn');
@@ -333,6 +334,26 @@ function showPopup(popup: PopupContent | null): void {
   };
 }
 
+/** A hover tooltip: terse rows beside the cursor, no chrome. */
+function showTooltip(tip: PopupContent | null): void {
+  if (!tip || !tip.lngLat) {
+    tooltipEl.hidden = true;
+    return;
+  }
+  const { x, y } = map.project(tip.lngLat);
+  tooltipEl.hidden = false;
+  tooltipEl.style.left = `${Math.round(x) + 12}px`;
+  tooltipEl.style.top = `${Math.round(y) + 12}px`;
+  tooltipEl.innerHTML = tip.rows
+    .map(
+      ([name, value]) =>
+        `<div><span style="color:var(--muted)">${escapeHtml(name)}</span> ${
+          value === undefined ? '<em style="opacity:.5">absent</em>' : escapeHtml(value)
+        }</div>`
+    )
+    .join('');
+}
+
 function load(): Promise<void> {
   const mine = ++generation;
   pending = pending.then(() => (mine === generation ? loadNow() : undefined));
@@ -344,6 +365,7 @@ async function loadNow(): Promise<void> {
   const interleaved = modeSelect.value === 'interleaved';
   statusEl.textContent = `Loading ${entry.label}…`;
   popupEl.hidden = true;
+  tooltipEl.hidden = true;
 
   current?.destroy();
   current = null;
@@ -353,6 +375,7 @@ async function loadNow(): Promise<void> {
     const cng = await applyMapDocument(map, input, {
       interleaved,
       onPopup: showPopup,
+      onTooltip: showTooltip,
       onDiagnostics: renderDiagnostics
     });
     current = cng;

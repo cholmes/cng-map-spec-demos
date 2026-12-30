@@ -75,6 +75,19 @@ export async function resolveSource(
 
   const chosen = chooseDelivery(layer.source, scope, diagnostics);
   if (!chosen) {
+    if (layer.source.type === 'local') {
+      const name = (layer.source as { name?: string }).name;
+      diagnostics.push({
+        scope,
+        kind: 'unsupported',
+        construct: 'local',
+        message:
+          `layer skipped: its data is the local file "${name ?? '(unnamed)'}" the reader must ` +
+          'supply. A `local` source is valid in a working document and non-conforming in a ' +
+          'published one; this client has no way to receive the file.'
+      });
+      return { kind: 'unsupported', reason: `local file "${name ?? '(unnamed)'}"`, delivery: layer.source };
+    }
     return { kind: 'unsupported', reason: 'no supported delivery', delivery: layer.source };
   }
 
