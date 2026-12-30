@@ -3,13 +3,15 @@
   "type": "Map",
   "id": "alternates-and-slots",
   "title": "Alternate deliveries, slots and a raster overlay",
-  "description": "Three spec mechanics at once. The places layer's canonical source is a GeoParquet file with a PMTiles `alternates` entry — this client takes the alternate, because a whole-file read blocks and a tiled one streams. The topographic layer is an `xyz` raster with `maplibre:paint-overrides`. The two label layers differ only in `slot`, which is visible in interleaved mode and identical in overlaid mode.",
-  "thumbnail": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSI2MCIgaGVpZ2h0PSI0MCI+PHJlY3Qgd2lkdGg9IjYwIiBoZWlnaHQ9IjQwIiBmaWxsPSIjMmY3ZmIzIi8+PC9zdmc+",
+  "description": "Three spec mechanics at once. The places layer's canonical source is a GeoParquet file with a PMTiles `alternates` entry \u2014 this client takes the alternate, because a whole-file read blocks and a tiled one streams. The topographic layer is an `xyz` raster with `maplibre:paint-overrides`. The two label layers differ only in `slot`, which is visible in interleaved mode and identical in overlaid mode.",
   "extensions": [
     "https://cholmes.github.io/cng-map-spec/extensions/maplibre/v0.1.0/schema.json"
   ],
   "view": {
-    "center": [7.6583, 45.9763],
+    "center": [
+      7.6583,
+      45.9763
+    ],
     "zoom": 11
   },
   "basemap": {
@@ -50,7 +52,9 @@
             "type": "pmtiles",
             "href": "https://r2-public.protomaps.com/protomaps-sample-datasets/overture-pois.pmtiles",
             "data_type": "vector",
-            "source_layers": ["pois"]
+            "source_layers": [
+              "pois"
+            ]
           }
         ]
       },
@@ -69,7 +73,12 @@
           }
         ]
       },
-      "popup": { "attributes": ["category_main", "name"] },
+      "popup": {
+        "attributes": [
+          "category_main",
+          "name"
+        ]
+      },
       "slot": "below-labels"
     },
     {
@@ -82,8 +91,17 @@
           "features": [
             {
               "type": "Feature",
-              "geometry": { "type": "Point", "coordinates": [7.6583, 45.9763] },
-              "properties": { "name": "Matterhorn (below)", "elevation_m": 4478 }
+              "geometry": {
+                "type": "Point",
+                "coordinates": [
+                  7.6583,
+                  45.9763
+                ]
+              },
+              "properties": {
+                "name": "Matterhorn (below)",
+                "elevation_m": 4478
+              }
             }
           ]
         }
@@ -105,10 +123,28 @@
             "id": "text",
             "type": "symbol",
             "layout": {
-              "text-field": ["concat", ["get", "name"], " ", ["to-string", ["get", "elevation_m"]], " m"],
+              "text-field": [
+                "concat",
+                [
+                  "get",
+                  "name"
+                ],
+                " ",
+                [
+                  "to-string",
+                  [
+                    "get",
+                    "elevation_m"
+                  ]
+                ],
+                " m"
+              ],
               "text-size": 13,
               "text-anchor": "left",
-              "text-offset": [0.8, 0],
+              "text-offset": [
+                0.8,
+                0
+              ],
               "text-allow-overlap": true
             },
             "paint": {
@@ -119,7 +155,12 @@
           }
         ]
       },
-      "popup": { "attributes": ["name", "elevation_m"] }
+      "popup": {
+        "attributes": [
+          "name",
+          "elevation_m"
+        ]
+      }
     },
     {
       "id": "peak-above",
@@ -131,8 +172,17 @@
           "features": [
             {
               "type": "Feature",
-              "geometry": { "type": "Point", "coordinates": [7.7, 45.95] },
-              "properties": { "name": "Above-labels marker", "elevation_m": 0 }
+              "geometry": {
+                "type": "Point",
+                "coordinates": [
+                  7.7,
+                  45.95
+                ]
+              },
+              "properties": {
+                "name": "Above-labels marker",
+                "elevation_m": 0
+              }
             }
           ]
         }
@@ -157,9 +207,34 @@
   "legend": {
     "title": "Map legend",
     "entries": [
-      { "label": "Place", "symbol": { "type": "circle", "color": "#d9664e", "radius": 4, "outline": "#ffffff" } },
-      { "label": "Peak (below labels)", "symbol": { "type": "circle", "color": "#ffffff", "radius": 6, "outline": "#1a1a1a", "outline_width": 2 } },
-      { "label": "Marker (above labels)", "symbol": { "type": "circle", "color": "#7b4bb3", "radius": 6, "outline": "#ffffff" } }
+      {
+        "label": "Place",
+        "symbol": {
+          "type": "circle",
+          "color": "#d9664e",
+          "radius": 4,
+          "outline": "#ffffff"
+        }
+      },
+      {
+        "label": "Peak (below labels)",
+        "symbol": {
+          "type": "circle",
+          "color": "#ffffff",
+          "radius": 6,
+          "outline": "#1a1a1a",
+          "outline_width": 2
+        }
+      },
+      {
+        "label": "Marker (above labels)",
+        "symbol": {
+          "type": "circle",
+          "color": "#7b4bb3",
+          "radius": 6,
+          "outline": "#ffffff"
+        }
+      }
     ]
   }
 }
