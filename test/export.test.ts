@@ -143,3 +143,58 @@ describe('parseMapDocument', () => {
     expect(parseMapDocument('{"layers":[]}')).toEqual({ layers: [] });
   });
 });
+
+describe('exportMapDocument legacy spellings', () => {
+  it('rewrites extent.minzoom/maxzoom to zoom_range and never writes the old spelling', () => {
+    const out = exportMapDocument(doc({ extent: { bbox: [0, 0, 1, 1], minzoom: 3, maxzoom: 12 } }));
+    expect(out.extent!.zoom_range).toEqual([3, 12]);
+    expect('minzoom' in out.extent!).toBe(false);
+    expect('maxzoom' in out.extent!).toBe(false);
+  });
+
+  it('completes a one-ended legacy bound with the defaults 0 and 22', () => {
+    expect(exportMapDocument(doc({ extent: { minzoom: 3 } })).extent!.zoom_range).toEqual([3, 22]);
+    expect(exportMapDocument(doc({ extent: { maxzoom: 9 } })).extent!.zoom_range).toEqual([0, 9]);
+  });
+
+  it('keeps an authored zoom_range and drops a stale legacy pair beside it', () => {
+    const out = exportMapDocument(
+      doc({ extent: { zoom_range: [2, 10], minzoom: 5, maxzoom: 20 } })
+    );
+    expect(out.extent!.zoom_range).toEqual([2, 10]);
+    expect('minzoom' in out.extent!).toBe(false);
+  });
+
+  it('turns popup.trigger:"hover" into a tooltip and never writes trigger', () => {
+    const d = doc();
+    d.layers![0]!.popup = { attributes: ['name'], trigger: 'hover' };
+    d.layers![1]!.popup = { attributes: ['kind'], trigger: 'click' };
+    const out = exportMapDocument(d);
+    expect(out.layers![0]!.popup).toBeUndefined();
+    expect(out.layers![0]!.tooltip).toEqual({ attributes: ['name'] });
+    expect(out.layers![1]!.popup).toEqual({ attributes: ['kind'] });
+    expect(serializeMapDocument(out)).not.toContain('"trigger"');
+  });
+
+  it('an explicit tooltip wins: the hover-trigger popup is dropped, not merged', () => {
+    const d = doc();
+    d.layers![0]!.popup = { attributes: ['a'], trigger: 'hover' };
+    d.layers![0]!.tooltip = { attributes: ['b'] };
+    const out = exportMapDocument(d);
+    expect(out.layers![0]!.popup).toBeUndefined();
+    expect(out.layers![0]!.tooltip).toEqual({ attributes: ['b'] });
+  });
+
+  it('modernizes the basemap popup too', () => {
+    const d = doc({
+      basemap: {
+        id: 'base',
+        source: { type: 'xyz', href: 'https://example.com/{z}/{x}/{y}.png' },
+        popup: { attributes: ['name'], trigger: 'hover' }
+      }
+    });
+    const out = exportMapDocument(d);
+    expect(out.basemap!.popup).toBeUndefined();
+    expect(out.basemap!.tooltip).toEqual({ attributes: ['name'] });
+  });
+});

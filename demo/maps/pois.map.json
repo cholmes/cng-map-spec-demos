@@ -98,6 +98,10 @@
       "popup": {
         "attributes": ["category_main", "round(confidence, 2)", "layerName"]
       },
+      "tooltip": {
+        "attributes": ["category_main"]
+      },
+      "highlight": true,
       "legend": {
         "title": "Category",
         "field": "category_main",

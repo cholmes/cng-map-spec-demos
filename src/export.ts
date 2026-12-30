@@ -6,7 +6,7 @@
  * MapLibre-backed view state) already expose.
  */
 
-import type { MapDocument, View } from './types.js';
+import type { MapDocument, MapLayer, View } from './types.js';
 
 /** The slice of a MapLibre `Map` the exporter reads. */
 export interface CameraLike {
@@ -43,6 +43,11 @@ export function getCurrentView(map: CameraLike): View {
  * written into `view`, per-layer `visible` written back from `visibility`
  * (keyed by layer id; `true` removes the field since the spec default is
  * `true`), and any data-URI `thumbnail` stripped.
+ *
+ * Legacy spellings are read as aliases but **never written back**:
+ * `extent.minzoom`/`maxzoom` (both inclusive) become `extent.zoom_range`,
+ * and a `popup` with the removed `trigger: "hover"` becomes a `tooltip`
+ * (`trigger` is dropped in every case).
  */
 export function exportMapDocument(
   doc: MapDocument,
@@ -63,7 +68,31 @@ export function exportMapDocument(
 
   if (typeof out.thumbnail === 'string' && out.thumbnail.startsWith('data:')) delete out.thumbnail;
 
+  if (out.extent) {
+    if (!out.extent.zoom_range && (out.extent.minzoom !== undefined || out.extent.maxzoom !== undefined)) {
+      // zoom_range carries both ends; a one-ended legacy bound is completed
+      // with MapLibre's own map defaults (minZoom 0, maxZoom 22).
+      out.extent.zoom_range = [out.extent.minzoom ?? 0, out.extent.maxzoom ?? 22];
+    }
+    delete out.extent.minzoom;
+    delete out.extent.maxzoom;
+  }
+
+  if (out.basemap) modernizePopup(out.basemap);
+  for (const layer of out.layers ?? []) modernizePopup(layer);
+
   return out;
+}
+
+/** Apply the `popup.trigger` legacy alias and drop the removed field. */
+function modernizePopup(layer: MapLayer): void {
+  if (!layer.popup) return;
+  if (layer.popup.trigger === 'hover') {
+    if (!layer.tooltip) layer.tooltip = layer.popup;
+    delete layer.popup;
+  }
+  if (layer.popup) delete layer.popup.trigger;
+  if (layer.tooltip) delete layer.tooltip.trigger;
 }
 
 /** Pretty-print a map document: 2-space indent, trailing newline. */

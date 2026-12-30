@@ -3,14 +3,19 @@ import {
   absolutize,
   defaultView,
   effectiveGroup,
+  extentZoomRange,
   initialVisibility,
+  interactionPlan,
+  layerInteraction,
   loadMapDocument,
   majorVersion,
   patchLayers,
+  projectionCode,
   resolveStyle,
   unionLayerBboxes,
   viewForBbox
 } from '../src/document.js';
+import { resolveSource } from '../src/sources/index.js';
 import { findLabelBoundary } from '../src/basemap.js';
 import { chooseDelivery, supportability } from '../src/sources/alternates.js';
 import { bindSourceLayer, firstPosition, layerActiveAtZoom } from '../src/layers.js';
@@ -398,5 +403,245 @@ describe('legends', () => {
       { layerId: 'L' }
     );
     expect(legendFromStyle(layer(), [dataDriven])).toBeNull();
+  });
+});
+
+/* ------------------------------------------------------------------ *
+ * Unreleased spec: zoom_range, popup/tooltip aliases, interaction,
+ * projection object, local sources, alternates purpose
+ * ------------------------------------------------------------------ */
+
+describe('extentZoomRange', () => {
+  it('reads zoom_range, both ends inclusive', () => {
+    expect(extentZoomRange({ zoom_range: [4, 18] })).toEqual({ min: 4, max: 18 });
+  });
+
+  it('reads the legacy minzoom/maxzoom spelling as an alias', () => {
+    expect(extentZoomRange({ minzoom: 3, maxzoom: 12 })).toEqual({ min: 3, max: 12 });
+    expect(extentZoomRange({ minzoom: 3 })).toEqual({ min: 3, max: undefined });
+    expect(extentZoomRange({ maxzoom: 12 })).toEqual({ min: undefined, max: 12 });
+  });
+
+  it('zoom_range wins over the legacy spelling when both appear', () => {
+    expect(extentZoomRange({ zoom_range: [2, 10], minzoom: 5, maxzoom: 20 })).toEqual({
+      min: 2,
+      max: 10
+    });
+  });
+
+  it('is empty for no extent or no zoom fields', () => {
+    expect(extentZoomRange(undefined)).toEqual({});
+    expect(extentZoomRange({ bbox: [0, 0, 1, 1] })).toEqual({ min: undefined, max: undefined });
+  });
+});
+
+describe('layerInteraction', () => {
+  const src: Source = { type: 'geojson', href: 'https://example.com/a.json' };
+
+  it('passes popup, tooltip and highlight through', () => {
+    const li = layerInteraction({
+      id: 'l',
+      source: src,
+      popup: { attributes: ['a'] },
+      tooltip: { attributes: ['b'] },
+      highlight: true
+    });
+    expect(li.popup).toEqual({ attributes: ['a'] });
+    expect(li.tooltip).toEqual({ attributes: ['b'] });
+    expect(li.highlight).toBe(true);
+  });
+
+  it('reads the removed trigger:"hover" as a tooltip, not a popup', () => {
+    const li = layerInteraction({
+      id: 'l',
+      source: src,
+      popup: { attributes: ['name'], trigger: 'hover' }
+    });
+    expect(li.popup).toBeUndefined();
+    expect(li.tooltip).toMatchObject({ attributes: ['name'] });
+  });
+
+  it('an explicit tooltip wins over the legacy alias', () => {
+    const li = layerInteraction({
+      id: 'l',
+      source: src,
+      popup: { attributes: ['x'], trigger: 'hover' },
+      tooltip: { attributes: ['y'] }
+    });
+    expect(li.tooltip).toEqual({ attributes: ['y'] });
+    expect(li.popup).toBeUndefined();
+  });
+
+  it('trigger:"click" stays a click popup; highlight defaults false', () => {
+    const li = layerInteraction({
+      id: 'l',
+      source: src,
+      popup: { attributes: ['a'], trigger: 'click' }
+    });
+    expect(li.popup).toMatchObject({ attributes: ['a'] });
+    expect(li.tooltip).toBeUndefined();
+    expect(li.highlight).toBe(false);
+  });
+});
+
+describe('projectionCode', () => {
+  it('defaults to EPSG:3857 and accepts both forms', () => {
+    expect(projectionCode(undefined)).toBe('EPSG:3857');
+    expect(projectionCode('EPSG:28992')).toBe('EPSG:28992');
+    expect(projectionCode({ code: 'EPSG:28992', def: '+proj=sterea …' })).toBe('EPSG:28992');
+  });
+
+  it('reads 102100 as EPSG:3857 (the spec MUST)', () => {
+    expect(projectionCode('102100')).toBe('EPSG:3857');
+    expect(projectionCode('ESRI:102100')).toBe('EPSG:3857');
+    expect(projectionCode({ code: 'EPSG:102100' })).toBe('EPSG:3857');
+  });
+});
+
+describe('interactionPlan', () => {
+  it('everything defaults to enabled', () => {
+    const p = interactionPlan(undefined);
+    expect(p).toMatchObject({
+      scrollZoom: true,
+      dragPan: true,
+      dragRotate: true,
+      keyboard: true,
+      touchZoomRotate: true,
+      touchRotation: true
+    });
+    expect(p.diagnostics).toEqual([]);
+  });
+
+  it('maps each boolean onto its MapLibre handler', () => {
+    const p = interactionPlan({
+      scroll_zoom: false,
+      drag_pan: false,
+      drag_rotate: false,
+      keyboard: false,
+      touch_zoom: false,
+      touch_rotate: false
+    });
+    expect(p).toMatchObject({
+      scrollZoom: false,
+      dragPan: false,
+      dragRotate: false,
+      keyboard: false,
+      touchZoomRotate: false,
+      touchRotation: false
+    });
+    expect(p.diagnostics).toEqual([]);
+  });
+
+  it('touch_rotate alone switches rotation inside the pinch handler', () => {
+    const p = interactionPlan({ touch_rotate: false });
+    expect(p.touchZoomRotate).toBe(true);
+    expect(p.touchRotation).toBe(false);
+    expect(p.diagnostics).toEqual([]);
+  });
+
+  it('touch_zoom:false with touch_rotate:true cannot be honoured and says so', () => {
+    const p = interactionPlan({ touch_zoom: false, touch_rotate: true });
+    expect(p.touchZoomRotate).toBe(false);
+    expect(p.touchRotation).toBe(false);
+    expect(p.diagnostics).toMatchObject([
+      { kind: 'approximated', construct: 'interaction.touch_rotate' }
+    ]);
+  });
+});
+
+describe('local sources and alternates purpose', () => {
+  it('a local source is skipped with the file name in the diagnostic', async () => {
+    const diagnostics: Diagnostic[] = [];
+    const resolved = await resolveSource(
+      layer({ source: { type: 'local', name: 'rivers.shp' } as Source }),
+      diagnostics
+    );
+    expect(resolved.kind).toBe('unsupported');
+    expect(diagnostics).toMatchObject([
+      { kind: 'unsupported', construct: 'local', scope: 'l' }
+    ]);
+    expect(diagnostics[0]!.message).toContain('rivers.shp');
+  });
+
+  it('a local source still falls through to a supported alternate', () => {
+    const diagnostics: Diagnostic[] = [];
+    const chosen = chooseDelivery(
+      {
+        type: 'local',
+        name: 'rivers.shp',
+        alternates: [{ type: 'pmtiles', href: 'https://example.com/r.pmtiles' }]
+      } as Source,
+      'l',
+      diagnostics
+    );
+    expect(chosen!.source.type).toBe('pmtiles');
+  });
+
+  it('never upgrades to a lower-fidelity or rendered alternate over a readable primary', () => {
+    const diagnostics: Diagnostic[] = [];
+    // geoparquet scores 2; the tiled alternate scores 3 and would normally win.
+    const chosen = chooseDelivery(
+      {
+        type: 'geoparquet',
+        href: 'https://example.com/a.parquet',
+        alternates: [
+          { type: 'pmtiles', href: 'https://example.com/a.pmtiles', purpose: 'lower-fidelity' }
+        ]
+      } as Source,
+      'l',
+      diagnostics
+    );
+    expect(chosen!.source.type).toBe('geoparquet');
+    // Without the purpose marker the tiled delivery is preferred, as before.
+    const unmarked = chooseDelivery(
+      {
+        type: 'geoparquet',
+        href: 'https://example.com/a.parquet',
+        alternates: [{ type: 'pmtiles', href: 'https://example.com/a.pmtiles' }]
+      } as Source,
+      'l',
+      []
+    );
+    expect(unmarked!.source.type).toBe('pmtiles');
+  });
+});
+
+describe('new optional fields parse inert', () => {
+  it('a document using every new field still loads', async () => {
+    const d = doc({
+      style_spec: { dialect: 'maplibre', min_version: '8' },
+      interaction: { scroll_zoom: false },
+      projection: { code: 'EPSG:3857' },
+      groups: [
+        { id: 'parent-group' },
+        { id: 'child', parent: 'parent-group' }
+      ],
+      legend: {
+        entries: [
+          {
+            label: 'CA/OR',
+            values: ['CA', 'OR'],
+            symbol: { type: 'fill', color: '#aabbcc' }
+          }
+        ],
+        field: 'state'
+      },
+      layers: [
+        layer({
+          source: {
+            type: 'pmtiles',
+            href: 'https://example.com/a.pmtiles',
+            crs: 'EPSG:3857',
+            auth: { scheme: 'query-param', name: 'api_key' },
+            alternates: [
+              { type: 'xyz', href: 'https://example.com/{z}/{x}/{y}.png', purpose: 'rendered' }
+            ]
+          } as Source
+        })
+      ]
+    });
+    const loaded = await loadMapDocument(d);
+    expect(loaded.doc.layers).toHaveLength(1);
+    expect(loaded.diagnostics).toEqual([]);
   });
 });

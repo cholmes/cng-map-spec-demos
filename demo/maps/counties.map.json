@@ -19,8 +19,7 @@
       -60,
       73
     ],
-    "minzoom": 2,
-    "maxzoom": 12
+    "zoom_range": [2, 12]
   },
   "basemap": {
     "id": "basemap",

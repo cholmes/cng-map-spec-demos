@@ -9,7 +9,7 @@
   "updated": "2026-12-30T00:00:00Z",
   "keywords": ["imagery", "italy", "addresses"],
   "view": { "center": [12.4964, 41.9028], "zoom": 12 },
-  "extent": { "bbox": [6.6, 35.4, 18.8, 47.2], "minzoom": 4, "maxzoom": 18 },
+  "extent": { "bbox": [6.6, 35.4, 18.8, 47.2], "zoom_range": [4, 18] },
   "basemap": {
     "id": "basemap",
     "title": "Portolan Light",

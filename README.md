@@ -55,7 +55,8 @@ await map.once('load');
 
 const cng = await applyMapDocument(map, 'https://example.org/a.map.json', {
   interleaved: true,            // default; see "The slot measurement"
-  onPopup: (p) => console.log(p?.rows),
+  onPopup: (p) => console.log(p?.rows),    // click popups
+  onTooltip: (t) => console.log(t?.rows),  // hover tooltips (null on leave)
   onDiagnostics: (d) => console.table(d)
 });
 
@@ -83,11 +84,42 @@ corpus does not cover:
 
 | Document | What it exercises |
 | --- | --- |
-| Overture places, Paris | PMTiles vector with an *inline* style: `match` on a string, `interpolate` over `["zoom"]`, a `filter`, a text symbol layer, popups, an authored legend |
+| Overture places, Paris | PMTiles vector with an *inline* style: `match` on a string, `interpolate` over `["zoom"]`, a `filter`, a text symbol layer, popups, a hover `tooltip`, `highlight`, an authored legend |
 | US counties | FlatGeobuf whole-file read, one feature set portrayed by several style layers (including a `filter` toggle), an exclusive group, a gradient legend, `extent` limits |
 | Alternates, slots and raster | `source.alternates`, two label layers differing only in `slot` (the slot measurement below), `xyz` raster, `maplibre:paint-overrides`, a `data:` URI `thumbnail`, inline `geojson` |
 
 ---
+
+## Unreleased-spec (post-0.1.0) coverage
+
+Tracking the spec repo's Unreleased changelog:
+
+- **`extent.zoom_range: [min, max]`** (both inclusive) drives
+  `setMinZoom`/`setMaxZoom`. The 0.1.0 `extent.minzoom`/`maxzoom` spelling
+  is read as a legacy alias; the exporter rewrites it and never writes it.
+- **`tooltip`** (Popup shape, on hover) is delivered through `onTooltip`,
+  driven by deck.gl `onHover`; `null` is sent when the pointer leaves.
+  **`popup.trigger` is removed**: `trigger: "hover"` reads as a tooltip,
+  and the exporter drops `trigger` in every case.
+- **`highlight`** uses deck.gl's native `autoHighlight`. Picking costs a
+  render pass (per pointer move once hover picking is on), so `pickable`
+  is set only on layers declaring `popup`, `tooltip` or `highlight`.
+  Imagery deliveries (BitmapLayer tiles: raster, COG, WMS) cannot pick
+  features: `highlight` there is reported `approximated`, `tooltip`/`popup`
+  ignored with a diagnostic, and a basemap `tooltip` is `approximated`
+  (MapLibre draws the basemap outside deck.gl's picking pass).
+- **`interaction`** maps onto MapLibre's camera handlers (`scrollZoom`,
+  `dragPan`, `dragRotate`, `keyboard`, `touchZoomRotate`). MapLibre folds
+  pinch-zoom and two-finger rotate into one handler, so
+  `touch_zoom: false` + `touch_rotate: true` is reported `approximated`.
+- **`local` sources** are skipped with the file's name in the diagnostic;
+  alternates of a `local` source are still walked.
+- **`purpose` on alternates**: a `lower-fidelity` or `rendered` entry is
+  never *preferred* over a readable earlier delivery, but is still used
+  when nothing before it is supported.
+- `style_spec`, the `projection` object form (code `102100` reads as
+  `EPSG:3857`), `source.crs`/`source.auth`, `group.parent` and legend
+  `values` parse without breaking; none changes rendering here yet.
 
 ## Architecture
 

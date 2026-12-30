@@ -251,6 +251,19 @@ body.drag-over::after {
   z-index: 5;
 }
 
+#tooltip {
+  position: absolute;
+  pointer-events: none;
+  max-width: 260px;
+  background: color-mix(in srgb, var(--panel) 96%, transparent);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 4px 8px;
+  font-size: 11px;
+  z-index: 6;
+  white-space: nowrap;
+}
+
 #popup h3 { margin: 0 0 6px; font-size: 12px; }
 #popup table { border-collapse: collapse; width: 100%; }
 #popup th {

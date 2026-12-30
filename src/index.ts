@@ -15,11 +15,16 @@ import { Protocol as PMTilesProtocol } from 'pmtiles';
 import type { Feature } from 'geojson';
 
 import type { Diagnostic, Group, MapDocument, MapLayer, View } from './types.js';
+import type { Popup } from './types.js';
 import {
   defaultView,
   effectiveGroup,
+  extentZoomRange,
   initialVisibility,
+  interactionPlan,
+  layerInteraction,
   loadMapDocument,
+  projectionCode,
   resolveStyle,
   type Fetcher
 } from './document.js';
@@ -49,7 +54,13 @@ export {
   defaultView,
   initialVisibility,
   unionLayerBboxes,
-  viewForBbox
+  viewForBbox,
+  extentZoomRange,
+  layerInteraction,
+  projectionCode,
+  interactionPlan,
+  type LayerInteraction,
+  type InteractionPlan
 } from './document.js';
 export {
   bindSourceLayer,
@@ -88,8 +99,13 @@ export interface ApplyOptions {
   fetcher?: Fetcher;
   /** Called whenever the diagnostic list grows. */
   onDiagnostics?: (diagnostics: Diagnostic[]) => void;
-  /** Called with a popup's content when a feature is picked. */
+  /** Called with a popup's content when a feature is clicked. */
   onPopup?: (popup: PopupContent | null) => void;
+  /**
+   * Called with a tooltip's content while a feature with a `tooltip` is
+   * hovered, and with `null` when the pointer leaves it.
+   */
+  onTooltip?: (tooltip: PopupContent | null) => void;
   /**
    * Zoom quantisation for the *attribute-affecting* half of zoom dependence:
    * per-feature zoom ramps and zoom-dependent `filter`s. Smaller is smoother
@@ -223,11 +239,63 @@ export async function applyMapDocument(
       });
     }
 
+    // Interaction fields vs what this delivery can pick. deck.gl picks
+    // features, not pixels: BitmapLayer tiles (raster, COG) are not pickable,
+    // so `highlight` there is reported `approximated` as the spec requires,
+    // and `tooltip`/`popup` on imagery are ignored per the spec.
+    const li = layerInteraction(layer);
+    if (layer.popup?.trigger === 'hover') {
+      diagnostics.push({
+        scope: layer.id,
+        kind: 'info',
+        construct: 'popup.trigger',
+        message:
+          '`popup.trigger` was removed from the spec; `trigger: "hover"` is read as the legacy ' +
+          'alias for a `tooltip`. Publishers MUST NOT write it (this exporter never does).'
+      });
+    }
+    const picksFeatures = resolved.kind === 'features' || resolved.kind === 'vector-tiles';
+    if (!picksFeatures && resolved.kind !== 'unsupported') {
+      if (li.highlight) {
+        diagnostics.push({
+          scope: layer.id,
+          kind: 'approximated',
+          construct: 'highlight',
+          message:
+            `\`highlight\` is set but the \`${delivery.type}\` delivery renders imagery tiles, ` +
+            'which deck.gl cannot pick per-feature; no highlight is shown.'
+        });
+      }
+      if (li.tooltip || li.popup) {
+        diagnostics.push({
+          scope: layer.id,
+          kind: 'info',
+          construct: li.tooltip ? 'tooltip' : 'popup',
+          message:
+            `\`${li.tooltip ? 'tooltip' : 'popup'}\` is ignored: the \`${delivery.type}\` ` +
+            'delivery renders imagery, with no features to pick.'
+        });
+      }
+    }
+
     prepared.push({
       layer,
       resolved,
       styleLayers,
       visible: visibility.get(layer.id) ?? true
+    });
+  }
+
+  // The basemap is drawn by MapLibre, outside deck.gl's picking pass, and
+  // this implementation does not wire a queryRenderedFeatures path for it.
+  if (doc.basemap && layerInteraction(doc.basemap).tooltip) {
+    diagnostics.push({
+      scope: 'basemap',
+      kind: 'approximated',
+      construct: 'tooltip',
+      message:
+        'the basemap declares a `tooltip`, but the basemap is rendered by MapLibre outside ' +
+        "deck.gl's picking pass; no hover tooltip is shown for basemap features."
     });
   }
 
@@ -248,19 +316,36 @@ export async function applyMapDocument(
       [e, n]
     ]);
   }
-  // `extent.maxzoom` is inclusive, matching MapLibre's own map maxZoom.
-  if (doc.extent?.minzoom !== undefined) map.setMinZoom(doc.extent.minzoom);
-  if (doc.extent?.maxzoom !== undefined) map.setMaxZoom(doc.extent.maxzoom);
-  if (doc.projection && doc.projection !== 'EPSG:3857') {
+  // `extent.zoom_range` is `[min, max]` both inclusive, matching MapLibre's
+  // own map minZoom/maxZoom; the legacy `extent.minzoom`/`maxzoom` spelling
+  // is read as an alias (and never written back — see `exportMapDocument`).
+  const zoomRange = extentZoomRange(doc.extent);
+  if (zoomRange.min !== undefined) map.setMinZoom(zoomRange.min);
+  if (zoomRange.max !== undefined) map.setMaxZoom(zoomRange.max);
+  const projCode = projectionCode(doc.projection);
+  if (projCode !== 'EPSG:3857') {
     diagnostics.push({
       scope: 'map',
-      kind: 'unsupported',
+      kind: 'approximated',
       construct: 'projection',
       message:
-        `projection "${doc.projection}" is not EPSG:3857. Both MapLibre and deck.gl's ` +
+        `projection "${projCode}" is not EPSG:3857. Both MapLibre and deck.gl's ` +
         'MapLibreOverlay use a Web Mercator camera, so the content is presented in Web Mercator.'
     });
   }
+
+  // `interaction`: gesture switches, honoured through MapLibre's handlers
+  // (which drive the camera for the interleaved deck.gl overlay too).
+  const plan = interactionPlan(doc.interaction);
+  diagnostics.push(...plan.diagnostics);
+  const toggle = (h: { enable(): void; disable(): void }, on: boolean): void =>
+    on ? h.enable() : h.disable();
+  toggle(map.scrollZoom, plan.scrollZoom);
+  toggle(map.dragPan, plan.dragPan);
+  toggle(map.dragRotate, plan.dragRotate);
+  toggle(map.keyboard, plan.keyboard);
+  toggle(map.touchZoomRotate, plan.touchZoomRotate);
+  if (plan.touchZoomRotate && !plan.touchRotation) map.touchZoomRotate.disableRotation();
 
   /* ---- the overlay, and the zoom-dependency rebuild loop ---- */
   const overlay = new MapLibreOverlay({
@@ -269,7 +354,10 @@ export async function applyMapDocument(
   });
 
   const onClick = (info: unknown, layer: MapLayer): void => {
-    options.onPopup?.(formatPopup(info, layer));
+    options.onPopup?.(formatPopup(info, layer, layerInteraction(layer).popup));
+  };
+  const onHover = (info: unknown, layer: MapLayer): void => {
+    options.onTooltip?.(formatPopup(info, layer, layerInteraction(layer).tooltip));
   };
 
   /*
@@ -302,7 +390,7 @@ export async function applyMapDocument(
         interleaved,
         labelBoundaryLayerId: basemap.labelBoundaryLayerId,
         onClick,
-        onHover: onClick
+        onHover
       })
     });
   };
@@ -403,14 +491,20 @@ async function setStyleAndWait(
   });
 }
 
-/** Build a Popup Object's rows from a deck.gl picking info. */
-export function formatPopup(info: unknown, layer: MapLayer): PopupContent | null {
+/**
+ * Build a Popup Object's rows from a deck.gl picking info. `popup` is the
+ * Popup-shaped field to read (`popup` or `tooltip`); it defaults to the
+ * layer's effective click popup (legacy `trigger: "hover"` applied).
+ */
+export function formatPopup(
+  info: unknown,
+  layer: MapLayer,
+  popup: Popup | undefined = layerInteraction(layer).popup
+): PopupContent | null {
   const i = info as { object?: Feature; coordinate?: [number, number] } | null;
-  if (!i?.object || !layer.popup) return null;
+  if (!i?.object || !popup) return null;
   const props = (i.object.properties ?? {}) as Record<string, unknown>;
-  const rows = layer.popup.attributes.map(
-    (name) => [name, props[name]] as [string, unknown]
-  );
+  const rows = popup.attributes.map((name) => [name, props[name]] as [string, unknown]);
   return { layer, rows, lngLat: i.coordinate };
 }
 

@@ -23,6 +23,7 @@ import {
   type TranslatedStyleLayer
 } from './style/translate.js';
 import { selectFeatures, tileBoundsWgs84, type ResolvedSource } from './sources/index.js';
+import { layerInteraction } from './document.js';
 
 export interface PreparedLayer {
   layer: MapLayer;
@@ -185,15 +186,23 @@ function slotProps(layer: MapLayer, opts: BuildOptions): Record<string, unknown>
   return { beforeId: opts.labelBoundaryLayerId };
 }
 
+/**
+ * Picking props for a Layer Object. deck.gl picking costs a render pass into
+ * the picking buffer (per pointer move when `onHover`/`autoHighlight` is on),
+ * so `pickable` is enabled only for layers that declare `popup`, `tooltip` or
+ * `highlight` — everything else stays off the picking pass entirely.
+ *
+ * `highlight` uses deck.gl's native `autoHighlight`; `tooltip` (and the
+ * legacy `popup.trigger: "hover"`) drives `onHover`; `popup` drives `onClick`.
+ */
 function interaction(layer: MapLayer, opts: BuildOptions): Record<string, unknown> {
-  if (!layer.popup) return { pickable: false };
+  const li = layerInteraction(layer);
+  if (!li.popup && !li.tooltip && !li.highlight) return { pickable: false };
   return {
     pickable: true,
-    autoHighlight: true,
-    onClick: (info: unknown) => opts.onClick?.(info, layer),
-    ...(layer.popup.trigger === 'hover'
-      ? { onHover: (info: unknown) => opts.onHover?.(info, layer) }
-      : {})
+    ...(li.highlight ? { autoHighlight: true } : {}),
+    ...(li.popup ? { onClick: (info: unknown) => opts.onClick?.(info, layer) } : {}),
+    ...(li.tooltip ? { onHover: (info: unknown) => opts.onHover?.(info, layer) } : {})
   };
 }
 
