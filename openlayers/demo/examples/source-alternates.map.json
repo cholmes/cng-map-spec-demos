@@ -1,0 +1,43 @@
+{
+  "map_version": "0.1.0",
+  "type": "Map",
+  "id": "source-alternates",
+  "title": "Alternate deliveries: a broken primary source falls back",
+  "description": "The layer's `source` is a deliberately unreachable PMTiles archive (a 404). Its `alternates[0]` is a real OSM raster XYZ service. A client walks the containing source first, then `alternates` in order, and renders the first delivery that builds successfully; the primary's failure is still reported (layer status `failed` for that delivery) even though the map renders.",
+  "license": "CC0-1.0",
+  "view": {
+    "center": [
+      -0.1276,
+      51.5074
+    ],
+    "zoom": 10
+  },
+  "basemap": {
+    "id": "basemap",
+    "title": "OpenFreeMap Liberty",
+    "source": {
+      "type": "maplibre-style",
+      "href": "https://tiles.openfreemap.org/styles/liberty"
+    }
+  },
+  "layers": [
+    {
+      "id": "fallback-demo",
+      "title": "PMTiles (broken) → OSM raster XYZ (alternate)",
+      "attribution": "© OpenStreetMap contributors",
+      "source": {
+        "type": "pmtiles",
+        "href": "https://example.invalid/does-not-exist/area.pmtiles",
+        "data_type": "vector",
+        "alternates": [
+          {
+            "type": "xyz",
+            "href": "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
+            "format": "png"
+          }
+        ]
+      },
+      "opacity": 0.85
+    }
+  ]
+}

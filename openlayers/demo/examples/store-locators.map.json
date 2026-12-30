@@ -1,0 +1,50 @@
+{
+  "map_version": "0.1.0",
+  "type": "Map",
+  "id": "store-locators",
+  "title": "Every store locator on Earth",
+  "description": "A weekly All The Places run as vector tiles, drawn with the publisher's stylesheet: one colour per category. Click a point for its attributes.\n\nA PMTiles archive, a `style.href`, and a `provenance` pointer at the STAC collection.",
+  "license": "CC0-1.0",
+  "attribution": "Composed from the Portolan mirror of All The Places",
+  "created": "2026-12-30T00:00:00Z",
+  "updated": "2026-12-30T00:00:00Z",
+  "keywords": ["points of interest", "retail", "pmtiles"],
+  "view": { "center": [-96, 38.5], "zoom": 3.6 },
+  "basemap": {
+    "id": "basemap",
+    "title": "Portolan Light",
+    "source": { "type": "maplibre-style", "href": "https://tiles.portolan-sdi.org/basemaps/styles/portolan-light.json" },
+    "attribution": "© OpenStreetMap contributors · Protomaps"
+  },
+  "layers": [
+    {
+      "id": "places",
+      "title": "Brand locations",
+      "description": "Branded locations scraped from store locators.",
+      "attribution": "All The Places (alltheplaces.xyz), CC0 1.0",
+      "source": {
+        "type": "pmtiles",
+        "href": "https://data.source.coop/portolan-mirrors/all-the-places/places/places.pmtiles",
+        "data_type": "vector",
+        "source_layers": ["places"]
+      },
+      "style": { "href": "https://data.source.coop/portolan-mirrors/all-the-places/places/styles/theme.json" },
+      "provenance": { "href": "https://data.source.coop/portolan-mirrors/all-the-places/places/collection.json", "type": "application/json", "asset": "pmtiles" },
+      "popup": { "attributes": ["name", "brand", "theme", "shop", "amenity", "addr_city", "addr_country"] },
+      "bbox": [-180, -87.48, 180, 90],
+      "legend": {
+        "title": "Category",
+        "entries": [
+          { "label": "Food and drink", "symbol": { "type": "circle", "color": "#e4572e", "radius": 5 } },
+          { "label": "Fuel and charging", "symbol": { "type": "circle", "color": "#7b2d26", "radius": 5 } },
+          { "label": "Banks, ATMs, money", "symbol": { "type": "circle", "color": "#2e86ab", "radius": 5 } },
+          { "label": "Health and pharmacy", "symbol": { "type": "circle", "color": "#3bb273", "radius": 5 } },
+          { "label": "Everything else", "symbol": { "type": "circle", "color": "#9e9e9e", "radius": 5 } }
+        ]
+      }
+    }
+  ],
+  "links": [
+    { "href": "https://data.source.coop/portolan-mirrors/all-the-places/places/collection.json", "rel": "uses", "type": "application/json", "title": "All The Places: brand locations" }
+  ]
+}
