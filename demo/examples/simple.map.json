@@ -3,7 +3,7 @@
   "type": "Map",
   "id": "coffee-east-village",
   "title": "Coffee in the East Village",
-  "description": "Cafes from All The Places, over a light basemap. One vector layer with an inline style (filtered to `amenity: cafe`), a popup, a legend, and a provenance pointer — the smallest useful map document.",
+  "description": "Cafes from All The Places, over a light basemap. One vector layer with an inline style (filtered to `amenity: cafe`), a name-on-hover tooltip, a click popup, a legend, and a provenance pointer — the smallest useful map document.",
   "license": "CC0-1.0",
   "created": "2026-12-30T12:00:00Z",
   "updated": "2026-12-30T12:00:00Z",
@@ -61,6 +61,11 @@
               "circle-stroke-width": 1.5
             }
           }
+        ]
+      },
+      "tooltip": {
+        "attributes": [
+          "name"
         ]
       },
       "popup": {

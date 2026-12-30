@@ -4,6 +4,7 @@ import { fromLonLat, transformExtent } from 'ol/proj.js';
 import { extend, createEmpty, isEmpty } from 'ol/extent.js';
 import type { MapDocument, Bbox } from './types.js';
 import { specExtentZoomToOlView } from './zoom.js';
+import { projectionCode } from './projection.js';
 
 /**
  * Build and apply the `ol/View` for a map document: `view` (or its spec
@@ -18,8 +19,8 @@ import { specExtentZoomToOlView } from './zoom.js';
  * matching "clients SHOULD prevent panning beyond it").
  */
 export function applyView(map: Map, doc: MapDocument): void {
-  const projection = doc.projection ?? 'EPSG:3857';
-  const { minZoom, maxZoom } = specExtentZoomToOlView(doc.extent?.minzoom, doc.extent?.maxzoom);
+  const projection = projectionCode(doc.projection);
+  const { minZoom, maxZoom } = specExtentZoomToOlView(doc.extent);
 
   let extentConstraint: [number, number, number, number] | undefined;
   if (doc.extent?.bbox) {

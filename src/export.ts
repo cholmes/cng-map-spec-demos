@@ -1,6 +1,7 @@
 import type Map from 'ol/Map.js';
 import { toLonLat } from 'ol/proj.js';
-import type { MapDocument, MapView } from './types.js';
+import type { LayerObject, MapDocument, MapView } from './types.js';
+import { normalizePopupFields } from './popup.js';
 
 /**
  * Read the current camera off an `ol/Map` as a spec `view` object.
@@ -35,6 +36,12 @@ export function getCurrentView(map: Map): MapView | undefined {
  * back), per-layer `visible` written back from `visibility` (keyed by
  * layer id; `true` removes the field since the spec default is `true`),
  * and any data-URI `thumbnail` stripped.
+ *
+ * Publishers MUST NOT write the 0.1.0 legacy spellings, so the export
+ * also migrates them: `extent.minzoom`/`extent.maxzoom` become
+ * `extent.zoom_range` (all inclusive, a direct copy; a missing end
+ * defaults to the schema's 0/24 bounds), and `popup.trigger` is removed
+ * — `trigger: "hover"` becomes a `tooltip` (an explicit `tooltip` wins).
  */
 export function exportMapDocument(
   doc: MapDocument,
@@ -59,7 +66,28 @@ export function exportMapDocument(
 
   if (typeof out.thumbnail === 'string' && out.thumbnail.startsWith('data:')) delete out.thumbnail;
 
+  if (out.extent && (out.extent.minzoom !== undefined || out.extent.maxzoom !== undefined)) {
+    if (!out.extent.zoom_range) {
+      out.extent.zoom_range = [out.extent.minzoom ?? 0, out.extent.maxzoom ?? 24];
+    }
+    delete out.extent.minzoom;
+    delete out.extent.maxzoom;
+  }
+
+  if (out.basemap) migrateTrigger(out.basemap);
+  for (const layer of out.layers ?? []) migrateTrigger(layer);
+
   return out;
+}
+
+/** Rewrite a layer's removed `popup.trigger` as the current spec's `popup`/`tooltip` pair, in place. */
+function migrateTrigger(layer: LayerObject): void {
+  if (!layer.popup && !layer.tooltip) return;
+  const { popup, tooltip } = normalizePopupFields(layer);
+  if (popup) layer.popup = popup;
+  else delete layer.popup;
+  if (tooltip) layer.tooltip = tooltip;
+  else delete layer.tooltip;
 }
 
 /** Pretty-print a map document: 2-space indent, trailing newline. */

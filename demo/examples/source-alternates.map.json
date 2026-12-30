@@ -3,7 +3,7 @@
   "type": "Map",
   "id": "source-alternates",
   "title": "Alternate deliveries: a broken primary source falls back",
-  "description": "The layer's `source` is a deliberately unreachable PMTiles archive (a 404). Its `alternates[0]` is a real OSM raster XYZ service. A client walks the containing source first, then `alternates` in order, and renders the first delivery that builds successfully; the primary's failure is still reported (layer status `failed` for that delivery) even though the map renders.",
+  "description": "The layer's `source` is a deliberately unreachable PMTiles archive (a 404). Its `alternates[0]` is a real OSM raster XYZ service. The alternate declares `purpose: \"fallback\"` — it exists for environments that cannot read the one before it, not because it is faster. A client walks the containing source first, then `alternates` in order, and renders the first delivery that builds successfully; the primary's failure is still reported (layer status `failed` for that delivery) even though the map renders.",
   "license": "CC0-1.0",
   "view": {
     "center": [
@@ -33,7 +33,8 @@
           {
             "type": "xyz",
             "href": "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
-            "format": "png"
+            "format": "png",
+            "purpose": "fallback"
           }
         ]
       },

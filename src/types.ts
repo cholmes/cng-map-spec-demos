@@ -22,8 +22,43 @@ export interface MapView {
 
 export interface MapExtent {
   bbox?: Bbox;
+  /** `[min, max]`, the zooms the reader can reach, both **inclusive**. */
+  zoom_range?: [number, number];
+  /** @deprecated 0.1.0 spelling; read as a legacy alias, never written. `zoom_range` wins when both are present. */
   minzoom?: number;
+  /** @deprecated 0.1.0 spelling; read as a legacy alias, never written. `zoom_range` wins when both are present. */
   maxzoom?: number;
+}
+
+/**
+ * Which input gestures move the camera. Every field defaults to `true`.
+ * Clients honouring embedding SHOULD respect these.
+ */
+export interface InteractionObject {
+  scroll_zoom?: boolean;
+  drag_pan?: boolean;
+  drag_rotate?: boolean;
+  touch_zoom?: boolean;
+  touch_rotate?: boolean;
+  keyboard?: boolean;
+}
+
+/**
+ * Object form of `projection`, for projections an authority code alone
+ * does not deliver. The string form is shorthand for `code`.
+ */
+export interface ProjectionObject {
+  code: string;
+  /** PROJ string or WKT2 definition, for clients without a registry lookup. */
+  def?: string;
+  /** Validity extent in the projected CRS's own units, 4 numbers. */
+  extent?: [number, number, number, number];
+}
+
+/** Which style dialect the document's stylesheets are written in. Absent means `{dialect: "maplibre"}`. */
+export interface StyleSpecObject {
+  dialect: string;
+  min_version?: string;
 }
 
 export type SourceType =
@@ -37,11 +72,30 @@ export type SourceType =
   | 'ogc-tiles'
   | 'wms'
   | 'wmts'
-  | 'maplibre-style';
+  | 'maplibre-style'
+  | 'local';
+
+/** What a source needs in order to be fetched — a hint, never the secret itself. */
+export interface SourceAuth {
+  scheme: 'none' | 'query-param' | 'header' | 'referrer-restricted' | 'oauth';
+  /** The parameter or header name the credential goes in, where the scheme has one. */
+  name?: string;
+}
+
+/** Why an alternate delivery exists; the containing source is `primary` by definition. */
+export type SourcePurpose = 'primary' | 'faster' | 'fallback' | 'lower-fidelity' | 'rendered';
 
 export interface SourceBase {
   type: SourceType;
   href?: string;
+  /** Total transfer size of this delivery in bytes, approximate. */
+  size?: number;
+  /** Authority code for the grid the source's own data sits on (independent of the display `projection`). */
+  crs?: string;
+  /** What the source needs in order to be fetched, never the secret itself. */
+  auth?: SourceAuth;
+  /** Why this delivery exists; informs alternate choice. */
+  purpose?: SourcePurpose;
   /**
    * Other deliveries of the same data, in the author's order of
    * preference after this source. Entries MUST NOT carry `alternates` of
@@ -135,6 +189,18 @@ export interface MaplibreStyleSource extends SourceBase {
   href: string;
 }
 
+/**
+ * Data the reader must supply — a file on the authoring machine, not a
+ * URL. Valid in a working document, non-conforming in a published one.
+ * Clients opening one report the layer skipped with `name` as the reason.
+ */
+export interface LocalSource extends SourceBase {
+  type: 'local';
+  name: string;
+  media_type?: string;
+  size?: number;
+}
+
 export type Source =
   | PmtilesSource
   | TilejsonSource
@@ -146,7 +212,8 @@ export type Source =
   | OgcTilesSource
   | WmsSource
   | WmtsSource
-  | MaplibreStyleSource;
+  | MaplibreStyleSource
+  | LocalSource;
 
 export interface Provenance {
   href: string;
@@ -163,6 +230,13 @@ export interface GroupObject {
   id: string;
   title?: string;
   visibility_mode?: 'independent' | 'exclusive';
+  /**
+   * `id` of another Group Object: groups nest through parent pointers,
+   * structuring the layer switcher only — `layers` stays the single
+   * source of draw order at any depth. A cycle makes the document
+   * invalid; clients treat the groups in one as top-level.
+   */
+  parent?: string;
 }
 
 export type LegendSymbol =
@@ -175,6 +249,12 @@ export type LegendSymbol =
 export interface LegendEntry {
   label: string;
   symbol: LegendSymbol;
+  /**
+   * Which data values of the Legend's `field` this entry covers:
+   * discrete values (`["CA", "OR"]`) or `[min, max]` pairs for ranges.
+   * Give `field` whenever `values` is present.
+   */
+  values?: unknown[];
 }
 
 export interface LegendObject {
@@ -191,6 +271,11 @@ export interface LegendObject {
 
 export interface PopupObject {
   attributes: string[];
+  /**
+   * @deprecated Removed from the spec: `popup` shows on click, the
+   * separate `tooltip` field shows on hover. Read as a legacy alias
+   * (`trigger: "hover"` reads as a tooltip); never written.
+   */
   trigger?: 'click' | 'hover';
 }
 
@@ -217,6 +302,10 @@ export interface LayerObject {
   slot?: 'below-labels' | 'above-labels';
   group?: string;
   popup?: PopupObject;
+  /** Same shape as `popup`, shown on hover. Touch-only clients ignore it. Ignored for imagery sources. */
+  tooltip?: PopupObject;
+  /** Default `false`. The client SHOULD indicate the feature under the cursor; one that cannot MUST report the layer `approximated`. */
+  highlight?: boolean;
   legend?: LegendObject;
   // Vendor extension fields (e.g. `maplibre:paint-overrides`) pass through
   // untouched; we read them defensively with bracket access where honored.
@@ -242,7 +331,9 @@ export interface MapDocument {
   thumbnail?: string;
   view?: MapView;
   extent?: MapExtent;
-  projection?: string;
+  interaction?: InteractionObject;
+  projection?: string | ProjectionObject;
+  style_spec?: StyleSpecObject;
   basemap?: LayerObject;
   layers?: LayerObject[];
   groups?: GroupObject[];

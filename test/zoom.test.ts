@@ -20,9 +20,19 @@ test('specMinZoomToOl/specMaxZoomToOl pass through undefined', () => {
   assert.equal(specMaxZoomToOl(undefined), undefined);
 });
 
-test('specExtentZoomToOlView passes extent zoom bounds through unchanged (both inclusive on both sides)', () => {
-  assert.deepEqual(specExtentZoomToOlView(7, 16), { minZoom: 7, maxZoom: 16 });
-  assert.deepEqual(specExtentZoomToOlView(undefined, undefined), { minZoom: undefined, maxZoom: undefined });
+test('specExtentZoomToOlView passes extent.zoom_range through unchanged (both inclusive on both sides)', () => {
+  assert.deepEqual(specExtentZoomToOlView({ zoom_range: [7, 16] }), { minZoom: 7, maxZoom: 16 });
+  assert.deepEqual(specExtentZoomToOlView(undefined), { minZoom: undefined, maxZoom: undefined });
+  assert.deepEqual(specExtentZoomToOlView({}), { minZoom: undefined, maxZoom: undefined });
+});
+
+test('specExtentZoomToOlView reads the 0.1.0 minzoom/maxzoom spelling as a legacy alias', () => {
+  assert.deepEqual(specExtentZoomToOlView({ minzoom: 7, maxzoom: 16 }), { minZoom: 7, maxZoom: 16 });
+  assert.deepEqual(specExtentZoomToOlView({ maxzoom: 12 }), { minZoom: undefined, maxZoom: 12 });
+});
+
+test('specExtentZoomToOlView: zoom_range wins over the legacy spelling when both are present', () => {
+  assert.deepEqual(specExtentZoomToOlView({ zoom_range: [3, 10], minzoom: 7, maxzoom: 16 }), { minZoom: 3, maxZoom: 10 });
 });
 
 test('resolutionAtZoom matches the spec inline-profile conversion formula at the equator', () => {

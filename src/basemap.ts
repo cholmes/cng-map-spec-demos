@@ -4,6 +4,7 @@ import { apply as applyMapboxStyle } from 'ol-mapbox-style';
 import type { LayerObject, Source } from './types.js';
 import { buildSourceLayer } from './sources/index.js';
 import { resolveHref } from './resolve.js';
+import { normalizePopupFields } from './popup.js';
 
 export interface GlStyleLayerLite {
   id: string;
@@ -116,6 +117,13 @@ async function resolveOneBasemapCandidate(
     built.layer.set('cng-id', basemap.id);
     built.layer.set('cng-title', basemap.title ?? basemap.id);
     built.layer.set('cng-attribution', basemap.attribution);
+    // Per spec, `tooltip` is the one interaction field honoured on the
+    // basemap (`popup`, `highlight`, zoom bounds are ignored there); it
+    // only means anything where the source delivers data.
+    if (built.isData) {
+      const { tooltip } = normalizePopupFields(basemap);
+      if (tooltip) built.layer.set('cng-tooltip', tooltip);
+    }
     // No label concept for a synthesized single-layer basemap: below- and
     // above-labels both simply mean "above this one layer".
     return { layers: [built.layer], labelSplitIndex: 1, warnings };
@@ -130,10 +138,14 @@ async function resolveOneBasemapCandidate(
   const group = new LayerGroup();
   await applyMapboxStyle(group, styleDoc, { styleUrl });
   const layers = group.getLayers().getArray().slice();
+  const { tooltip } = normalizePopupFields(basemap);
   layers.forEach((l) => {
     l.set('cng-id', basemap.id);
     l.set('cng-title', basemap.title ?? basemap.id);
     l.set('cng-attribution', basemap.attribution);
+    // `tooltip` is honoured on the basemap per spec; the style's vector
+    // layers answer forEachFeatureAtPixel, so hover attributes work.
+    if (tooltip) l.set('cng-tooltip', tooltip);
   });
 
   const boundaryLayer = findLabelBoundaryLayer(glLayers);
