@@ -1,0 +1,175 @@
+/**
+ * Source dispatch: step 2a of the rendering algorithm.
+ *
+ * "a client that does not support a source type SHOULD skip the layer and
+ * inform the user, and MUST NOT fail the whole map" — so every path here
+ * returns a result rather than throwing, and records why.
+ */
+
+import type { Bbox, Diagnostic, MapLayer, Source } from '../types.js';
+import { loadFlatGeobuf, loadGeoJson, loadGeoParquet, type FeatureSet } from './features.js';
+import { openCog, type CogTileSource } from './cog.js';
+import {
+  openOgcTiles,
+  openPmtiles,
+  openTileJson,
+  openWms,
+  openWmts,
+  openXyz,
+  type TiledSource
+} from './tiles.js';
+import { chooseDelivery, supportability } from './alternates.js';
+
+export type ResolvedSource = (
+  | { kind: 'features'; data: FeatureSet }
+  | CogTileSource
+  | TiledSource
+) & {
+  /**
+   * The delivery actually used. Differs from `layer.source` when an
+   * `alternates` entry was taken, and everything downstream — style binding,
+   * `source_layers`, `data_type` — must key on this, not on the canonical
+   * source the catalog links point at.
+   */
+  delivery?: Source;
+};
+
+export type { TiledSource, FeatureSet, CogTileSource };
+export { selectFeatures } from './features.js';
+export { COG_PARAMETERS, tileBoundsWgs84 } from './cog.js';
+export { chooseDelivery, supportability } from './alternates.js';
+
+/** Source types that deliver rendered imagery, where `style` MUST NOT appear. */
+export const IMAGERY_TYPES = new Set(['cog', 'wms', 'wmts', 'maplibre-style']);
+
+export function deliversData(source: Source): boolean {
+  if (IMAGERY_TYPES.has(source.type)) return false;
+  const dt = (source as { data_type?: string }).data_type;
+  if (source.type === 'pmtiles' || source.type === 'tilejson' || source.type === 'ogc-tiles') {
+    return dt !== 'raster';
+  }
+  if (source.type === 'xyz') {
+    return (source as { format?: string }).format === 'mvt';
+  }
+  return true;
+}
+
+export async function resolveSource(
+  layer: MapLayer,
+  diagnostics: Diagnostic[],
+  fetcher: (u: string) => Promise<Response> = fetch
+): Promise<ResolvedSource> {
+  const scope = layer.id;
+  const bbox = layer.bbox;
+
+  if (layer.style && !deliversData(layer.source)) {
+    diagnostics.push({
+      scope,
+      kind: 'info',
+      construct: 'style',
+      message:
+        `the layer has a \`style\` but its \`${layer.source.type}\` source delivers rendered ` +
+        'imagery. The spec says style MUST NOT be given here; it is ignored.'
+    });
+  }
+
+  const chosen = chooseDelivery(layer.source, scope, diagnostics);
+  if (!chosen) {
+    return { kind: 'unsupported', reason: 'no supported delivery', delivery: layer.source };
+  }
+
+  /*
+   * Supportability is a static guess: a `cog` scores 1 because we cannot know
+   * its CRS, and an `ogc-tiles` tileset may turn out to use a matrix set we
+   * cannot index. So when the chosen delivery fails we fall through to the
+   * next supported one rather than dropping the layer — which is the only way
+   * to honour "the first delivery they support" for types whose support
+   * depends on bytes the document does not describe.
+   */
+  const ordered: Source[] = [chosen.source];
+  for (const alt of layer.source.alternates ?? []) {
+    const candidate = { ...alt, alternates: undefined } as Source;
+    if (candidate !== chosen.source && supportability(candidate) > 0) ordered.push(candidate);
+  }
+  if (chosen.index !== -1 && supportability(layer.source) > 0) ordered.push(layer.source);
+
+  let lastReason = 'no supported delivery';
+  for (let i = 0; i < ordered.length; i++) {
+    const source = ordered[i]!;
+    const result = await openOne(source, scope, diagnostics, fetcher, bbox);
+    if (result.kind !== 'unsupported') return { ...result, delivery: source };
+    lastReason = result.reason;
+    if (i + 1 < ordered.length) {
+      diagnostics.push({
+        scope,
+        kind: 'info',
+        construct: 'alternates',
+        message:
+          `the \`${source.type}\` delivery could not be opened (${result.reason}); ` +
+          `falling back to \`${ordered[i + 1]!.type}\`.`
+      });
+    }
+  }
+  return { kind: 'unsupported', reason: lastReason, delivery: chosen.source };
+}
+
+async function openOne(
+  source: Source,
+  scope: string,
+  diagnostics: Diagnostic[],
+  fetcher: (u: string) => Promise<Response>,
+  bbox?: Bbox
+): Promise<ResolvedSource> {
+  try {
+    switch (source.type) {
+      case 'geojson':
+        return { kind: 'features', data: await loadGeoJson(source, scope, fetcher) };
+      case 'flatgeobuf':
+        return { kind: 'features', data: await loadFlatGeobuf(source, scope, bbox) };
+      case 'geoparquet':
+        return { kind: 'features', data: await loadGeoParquet(source, scope) };
+      case 'pmtiles':
+        return await openPmtiles(source as never, scope, diagnostics);
+      case 'xyz':
+        return openXyz(source as never, scope, diagnostics);
+      case 'tilejson':
+        return await openTileJson(source as never, scope, diagnostics, fetcher);
+      case 'ogc-tiles':
+        return await openOgcTiles(source as never, scope, diagnostics, fetcher);
+      case 'wms':
+        return openWms(source as never, scope, diagnostics);
+      case 'wmts':
+        return openWmts(scope, diagnostics);
+      case 'cog':
+        return await openCog(source, scope, diagnostics);
+      case 'maplibre-style':
+        diagnostics.push({
+          scope,
+          kind: 'unsupported',
+          construct: 'maplibre-style overlay',
+          message:
+            'a complete MapLibre style as an *overlay* cannot be drawn by deck.gl: it carries ' +
+            'its own sources and its own glyph and sprite stack. The spec allows the type on any ' +
+            'layer, not only the basemap, which this architecture cannot honour.'
+        });
+        return { kind: 'unsupported', reason: 'maplibre-style is basemap-only here' };
+      default:
+        diagnostics.push({
+          scope,
+          kind: 'unsupported',
+          construct: (source as Source).type,
+          message: `unknown source type '${(source as Source).type}'; layer skipped`
+        });
+        return { kind: 'unsupported', reason: 'unknown source type' };
+    }
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
+    diagnostics.push({
+      scope,
+      kind: 'unsupported',
+      construct: source.type,
+      message: `failed to load: ${message}`
+    });
+    return { kind: 'unsupported', reason: message };
+  }
+}

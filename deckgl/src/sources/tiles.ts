@@ -1,0 +1,499 @@
+/**
+ * Tiled sources: `pmtiles`, `xyz`, `tilejson`, `ogc-tiles`, `wms`, `wmts`.
+ *
+ * Every tiled vector source is normalised to one shape — a `getTile(z, x, y)`
+ * returning GeoJSON features in WGS 84 — and fed to a deck.gl `TileLayer`
+ * whose `renderSubLayers` fans out to one sublayer per style layer. Using
+ * TileLayer rather than MVTLayer is deliberate: MVTLayer owns `getTileData`
+ * and `renderSubLayers`, which is exactly the pair we need to control in
+ * order to apply the spec's binding rules per style layer from a single
+ * tile fetch.
+ */
+
+import type { Feature } from 'geojson';
+import type { Diagnostic, Source } from '../types.js';
+
+export interface VectorTileSource {
+  kind: 'vector-tiles';
+  getTile: (z: number, x: number, y: number, signal?: AbortSignal) => Promise<Feature[]>;
+  minZoom: number;
+  maxZoom: number;
+  /** `[west, south, east, north]`, for TileLayer's `extent`. */
+  extent?: [number, number, number, number];
+  /** Source-layer names present in the archive, when we can learn them. */
+  availableLayers?: string[];
+  attribution?: string;
+}
+
+export interface RasterTileSource {
+  kind: 'raster-tiles';
+  /** A `{z}/{x}/{y}` template, when the tiles are plain HTTP. */
+  urlTemplate?: string;
+  /** Used instead of a template when bytes must be pulled from an archive. */
+  getTileImage?: (z: number, x: number, y: number) => Promise<ImageBitmap | null>;
+  minZoom: number;
+  maxZoom: number;
+  extent?: [number, number, number, number];
+  tileSize: number;
+  attribution?: string;
+}
+
+export interface UnsupportedSource {
+  kind: 'unsupported';
+  reason: string;
+}
+
+export type TiledSource = VectorTileSource | RasterTileSource | UnsupportedSource;
+
+const RASTER_FORMATS = new Set(['png', 'jpeg', 'jpg', 'webp', 'avif']);
+
+/* ------------------------------------------------------------------ *
+ * MVT decoding
+ * ------------------------------------------------------------------ */
+
+async function decodeMvt(
+  bytes: ArrayBuffer,
+  z: number,
+  x: number,
+  y: number,
+  layers?: string[]
+): Promise<Feature[]> {
+  // loaders.gl 5 moved the MVT loader under @loaders.gl/tiles and dropped the
+  // `geojson` shape in favour of `geojson-table`, which wraps the features.
+  const { MVTLoader } = await import('@loaders.gl/tiles/mvt/bundled');
+  const result = (await MVTLoader.parse(bytes, {
+    mvt: {
+      shape: 'geojson-table',
+      coordinates: 'wgs84',
+      tileIndex: { x, y, z },
+      layerProperty: 'layerName',
+      ...(layers && layers.length > 0 ? { layers } : {})
+    }
+  })) as { features?: Feature[] } | Feature[];
+  if (Array.isArray(result)) return result;
+  return result.features ?? [];
+}
+
+/* ------------------------------------------------------------------ *
+ * PMTiles
+ * ------------------------------------------------------------------ */
+
+export async function openPmtiles(
+  source: Source & { href: string; data_type?: string; source_layers?: string[] },
+  scope: string,
+  diagnostics: Diagnostic[]
+): Promise<TiledSource> {
+  const { PMTiles, TileType } = await import('pmtiles');
+  const archive = new PMTiles(source.href);
+  const header = await archive.getHeader();
+
+  const declared = source.data_type;
+  const actual =
+    header.tileType === TileType.Mvt
+      ? 'vector'
+      : header.tileType === TileType.Unknown
+        ? undefined
+        : 'raster';
+  if (declared && actual && declared !== actual) {
+    diagnostics.push({
+      scope,
+      kind: 'info',
+      construct: 'data_type',
+      message:
+        `source declares data_type "${declared}" but the PMTiles header says ` +
+        `"${actual}"; the header wins. This is exactly the fetch that data_type exists to avoid, ` +
+        'and the spec calls it RECOMMENDED rather than required, so a client must make it anyway.'
+    });
+  }
+
+  const extent: [number, number, number, number] = [
+    header.minLon,
+    header.minLat,
+    header.maxLon,
+    header.maxLat
+  ];
+
+  if ((actual ?? declared) === 'vector') {
+    let availableLayers: string[] | undefined;
+    try {
+      const meta = (await archive.getMetadata()) as {
+        vector_layers?: Array<{ id: string }>;
+      };
+      availableLayers = meta?.vector_layers?.map((l) => l.id);
+    } catch {
+      /* metadata is optional */
+    }
+    const restrict = source.source_layers;
+    if (restrict && availableLayers) {
+      const missing = restrict.filter((l) => !availableLayers!.includes(l));
+      if (missing.length > 0) {
+        diagnostics.push({
+          scope,
+          kind: 'info',
+          construct: 'source_layers',
+          message: `source_layers names layers absent from the archive: ${missing.join(', ')}`
+        });
+      }
+    }
+    return {
+      kind: 'vector-tiles',
+      minZoom: header.minZoom,
+      maxZoom: header.maxZoom,
+      extent,
+      availableLayers,
+      getTile: async (z, x, y, signal) => {
+        const tile = await archive.getZxy(z, x, y, signal);
+        if (!tile) return [];
+        return decodeMvt(tile.data, z, x, y, restrict);
+      }
+    };
+  }
+
+  return {
+    kind: 'raster-tiles',
+    minZoom: header.minZoom,
+    maxZoom: header.maxZoom,
+    extent,
+    tileSize: 256,
+    getTileImage: async (z, x, y) => {
+      const tile = await archive.getZxy(z, x, y);
+      if (!tile) return null;
+      const mime =
+        header.tileType === TileType.Png
+          ? 'image/png'
+          : header.tileType === TileType.Jpeg
+            ? 'image/jpeg'
+            : header.tileType === TileType.Webp
+              ? 'image/webp'
+              : 'image/avif';
+      return createImageBitmap(new Blob([tile.data], { type: mime }));
+    }
+  };
+}
+
+/* ------------------------------------------------------------------ *
+ * XYZ
+ * ------------------------------------------------------------------ */
+
+export function openXyz(
+  source: Source & {
+    href: string;
+    format?: string;
+    min_tile_zoom?: number;
+    max_tile_zoom?: number;
+    bounds?: number[];
+    scheme?: string;
+    servers?: string[];
+  },
+  scope: string,
+  diagnostics: Diagnostic[]
+): TiledSource {
+  let template = source.href;
+  if (template.includes('{s}')) {
+    const servers = source.servers ?? [];
+    if (servers.length === 0) {
+      diagnostics.push({
+        scope,
+        kind: 'info',
+        construct: '{s}',
+        message: 'the template has an `{s}` placeholder but the source lists no `servers`; removed'
+      });
+      template = template.replace('{s}', '');
+    } else {
+      // deck.gl's URLTemplate accepts an array and round-robins over it.
+      return finishXyz(
+        servers.map((s) => template.replace('{s}', s)),
+        source,
+        scope,
+        diagnostics
+      );
+    }
+  }
+  return finishXyz([template], source, scope, diagnostics);
+}
+
+function finishXyz(
+  templates: string[],
+  source: {
+    format?: string;
+    min_tile_zoom?: number;
+    max_tile_zoom?: number;
+    bounds?: number[];
+    scheme?: string;
+  },
+  scope: string,
+  diagnostics: Diagnostic[]
+): TiledSource {
+  const minZoom = source.min_tile_zoom ?? 0;
+  // `max_tile_zoom` is inclusive and clients overzoom above it, which is what
+  // TileLayer's `maxZoom` means.
+  const maxZoom = source.max_tile_zoom ?? 22;
+  const extent = source.bounds && source.bounds.length >= 4
+    ? (source.bounds.slice(0, 4) as [number, number, number, number])
+    : undefined;
+
+  if (source.scheme === 'tms') {
+    diagnostics.push({
+      scope,
+      kind: 'approximated',
+      construct: 'scheme: tms',
+      message:
+        'deck.gl TileLayer indexes tiles top-left-origin only; the row is flipped in ' +
+        'getTileData, which works for a URL template but not for sources that need the ' +
+        'original index downstream'
+    });
+  }
+
+  const format = (source.format ?? 'png').toLowerCase();
+  if (format === 'mvt') {
+    return {
+      kind: 'vector-tiles',
+      minZoom,
+      maxZoom,
+      extent,
+      getTile: async (z, x, y, signal) => {
+        const url = fillTemplate(templates, z, x, flipIfTms(source.scheme, y, z));
+        const res = await fetch(url, { signal });
+        if (!res.ok) return [];
+        return decodeMvt(await res.arrayBuffer(), z, x, y);
+      }
+    };
+  }
+  if (!RASTER_FORMATS.has(format)) {
+    diagnostics.push({
+      scope,
+      kind: 'info',
+      construct: `format: ${format}`,
+      message: 'unrecognised `format`; treated as a raster tile template'
+    });
+  }
+  return {
+    kind: 'raster-tiles',
+    urlTemplate: templates.length === 1 ? templates[0] : undefined,
+    getTileImage:
+      templates.length === 1 && source.scheme !== 'tms'
+        ? undefined
+        : async (z, x, y) => {
+            const url = fillTemplate(templates, z, x, flipIfTms(source.scheme, y, z));
+            const res = await fetch(url);
+            if (!res.ok) return null;
+            return createImageBitmap(await res.blob());
+          },
+    minZoom,
+    maxZoom,
+    extent,
+    tileSize: 256
+  };
+}
+
+function flipIfTms(scheme: string | undefined, y: number, z: number): number {
+  return scheme === 'tms' ? Math.pow(2, z) - 1 - y : y;
+}
+
+function fillTemplate(templates: string[], z: number, x: number, y: number): string {
+  const t = templates[(x + y) % templates.length]!;
+  return t
+    .replace('{z}', String(z))
+    .replace('{x}', String(x))
+    .replace('{y}', String(y));
+}
+
+/* ------------------------------------------------------------------ *
+ * TileJSON
+ * ------------------------------------------------------------------ */
+
+export async function openTileJson(
+  source: Source & { href: string; data_type?: string },
+  scope: string,
+  diagnostics: Diagnostic[],
+  fetcher: (u: string) => Promise<Response> = fetch
+): Promise<TiledSource> {
+  const res = await fetcher(source.href);
+  if (!res.ok) {
+    return { kind: 'unsupported', reason: `TileJSON fetch failed: ${res.status} ${res.statusText}` };
+  }
+  const tj = (await res.json()) as {
+    tiles?: string[];
+    minzoom?: number;
+    maxzoom?: number;
+    bounds?: number[];
+    attribution?: string;
+    vector_layers?: Array<{ id: string }>;
+    format?: string;
+  };
+  const tiles = tj.tiles ?? [];
+  if (tiles.length === 0) {
+    return { kind: 'unsupported', reason: 'TileJSON document lists no `tiles`' };
+  }
+  const isVector =
+    source.data_type === 'vector' ||
+    (!!tj.vector_layers && tj.vector_layers.length > 0) ||
+    tj.format === 'pbf' ||
+    tiles[0]!.includes('.pbf') ||
+    tiles[0]!.includes('.mvt');
+
+  const inner = finishXyz(
+    tiles,
+    {
+      format: isVector ? 'mvt' : (tj.format ?? 'png'),
+      min_tile_zoom: tj.minzoom,
+      max_tile_zoom: tj.maxzoom,
+      bounds: tj.bounds
+    },
+    scope,
+    diagnostics
+  );
+  if (inner.kind !== 'unsupported') inner.attribution = tj.attribution;
+  if (inner.kind === 'vector-tiles' && tj.vector_layers) {
+    inner.availableLayers = tj.vector_layers.map((l) => l.id);
+  }
+  return inner;
+}
+
+/* ------------------------------------------------------------------ *
+ * OGC API — Tiles
+ * ------------------------------------------------------------------ */
+
+export async function openOgcTiles(
+  source: Source & { href: string; data_type?: string; tile_matrix_set?: string },
+  scope: string,
+  diagnostics: Diagnostic[],
+  fetcher: (u: string) => Promise<Response> = fetch
+): Promise<TiledSource> {
+  const tms = source.tile_matrix_set ?? 'WebMercatorQuad';
+  if (tms !== 'WebMercatorQuad') {
+    return {
+      kind: 'unsupported',
+      reason:
+        `tile_matrix_set "${tms}" is not WebMercatorQuad. deck.gl's TileLayer indexes tiles ` +
+        'in the Web Mercator quadtree only, so another matrix set would need a custom Tileset2D.'
+    };
+  }
+  const res = await fetcher(source.href);
+  if (!res.ok) {
+    return { kind: 'unsupported', reason: `tileset fetch failed: ${res.status} ${res.statusText}` };
+  }
+  const doc = (await res.json()) as {
+    links?: Array<{ rel?: string; href?: string; type?: string; templated?: boolean }>;
+    tileMatrixSetLimits?: Array<{ tileMatrix?: string }>;
+    dataType?: string;
+  };
+  // The tile URL template is the `item` link, per OGC API — Tiles.
+  const itemLink = doc.links?.find((l) => l.rel === 'item' || l.rel?.endsWith('/item'));
+  if (!itemLink?.href) {
+    return {
+      kind: 'unsupported',
+      reason:
+        'the tileset document has no `item` link carrying a URL template. The spec says ' +
+        '"its JSON carries the URL template", but does not say which link relation holds it, ' +
+        'so a client has to guess.'
+    };
+  }
+  const template = new URL(itemLink.href, source.href)
+    .toString()
+    .replace('{tileMatrix}', '{z}')
+    .replace('{tileRow}', '{y}')
+    .replace('{tileCol}', '{x}')
+    .replace('{tileMatrixSetId}', tms);
+
+  const limits = doc.tileMatrixSetLimits
+    ?.map((l) => Number(l.tileMatrix))
+    .filter((n) => Number.isFinite(n));
+  const declaredVector =
+    source.data_type === 'vector' || doc.dataType === 'vector' || /\.(pbf|mvt)/.test(template);
+
+  diagnostics.push({
+    scope,
+    kind: 'approximated',
+    construct: 'ogc-tiles',
+    message:
+      'the tile template is taken from the tileset document`s `item` link and its ' +
+      '{tileMatrix}/{tileRow}/{tileCol} placeholders are mapped to {z}/{x}/{y}. That mapping ' +
+      'is only valid because the matrix set is WebMercatorQuad and its matrix ids are the ' +
+      'zoom levels; nothing in the map document guarantees either.'
+  });
+
+  return finishXyz(
+    [template],
+    {
+      format: declaredVector ? 'mvt' : 'png',
+      min_tile_zoom: limits && limits.length ? Math.min(...limits) : undefined,
+      max_tile_zoom: limits && limits.length ? Math.max(...limits) : undefined
+    },
+    scope,
+    diagnostics
+  );
+}
+
+/* ------------------------------------------------------------------ *
+ * WMS / WMTS
+ * ------------------------------------------------------------------ */
+
+export function openWms(
+  source: Source & {
+    href: string;
+    layers: string[];
+    styles?: string[];
+    format?: string;
+    transparent?: boolean;
+    dimensions?: Record<string, string>;
+  },
+  scope: string,
+  diagnostics: Diagnostic[]
+): TiledSource {
+  diagnostics.push({
+    scope,
+    kind: 'approximated',
+    construct: 'wms',
+    message:
+      'WMS tiles are requested as 256px EPSG:3857 GetMap calls at WMS 1.3.0 without reading ' +
+      'GetCapabilities. Servers that do not advertise EPSG:3857, the requested format, or the ' +
+      'given dimensions will refuse. The document cannot say which they support.'
+  });
+  const sep = source.href.includes('?') ? '&' : '?';
+  const dims = Object.entries(source.dimensions ?? {})
+    .map(([k, v]) => `&${encodeURIComponent(k)}=${encodeURIComponent(v)}`)
+    .join('');
+  const base =
+    `${source.href}${sep}service=WMS&request=GetMap&version=1.3.0&crs=EPSG:3857` +
+    `&layers=${encodeURIComponent(source.layers.join(','))}` +
+    `&styles=${encodeURIComponent((source.styles ?? []).join(','))}` +
+    `&format=${encodeURIComponent(source.format ?? 'image/png')}` +
+    `&transparent=${source.transparent ?? true}&width=256&height=256${dims}`;
+
+  return {
+    kind: 'raster-tiles',
+    minZoom: 0,
+    maxZoom: 22,
+    tileSize: 256,
+    getTileImage: async (z, x, y) => {
+      const bbox = tileBounds3857(z, x, y);
+      const res = await fetch(`${base}&bbox=${bbox.join(',')}`);
+      if (!res.ok) return null;
+      return createImageBitmap(await res.blob());
+    }
+  };
+}
+
+export function openWmts(scope: string, diagnostics: Diagnostic[]): TiledSource {
+  diagnostics.push({
+    scope,
+    kind: 'unsupported',
+    construct: 'wmts',
+    message:
+      'a `wmts` source names a layer and a tile matrix set but not a tile URL template, so a ' +
+      'client must fetch and parse WMTS GetCapabilities XML to find one. That is a second ' +
+      'specification to implement, which the map spec`s own opening promise rules out, and it ' +
+      'is not implemented here. The layer is skipped with a warning.'
+  });
+  return { kind: 'unsupported', reason: 'wmts requires a GetCapabilities parse' };
+}
+
+const HALF = 20037508.342789244;
+
+export function tileBounds3857(z: number, x: number, y: number): [number, number, number, number] {
+  const size = (HALF * 2) / Math.pow(2, z);
+  const minx = -HALF + x * size;
+  const maxy = HALF - y * size;
+  return [minx, maxy - size, minx + size, maxy];
+}

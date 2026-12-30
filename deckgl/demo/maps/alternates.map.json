@@ -1,0 +1,165 @@
+{
+  "map_version": "0.1.0",
+  "type": "Map",
+  "id": "alternates-and-slots",
+  "title": "Alternate deliveries, slots and a raster overlay",
+  "description": "Three spec mechanics at once. The places layer's canonical source is a GeoParquet file with a PMTiles `alternates` entry — this client takes the alternate, because a whole-file read blocks and a tiled one streams. The topographic layer is an `xyz` raster with `maplibre:paint-overrides`. The two label layers differ only in `slot`, which is visible in interleaved mode and identical in overlaid mode.",
+  "thumbnail": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSI2MCIgaGVpZ2h0PSI0MCI+PHJlY3Qgd2lkdGg9IjYwIiBoZWlnaHQ9IjQwIiBmaWxsPSIjMmY3ZmIzIi8+PC9zdmc+",
+  "extensions": [
+    "https://cholmes.github.io/cng-map-spec/extensions/maplibre/v0.1.0/schema.json"
+  ],
+  "view": {
+    "center": [7.6583, 45.9763],
+    "zoom": 11
+  },
+  "basemap": {
+    "id": "basemap",
+    "title": "OpenFreeMap Liberty",
+    "source": {
+      "type": "maplibre-style",
+      "href": "https://tiles.openfreemap.org/styles/liberty"
+    }
+  },
+  "layers": [
+    {
+      "id": "topo",
+      "title": "OpenTopoMap (xyz raster, below labels)",
+      "attribution": "\u00a9 OpenTopoMap (CC-BY-SA)",
+      "source": {
+        "type": "xyz",
+        "href": "https://tile.opentopomap.org/{z}/{x}/{y}.png",
+        "format": "png",
+        "min_tile_zoom": 0,
+        "max_tile_zoom": 17
+      },
+      "opacity": 0.6,
+      "slot": "below-labels",
+      "maplibre:paint-overrides": {
+        "raster-resampling": "nearest"
+      }
+    },
+    {
+      "id": "places",
+      "title": "Places (GeoParquet with a PMTiles alternate)",
+      "attribution": "\u00a9 Overture Maps Foundation",
+      "source": {
+        "type": "geoparquet",
+        "href": "https://raw.githubusercontent.com/opengeospatial/geoparquet/main/examples/example.parquet",
+        "alternates": [
+          {
+            "type": "pmtiles",
+            "href": "https://r2-public.protomaps.com/protomaps-sample-datasets/overture-pois.pmtiles",
+            "data_type": "vector",
+            "source_layers": ["pois"]
+          }
+        ]
+      },
+      "style": {
+        "layers": [
+          {
+            "id": "dots",
+            "type": "circle",
+            "source-layer": "pois",
+            "paint": {
+              "circle-color": "#d9664e",
+              "circle-radius": 4,
+              "circle-stroke-color": "#ffffff",
+              "circle-stroke-width": 1
+            }
+          }
+        ]
+      },
+      "popup": { "attributes": ["category_main", "name"] },
+      "slot": "below-labels"
+    },
+    {
+      "id": "peak-below",
+      "title": "Peak label, slot: below-labels",
+      "source": {
+        "type": "geojson",
+        "data": {
+          "type": "FeatureCollection",
+          "features": [
+            {
+              "type": "Feature",
+              "geometry": { "type": "Point", "coordinates": [7.6583, 45.9763] },
+              "properties": { "name": "Matterhorn (below)", "elevation_m": 4478 }
+            }
+          ]
+        }
+      },
+      "slot": "below-labels",
+      "style": {
+        "layers": [
+          {
+            "id": "dot",
+            "type": "circle",
+            "paint": {
+              "circle-color": "#ffffff",
+              "circle-radius": 7,
+              "circle-stroke-color": "#1a1a1a",
+              "circle-stroke-width": 2
+            }
+          },
+          {
+            "id": "text",
+            "type": "symbol",
+            "layout": {
+              "text-field": ["concat", ["get", "name"], " ", ["to-string", ["get", "elevation_m"]], " m"],
+              "text-size": 13,
+              "text-anchor": "left",
+              "text-offset": [0.8, 0],
+              "text-allow-overlap": true
+            },
+            "paint": {
+              "text-color": "#111827",
+              "text-halo-color": "#ffffff",
+              "text-halo-width": 2
+            }
+          }
+        ]
+      },
+      "popup": { "attributes": ["name", "elevation_m"] }
+    },
+    {
+      "id": "peak-above",
+      "title": "Peak label, slot: above-labels",
+      "source": {
+        "type": "geojson",
+        "data": {
+          "type": "FeatureCollection",
+          "features": [
+            {
+              "type": "Feature",
+              "geometry": { "type": "Point", "coordinates": [7.7, 45.95] },
+              "properties": { "name": "Above-labels marker", "elevation_m": 0 }
+            }
+          ]
+        }
+      },
+      "slot": "above-labels",
+      "style": {
+        "layers": [
+          {
+            "id": "dot",
+            "type": "circle",
+            "paint": {
+              "circle-color": "#7b4bb3",
+              "circle-radius": 7,
+              "circle-stroke-color": "#ffffff",
+              "circle-stroke-width": 2
+            }
+          }
+        ]
+      }
+    }
+  ],
+  "legend": {
+    "title": "Map legend",
+    "entries": [
+      { "label": "Place", "symbol": { "type": "circle", "color": "#d9664e", "radius": 4, "outline": "#ffffff" } },
+      { "label": "Peak (below labels)", "symbol": { "type": "circle", "color": "#ffffff", "radius": 6, "outline": "#1a1a1a", "outline_width": 2 } },
+      { "label": "Marker (above labels)", "symbol": { "type": "circle", "color": "#7b4bb3", "radius": 6, "outline": "#ffffff" } }
+    ]
+  }
+}

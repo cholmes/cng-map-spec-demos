@@ -1,0 +1,181 @@
+{
+  "map_version": "0.1.0",
+  "type": "Map",
+  "id": "us-counties-fgb",
+  "title": "US counties, from FlatGeobuf",
+  "description": "A whole-file FlatGeobuf read, portrayed by two style layers over one feature set — the spec's binding rule that `source-layer` is ignored for a single set of features. The popup deliberately names one attribute the data does not have (`STATE_NAME`), because `popup.attributes` is a required fixed list with no way to say “whatever the data has”.",
+  "attribution": "US Census Bureau, via flatgeobuf.org test data",
+  "view": {
+    "center": [
+      -98.5,
+      39.5
+    ],
+    "zoom": 4
+  },
+  "extent": {
+    "bbox": [
+      -180,
+      15,
+      -60,
+      73
+    ],
+    "minzoom": 2,
+    "maxzoom": 12
+  },
+  "basemap": {
+    "id": "basemap",
+    "title": "OpenFreeMap Positron",
+    "source": {
+      "type": "maplibre-style",
+      "href": "https://tiles.openfreemap.org/styles/positron"
+    }
+  },
+  "groups": [
+    {
+      "id": "counties",
+      "title": "County view",
+      "visibility_mode": "exclusive"
+    }
+  ],
+  "layers": [
+    {
+      "id": "counties-choropleth",
+      "title": "Counties by state FIPS",
+      "group": "counties",
+      "bbox": [
+        -179.1,
+        17.9,
+        179.8,
+        71.4
+      ],
+      "source": {
+        "type": "flatgeobuf",
+        "href": "https://flatgeobuf.org/test/data/UScounties.fgb"
+      },
+      "opacity": 0.75,
+      "style": {
+        "layers": [
+          {
+            "id": "fill",
+            "type": "fill",
+            "paint": {
+              "fill-color": [
+                "interpolate",
+                [
+                  "linear"
+                ],
+                [
+                  "to-number",
+                  [
+                    "get",
+                    "STATE_FIPS"
+                  ]
+                ],
+                1,
+                "#f7fbff",
+                28,
+                "#6baed6",
+                56,
+                "#08306b"
+              ],
+              "fill-opacity": 0.8
+            }
+          },
+          {
+            "id": "outline",
+            "type": "line",
+            "paint": {
+              "line-color": "#1f2937",
+              "line-width": [
+                "interpolate",
+                [
+                  "linear"
+                ],
+                [
+                  "zoom"
+                ],
+                4,
+                0.3,
+                10,
+                1.4
+              ],
+              "line-opacity": 0.6
+            }
+          }
+        ]
+      },
+      "popup": {
+        "attributes": [
+          "NAME",
+          "STATE",
+          "FIPS",
+          "LSAD",
+          "STATE_NAME"
+        ]
+      },
+      "legend": {
+        "title": "State FIPS code",
+        "field": "STATE_FIPS",
+        "entries": [
+          {
+            "label": "01 → 56",
+            "symbol": {
+              "type": "gradient",
+              "stops": [
+                {
+                  "color": "#f7fbff",
+                  "value": 1
+                },
+                {
+                  "color": "#6baed6",
+                  "value": 28
+                },
+                {
+                  "color": "#08306b",
+                  "value": 56
+                }
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "counties-large-only",
+      "title": "Counties named 'Washington' (filter demo)",
+      "group": "counties",
+      "visible": false,
+      "source": {
+        "type": "flatgeobuf",
+        "href": "https://flatgeobuf.org/test/data/UScounties.fgb"
+      },
+      "style": {
+        "layers": [
+          {
+            "id": "picked",
+            "type": "fill",
+            "filter": [
+              "==",
+              [
+                "get",
+                "NAME"
+              ],
+              "Washington"
+            ],
+            "paint": {
+              "fill-color": "#d9664e",
+              "fill-opacity": 0.7,
+              "fill-outline-color": "#7f1d1d"
+            }
+          }
+        ]
+      },
+      "popup": {
+        "attributes": [
+          "NAME",
+          "STATE"
+        ]
+      }
+    }
+  ]
+}

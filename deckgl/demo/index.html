@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>cng-map-deckgl — Cloud-Native Map, drawn by deck.gl</title>
+    <link rel="stylesheet" href="./style.css" />
+  </head>
+  <body>
+    <div id="map"></div>
+
+    <aside id="panel">
+      <header>
+        <h1>cng-map-deckgl</h1>
+        <p class="sub">
+          MapLibre GL draws the basemap. Every overlay is deck.gl, with the document's
+          MapLibre style translated into layer props.
+        </p>
+      </header>
+
+      <section>
+        <label class="field">
+          <span>Map document</span>
+          <select id="doc-select"></select>
+        </label>
+        <label class="field">
+          <span>Overlay mode</span>
+          <select id="mode-select">
+            <option value="interleaved">interleaved — slot works via beforeId</option>
+            <option value="overlaid">overlaid — slot impossible</option>
+          </select>
+        </label>
+        <p class="hint" id="doc-description"></p>
+      </section>
+
+      <section id="layers-section">
+        <h2>Layers</h2>
+        <div id="layers"></div>
+      </section>
+
+      <section id="legend-section" hidden>
+        <h2>Legend</h2>
+        <div id="legend"></div>
+      </section>
+
+      <section>
+        <h2>
+          Diagnostics
+          <span class="counts" id="diag-counts"></span>
+        </h2>
+        <div class="filters" id="diag-filters"></div>
+        <div id="diagnostics"></div>
+      </section>
+
+      <footer>
+        <p id="attribution"></p>
+      </footer>
+    </aside>
+
+    <div id="popup" hidden></div>
+    <div id="status"></div>
+
+    <script type="module" src="./main.ts"></script>
+  </body>
+</html>

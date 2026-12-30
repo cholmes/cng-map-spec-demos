@@ -1,0 +1,67 @@
+{
+  "map_version": "0.1.0",
+  "type": "Map",
+  "id": "cog-render-params",
+  "title": "A COG, rendered client-side",
+  "description": "A single-band EPSG:3857 Cloud-Optimized GeoTIFF read over HTTP range requests and colour-mapped in the browser. `rescale`, `nodata` and `colormap_name` are honoured; `expression` and `color_formula` are reported as dropped, because they are rio-tiler operator languages with no normative grammar.",
+  "attribution": "rio-tiler test fixtures",
+  "view": {
+    "center": [-75.93, 46.08],
+    "zoom": 7
+  },
+  "basemap": {
+    "id": "basemap",
+    "title": "OpenFreeMap Positron",
+    "source": {
+      "type": "maplibre-style",
+      "href": "https://tiles.openfreemap.org/styles/positron"
+    }
+  },
+  "layers": [
+    {
+      "id": "elevation",
+      "title": "Band 1, viridis",
+      "bbox": [-78.747, 44.086, -73.122, 47.988],
+      "source": {
+        "type": "cog",
+        "href": "https://raw.githubusercontent.com/cogeotiff/rio-tiler/main/tests/fixtures/web.tif",
+        "bidx": [1],
+        "rescale": [[0, 20000]],
+        "nodata": 0,
+        "colormap_name": "viridis",
+        "resampling": "bilinear",
+        "expression": "b1*2",
+        "color_formula": "gamma r 1.5"
+      },
+      "opacity": 0.85,
+      "legend": {
+        "title": "Band 1 value",
+        "field": "b1",
+        "entries": [
+          {
+            "label": "0 \u2192 20000",
+            "symbol": {
+              "type": "gradient",
+              "stops": [
+                { "color": "#440154", "value": 0 },
+                { "color": "#21918c", "value": 10000 },
+                { "color": "#fde725", "value": 20000 }
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "elevation-utm",
+      "title": "The same scene in UTM (skipped, CRS limit)",
+      "visible": false,
+      "source": {
+        "type": "cog",
+        "href": "https://raw.githubusercontent.com/cogeotiff/rio-tiler/main/tests/fixtures/cog_dateline.tif",
+        "bidx": [1],
+        "colormap_name": "magma"
+      }
+    }
+  ]
+}
