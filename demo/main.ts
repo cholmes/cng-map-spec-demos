@@ -23,16 +23,22 @@ interface ExampleEntry {
   path: string;
 }
 
+// Vendored from the cng-map-spec repo's canonical examples/ directory by
+// scripts/sync-examples.mjs — edit the documents there, not in demo/examples/.
 const examples: ExampleEntry[] = [
-  { group: 'Spec examples', label: 'simple.map.json', path: './examples/spec/simple.map.json' },
-  { group: 'Spec examples', label: 'remix.map.json', path: './examples/spec/remix.map.json' },
-  { group: 'Spec examples', label: 'maplibre-extension.map.json (maplibre: fields ignored)', path: './examples/spec/maplibre-extension.map.json' },
-  { group: 'Real data', label: 'COG, client-side (ol/source/GeoTIFF)', path: './examples/real/cog.map.json' },
-  { group: 'Real data', label: 'OGC API - Tiles, vector (ldproxy Zoomstack)', path: './examples/real/ogc-tiles.map.json' },
-  { group: 'Real data', label: 'WMS + WMTS (exclusive group, slot)', path: './examples/real/wms-wmts.map.json' },
-  { group: 'Real data', label: 'FlatGeobuf + GeoParquet', path: './examples/real/vector-files.map.json' },
-  { group: 'Real data', label: 'PMTiles vector (288MB archive, range requests)', path: './examples/real/pmtiles.map.json' },
-  { group: 'Real data', label: 'Alternate deliveries (broken source falls back)', path: './examples/real/alternates.map.json' },
+  { group: 'Spec examples', label: 'simple.map.json (All The Places cafes)', path: './examples/simple.map.json' },
+  { group: 'Spec examples', label: 'remix.map.json (illustrative placeholder URLs)', path: './examples/remix.map.json' },
+  { group: 'Spec examples', label: 'maplibre-extension.map.json (maplibre: fields ignored)', path: './examples/maplibre-extension.map.json' },
+  { group: 'Real data', label: 'Store locators (PMTiles + hosted style + provenance)', path: './examples/store-locators.map.json' },
+  { group: 'Real data', label: 'US counties (FlatGeobuf, inline style)', path: './examples/us-counties.map.json' },
+  { group: 'Real data', label: 'Sentinel-2 COG (true colour, nodata)', path: './examples/sentinel-2-cog.map.json' },
+  { group: 'Real data', label: 'Italy orthophotos (exclusive group, tilejson)', path: './examples/italy-orthophotos.map.json' },
+  { group: 'Real data', label: 'COG, client-side (bidx/rescale/resampling)', path: './examples/cog-rescale.map.json' },
+  { group: 'Real data', label: 'OGC API - Tiles, vector (ldproxy Zoomstack)', path: './examples/ogc-api-tiles.map.json' },
+  { group: 'Real data', label: 'WMS + WMTS (exclusive group, slot)', path: './examples/wms-wmts.map.json' },
+  { group: 'Real data', label: 'FlatGeobuf + GeoParquet', path: './examples/vector-files.map.json' },
+  { group: 'Real data', label: 'PMTiles vector (288MB archive, range requests)', path: './examples/nz-buildings-pmtiles.map.json' },
+  { group: 'Real data', label: 'Alternate deliveries (broken source falls back)', path: './examples/source-alternates.map.json' },
 ];
 
 const map = new Map({

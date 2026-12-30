@@ -1,0 +1,53 @@
+{
+  "map_version": "0.1.0",
+  "type": "Map",
+  "id": "nz-buildings-pmtiles",
+  "title": "PMTiles vector archive, range-requested in the browser",
+  "description": "A real PMTiles archive (288 MB) on Cloudflare R2: only the tiles the current view needs are ever fetched, as HTTP range requests against the single `.pmtiles` file. An inline style and a `minzoom`. `slot: above-labels` keeps the buildings visible in renderers that merge the basemap style into one layer (see the spec's Degraded placement section).",
+  "license": "CC-BY-4.0",
+  "view": {
+    "center": [
+      172.606201,
+      -43.55651
+    ],
+    "zoom": 15
+  },
+  "basemap": {
+    "id": "basemap",
+    "title": "OpenFreeMap Liberty",
+    "source": {
+      "type": "maplibre-style",
+      "href": "https://tiles.openfreemap.org/styles/liberty"
+    }
+  },
+  "layers": [
+    {
+      "id": "nz-buildings",
+      "title": "NZ Buildings",
+      "attribution": "© Land Information New Zealand (CC-BY-4.0)",
+      "source": {
+        "type": "pmtiles",
+        "href": "https://r2-public.protomaps.com/protomaps-sample-datasets/nz-buildings-v3.pmtiles",
+        "data_type": "vector",
+        "source_layers": [
+          "buildings"
+        ]
+      },
+      "style": {
+        "layers": [
+          {
+            "id": "buildings",
+            "type": "fill",
+            "source-layer": "buildings",
+            "paint": {
+              "fill-color": "#444444",
+              "fill-opacity": 0.85
+            }
+          }
+        ]
+      },
+      "minzoom": 12,
+      "slot": "above-labels"
+    }
+  ]
+}

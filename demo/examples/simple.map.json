@@ -3,8 +3,8 @@
   "type": "Map",
   "id": "coffee-east-village",
   "title": "Coffee in the East Village",
-  "description": "Independent coffee shops, over a light basemap.",
-  "license": "CC-BY-4.0",
+  "description": "Cafes from All The Places, over a light basemap. One vector layer with an inline style (filtered to `amenity: cafe`), a popup, a legend, and a provenance pointer — the smallest useful map document.",
+  "license": "CC0-1.0",
   "created": "2026-12-30T12:00:00Z",
   "updated": "2026-12-30T12:00:00Z",
   "keywords": [
@@ -20,23 +20,24 @@
   },
   "basemap": {
     "id": "basemap",
-    "title": "Light",
+    "title": "Portolan Light",
     "source": {
       "type": "maplibre-style",
-      "href": "https://demotiles.maplibre.org/style.json"
-    }
+      "href": "https://tiles.portolan-sdi.org/basemaps/styles/portolan-light.json"
+    },
+    "attribution": "© OpenStreetMap contributors · Protomaps"
   },
   "layers": [
     {
       "id": "coffee-shops",
-      "title": "Coffee Shops",
-      "attribution": "\u00a9 Example Open Data",
+      "title": "Coffee shops",
+      "attribution": "All The Places (alltheplaces.xyz), CC0 1.0",
       "source": {
         "type": "pmtiles",
-        "href": "https://data.example.com/nyc/coffee.pmtiles",
+        "href": "https://data.source.coop/portolan-mirrors/all-the-places/places/places.pmtiles",
         "data_type": "vector",
         "source_layers": [
-          "shops"
+          "places"
         ]
       },
       "style": {
@@ -44,7 +45,15 @@
           {
             "id": "coffee-circles",
             "type": "circle",
-            "source-layer": "shops",
+            "source-layer": "places",
+            "filter": [
+              "==",
+              [
+                "get",
+                "amenity"
+              ],
+              "cafe"
+            ],
             "paint": {
               "circle-color": "#D9664E",
               "circle-radius": 6,
@@ -57,8 +66,8 @@
       "popup": {
         "attributes": [
           "name",
-          "roaster",
-          "opened"
+          "brand",
+          "addr_city"
         ]
       },
       "legend": {
@@ -74,29 +83,24 @@
         ]
       },
       "provenance": {
-        "href": "https://catalog.example.com/collections/nyc-coffee",
+        "href": "https://data.source.coop/portolan-mirrors/all-the-places/places/collection.json",
         "type": "application/json",
         "asset": "pmtiles"
       },
       "bbox": [
-        -74.01,
-        40.72,
-        -73.97,
-        40.735
+        -180,
+        -84,
+        180,
+        84.53
       ]
     }
   ],
   "links": [
     {
-      "href": "https://maps.example.com/coffee-east-village.map.json",
-      "rel": "self",
-      "type": "application/json"
-    },
-    {
-      "href": "https://catalog.example.com/collections/nyc-coffee",
+      "href": "https://data.source.coop/portolan-mirrors/all-the-places/places/collection.json",
       "rel": "uses",
       "type": "application/json",
-      "title": "NYC Coffee Shops"
+      "title": "All The Places: brand locations"
     }
   ]
 }

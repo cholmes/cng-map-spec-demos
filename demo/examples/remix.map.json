@@ -114,7 +114,19 @@
       "attribution": "\u00a9 Example Cadastre",
       "source": {
         "type": "geoparquet",
-        "href": "https://data.example.com/fields/fields.parquet"
+        "href": "https://data.example.com/fields/fields.parquet",
+        "size": 48300000,
+        "alternates": [
+          {
+            "type": "pmtiles",
+            "href": "https://tiles.example.com/fields.pmtiles",
+            "data_type": "vector",
+            "source_layers": [
+              "fields"
+            ],
+            "size": 12400000
+          }
+        ]
       },
       "style": {
         "href": "https://catalog.example.com/collections/fields/styles/outline.json"

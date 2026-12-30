@@ -189,7 +189,7 @@ use `below-labels` (WMS/WMTS alternate base imagery, FlatGeobuf countries,
 PMTiles buildings) rendered *invisible* under the real basemap once tested
 live in a browser — not a build error, not a caught exception, just
 silently painted-over. They were switched to `above-labels`, each with a
-description explaining why; see `demo/examples/real/wms-wmts.map.json`,
+description explaining why; see `demo/examples/wms-wmts.map.json`,
 `vector-files.map.json`, and `pmtiles.map.json`.
 
 **Where this leaves `below-labels`/`above-labels` in the spec:** the field
@@ -242,7 +242,7 @@ autocompletion/restriction UX pmtiles already gets.
 The natural way to style several themes (land/water/woodland fill rules
 vs. a roads line rule) out of one OGC API - Tiles vector tileset is
 several Layer Objects, each with its own `ogc-tiles` source pointing at
-the *same* `href` — see `demo/examples/real/ogc-tiles.map.json`. Each
+the *same* `href` — see `demo/examples/ogc-api-tiles.map.json`. Each
 Layer Object here gets its own `ol/source/OGCVectorTile` instance, so the
 same tiles get fetched (and separately parsed/cached) once per Layer
 Object, not once for the whole tileset. The browser's HTTP cache still
@@ -304,7 +304,7 @@ actually down. Both `buildSourceLayerWithAlternates`
 (`src/sources/index.ts`) and `resolveBasemap` (`src/basemap.ts`) now push
 an informational warning — `used alternate #N (type) after N earlier
 candidate(s) failed: ...` — even on success; see
-`demo/examples/real/alternates.map.json`'s warnings panel for this live.
+`demo/examples/source-alternates.map.json`'s warnings panel for this live.
 
 ### 11. COG + `alternates`/sequential layer loading needed a bounded-time fix, not just a lazy/eager classification
 
@@ -409,7 +409,7 @@ will throw or misbehave where an all-`Number` assumption holds.
 ### 14. GeoParquet reads the whole file — no bbox-scoped partial read
 
 Unlike `flatgeobuf`'s packed R-tree (a real bbox-scoped range request,
-see `demo/examples/real/vector-files.map.json`'s description), there is no
+see `demo/examples/vector-files.map.json`'s description), there is no
 row-group/bbox-aware partial read here. This is the honest "best effort"
 this source type's task scope asked for; a loader using GeoParquet's
 `bbox` covering column and/or Parquet column statistics to skip

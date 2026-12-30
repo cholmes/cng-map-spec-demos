@@ -1,0 +1,37 @@
+{
+  "map_version": "0.1.0",
+  "type": "Map",
+  "id": "sentinel-2-cog",
+  "title": "A Sentinel-2 scene, read by range request",
+  "description": "A Cloud-Optimized GeoTIFF in UTM zone 36N, reprojected on the fly straight from object storage. No tiler.\n\nThe scene is the display-ready true-colour image: a `cog` source's `rescale` and `colormap_name` are portrayal hints, and a client that draws the file itself cannot apply them.",
+  "license": "CC-BY-4.0",
+  "created": "2026-12-30T00:00:00Z",
+  "updated": "2026-12-30T00:00:00Z",
+  "keywords": ["imagery", "cog", "sentinel-2"],
+  "view": { "center": [33.52, 16.69], "zoom": 9 },
+  "basemap": {
+    "id": "basemap",
+    "title": "Portolan Dark",
+    "source": { "type": "maplibre-style", "href": "https://tiles.portolan-sdi.org/basemaps/styles/portolan-dark.json" },
+    "attribution": "© OpenStreetMap contributors · Protomaps"
+  },
+  "layers": [
+    {
+      "id": "tci",
+      "title": "Sentinel-2 L2A, true colour",
+      "attribution": "Contains modified Copernicus Sentinel data 2020",
+      "opacity": 0.95,
+      "source": {
+        "type": "cog",
+        "href": "https://sentinel-cogs.s3.us-west-2.amazonaws.com/sentinel-s2-l2a-cogs/36/Q/WD/2020/7/S2A_36QWD_20200701_0_L2A/TCI.tif",
+        "nodata": 0
+      },
+      "bbox": [32.9997, 16.1899, 34.0323, 17.185],
+      "legend": {
+        "title": "Sentinel-2, 1 July 2020",
+        "entries": [{ "label": "True colour (bands 4-3-2)", "symbol": { "type": "fill", "color": "#5b6b4a", "outline": "#2f3b26" } }]
+      }
+    }
+  ],
+  "links": [{ "href": "https://registry.opendata.aws/sentinel-2-l2a-cogs/", "rel": "uses", "type": "text/html", "title": "Sentinel-2 Cloud-Optimized GeoTIFFs" }]
+}

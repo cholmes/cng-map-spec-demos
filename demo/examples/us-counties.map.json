@@ -1,0 +1,37 @@
+{
+  "map_version": "0.1.0",
+  "type": "Map",
+  "id": "us-counties",
+  "title": "US counties, straight from a file",
+  "description": "A FlatGeobuf file read in the browser and drawn with an inline style. No tiles, no server, no catalog.\n\n`slot: above-labels` puts the boundaries over the basemap place names.",
+  "license": "CC-BY-4.0",
+  "created": "2026-12-30T00:00:00Z",
+  "updated": "2026-12-30T00:00:00Z",
+  "keywords": ["boundaries", "flatgeobuf"],
+  "view": { "center": [-98.5, 39.5], "zoom": 3.4 },
+  "basemap": {
+    "id": "basemap",
+    "title": "Portolan Paper",
+    "source": { "type": "maplibre-style", "href": "https://tiles.portolan-sdi.org/basemaps/styles/portolan-paper.json" },
+    "attribution": "© OpenStreetMap contributors · Protomaps"
+  },
+  "layers": [
+    {
+      "id": "counties",
+      "title": "Counties",
+      "attribution": "US Census Bureau via flatgeobuf.org",
+      "slot": "above-labels",
+      "opacity": 0.85,
+      "source": { "type": "flatgeobuf", "href": "https://flatgeobuf.org/test/data/UScounties.fgb" },
+      "style": {
+        "layers": [
+          { "id": "outline", "type": "line", "paint": { "line-color": "#1b3b6f", "line-width": ["interpolate", ["linear"], ["zoom"], 3, 0.4, 8, 1.4] } },
+          { "id": "label-halo", "type": "fill", "paint": { "fill-color": "#1b3b6f", "fill-opacity": 0.06 } }
+        ]
+      },
+      "popup": { "attributes": ["NAME", "STATE_NAME", "FIPS"] },
+      "bbox": [-179.15, 17.91, 179.78, 71.39],
+      "legend": { "entries": [{ "label": "County boundary", "symbol": { "type": "line", "color": "#1b3b6f", "width": 1.4 } }] }
+    }
+  ]
+}
