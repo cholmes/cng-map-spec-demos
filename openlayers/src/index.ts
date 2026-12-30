@@ -11,6 +11,14 @@ export { applyGroupExclusivity, setExclusiveLayer } from './groups.js';
 
 export { findLayerById, getLayerPopup } from './layer.js';
 
+export {
+  getCurrentView,
+  exportMapDocument,
+  serializeMapDocument,
+  slugifyTitle,
+  parseMapDocument,
+} from './export.js';
+
 export { resolveHref, getBaseUrl } from './resolve.js';
 export { resolutionAtZoom } from './zoom.js';
 

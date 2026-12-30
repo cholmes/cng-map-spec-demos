@@ -19,7 +19,7 @@ npm install
 npm run dev      # demo at http://localhost:5183 (or next free port)
 npm run build    # library build -> dist/ (~21 KB, ~7 KB gzipped)
 npm run typecheck
-npm test         # 26 unit tests, pure logic (no DOM/ol/Map involved)
+npm test         # 36 unit tests, pure logic (no DOM/ol/Map involved)
 ```
 
 The demo (`demo/`) has a dropdown of examples: the three documents copied
@@ -30,6 +30,18 @@ against live public services — a client-side-rendered Cloud-Optimized
 GeoTIFF, OGC API - Tiles, WMS + WMTS, FlatGeobuf + GeoParquet, a 288 MB
 PMTiles archive read via HTTP range requests, and a deliberately-broken
 primary source that falls back through `alternates`.
+
+The demo also imports and exports map documents. **Import** (file button,
+or drag a `.map.json` anywhere onto the page) renders the document through
+the same `applyMapDocument` path as the bundled examples and adds it to
+the dropdown as `(imported) <title>` for the session. **Export** downloads
+the loaded document as `<slugified-title>.map.json` with the current
+camera written back into `view` (OL's Web Mercator center converted to
+lon/lat, zoom as-is, rotation to `bearing`), the switcher's visibility
+toggles written back to layer `visible`, and any data-URI `thumbnail`
+stripped. The helpers (`getCurrentView`, `exportMapDocument`,
+`serializeMapDocument`, `parseMapDocument`, `slugifyTitle`) are exported
+by the library.
 
 ## API
 

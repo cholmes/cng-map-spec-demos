@@ -12,6 +12,9 @@
       #sidebar { width: 300px; flex: 0 0 300px; overflow-y: auto; border-right: 1px solid #ddd; padding: 10px; box-sizing: border-box; background: #fafafa; }
       #sidebar h1 { font-size: 15px; margin: 0 0 8px; }
       #sidebar select { width: 100%; margin-bottom: 10px; }
+      #io-row { display: flex; gap: 6px; margin-bottom: 10px; }
+      #io-row button { flex: 1 1 auto; padding: 3px 0; font-size: 12.5px; cursor: pointer; }
+      body.drag-over::after { content: 'Drop .map.json'; position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 20px; color: #2563eb; background: rgba(240, 246, 255, 0.85); border: 3px dashed #2563eb; box-sizing: border-box; pointer-events: none; z-index: 10; }
       #sidebar h2 { font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; color: #555; margin: 14px 0 4px; border-bottom: 1px solid #ddd; padding-bottom: 2px; }
       #doc-meta { font-size: 12px; color: #444; margin-bottom: 8px; }
       #warnings { font-size: 11px; color: #a33; background: #fff3f3; border: 1px solid #f3caca; border-radius: 4px; padding: 6px; max-height: 140px; overflow-y: auto; white-space: pre-wrap; }
@@ -35,6 +38,11 @@
       <div id="sidebar">
         <h1>Cloud-Native Map &mdash; OpenLayers</h1>
         <select id="example-select"></select>
+        <div id="io-row">
+          <button id="import-btn" type="button">Import</button>
+          <button id="export-btn" type="button">Export</button>
+          <input id="import-file" type="file" accept=".json,application/json" hidden />
+        </div>
         <div id="doc-meta"></div>
         <div id="warnings"></div>
         <h2>Layers</h2>
