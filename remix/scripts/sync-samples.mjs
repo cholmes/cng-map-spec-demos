@@ -23,6 +23,14 @@ const GALLERY = [
   { file: 'us-counties.map.json', id: 'sample-us-counties' },
   { file: 'sentinel-2-cog.map.json', id: 'sample-sentinel-cog' },
   { file: 'italy-orthophotos.map.json', id: 'sample-italy-ortho' },
+  { file: 'earthquakes-live.map.json', id: 'sample-earthquakes-live' },
+  { file: 'buildings-two-mappers.map.json', id: 'sample-buildings-two-mappers' },
+  { file: 'us-county-income.map.json', id: 'sample-us-county-income' },
+  { file: 'ring-of-fire.map.json', id: 'sample-ring-of-fire' },
+  { file: 'gibs-daily-earth.map.json', id: 'sample-gibs-daily-earth' },
+  { file: 'namib-sand-sea.map.json', id: 'sample-namib-sand-sea' },
+  { file: 'world-land-cover.map.json', id: 'sample-world-land-cover' },
+  { file: 'hurricane-melissa.map.json', id: 'sample-hurricane-melissa' },
 ];
 
 const docs = GALLERY.map(({ file, id }) => {

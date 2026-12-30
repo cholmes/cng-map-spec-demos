@@ -446,6 +446,2281 @@ export const SAMPLES: MapDocument[] = [
         "title": "AGEA orthophotos"
       }
     ]
+  },
+  {
+    "map_version": "0.1.0",
+    "type": "Map",
+    "id": "sample-earthquakes-live",
+    "title": "A month of earthquakes, live",
+    "description": "Every M2.5+ earthquake of the last 30 days, straight from the USGS real-time GeoJSON feed — the document never changes, the map does. Circle size grows with magnitude, colour steps through the alert palette, and the big ones ring the Pacific.\n\nDemonstrates: a live `geojson` feed as a source, core-profile data-driven styling (`interpolate`-linear for size, `step` for colour), tooltip + popup + `highlight`, and an authored legend whose entries carry `field` and `values` ranges.",
+    "license": "CC0-1.0",
+    "created": "2026-12-30T00:00:00Z",
+    "updated": "2026-12-30T00:00:00Z",
+    "keywords": [
+      "earthquakes",
+      "usgs",
+      "live",
+      "geojson"
+    ],
+    "view": {
+      "center": [
+        -150,
+        5
+      ],
+      "zoom": 1.8
+    },
+    "basemap": {
+      "id": "basemap",
+      "title": "CARTO Dark Matter",
+      "source": {
+        "type": "maplibre-style",
+        "href": "https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json"
+      },
+      "attribution": "© OpenStreetMap contributors © CARTO"
+    },
+    "layers": [
+      {
+        "id": "quakes",
+        "title": "Earthquakes, last 30 days (M2.5+)",
+        "attribution": "USGS Earthquake Hazards Program",
+        "source": {
+          "type": "geojson",
+          "href": "https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/2.5_month.geojson",
+          "size": 3500000
+        },
+        "style": {
+          "layers": [
+            {
+              "id": "quake-circles",
+              "type": "circle",
+              "paint": {
+                "circle-radius": [
+                  "interpolate",
+                  [
+                    "linear"
+                  ],
+                  [
+                    "get",
+                    "mag"
+                  ],
+                  2.5,
+                  2,
+                  4.5,
+                  6,
+                  6,
+                  14,
+                  7.5,
+                  28
+                ],
+                "circle-color": [
+                  "step",
+                  [
+                    "get",
+                    "mag"
+                  ],
+                  "#fee08b",
+                  4,
+                  "#fdae61",
+                  5,
+                  "#f46d43",
+                  6,
+                  "#d73027"
+                ],
+                "circle-opacity": 0.55,
+                "circle-stroke-color": [
+                  "step",
+                  [
+                    "get",
+                    "mag"
+                  ],
+                  "#fee08b",
+                  4,
+                  "#fdae61",
+                  5,
+                  "#f46d43",
+                  6,
+                  "#d73027"
+                ],
+                "circle-stroke-width": 1,
+                "circle-stroke-opacity": 0.9
+              }
+            }
+          ]
+        },
+        "tooltip": {
+          "attributes": [
+            "title"
+          ]
+        },
+        "popup": {
+          "attributes": [
+            "place",
+            "mag",
+            "magType",
+            "time",
+            "tsunami"
+          ]
+        },
+        "highlight": true,
+        "legend": {
+          "title": "Magnitude",
+          "field": "mag",
+          "entries": [
+            {
+              "label": "2.5 – 4",
+              "values": [
+                [
+                  2.5,
+                  4
+                ]
+              ],
+              "symbol": {
+                "type": "circle",
+                "color": "#fee08b",
+                "radius": 3,
+                "opacity": 0.8
+              }
+            },
+            {
+              "label": "4 – 5",
+              "values": [
+                [
+                  4,
+                  5
+                ]
+              ],
+              "symbol": {
+                "type": "circle",
+                "color": "#fdae61",
+                "radius": 5,
+                "opacity": 0.8
+              }
+            },
+            {
+              "label": "5 – 6",
+              "values": [
+                [
+                  5,
+                  6
+                ]
+              ],
+              "symbol": {
+                "type": "circle",
+                "color": "#f46d43",
+                "radius": 8,
+                "opacity": 0.8
+              }
+            },
+            {
+              "label": "6 +",
+              "values": [
+                [
+                  6,
+                  10
+                ]
+              ],
+              "symbol": {
+                "type": "circle",
+                "color": "#d73027",
+                "radius": 12,
+                "opacity": 0.8
+              }
+            }
+          ]
+        },
+        "bbox": [
+          -180,
+          -62,
+          180,
+          75
+        ]
+      }
+    ],
+    "links": [
+      {
+        "href": "https://earthquake.usgs.gov/earthquakes/feed/v1.0/geojson.php",
+        "rel": "describedby",
+        "type": "text/html",
+        "title": "USGS GeoJSON feed documentation"
+      }
+    ]
+  },
+  {
+    "map_version": "0.1.0",
+    "type": "Map",
+    "id": "sample-buildings-two-mappers",
+    "title": "2.5 billion buildings, two mappers",
+    "description": "Google's Open Buildings and Microsoft's Building Footprints, merged by VIDA into one 208 GB PMTiles archive and read here by range request. Colour is who detected the building — around Nairobi the two sources interleave block by block.\n\nDemonstrates: a very large `pmtiles` vector source with `size`, a core-profile `match` expression for a categorical palette (colour-blind-safe Okabe–Ito pair), `minzoom`, opacity, tooltip + popup + `highlight`, and a legend with `field` + `values`.",
+    "license": "ODbL-1.0",
+    "created": "2026-12-30T00:00:00Z",
+    "updated": "2026-12-30T00:00:00Z",
+    "keywords": [
+      "buildings",
+      "google",
+      "microsoft",
+      "vida",
+      "pmtiles"
+    ],
+    "view": {
+      "center": [
+        36.8219,
+        -1.2921
+      ],
+      "zoom": 14
+    },
+    "extent": {
+      "zoom_range": [
+        10,
+        18
+      ]
+    },
+    "basemap": {
+      "id": "basemap",
+      "title": "CARTO Positron",
+      "source": {
+        "type": "maplibre-style",
+        "href": "https://basemaps.cartocdn.com/gl/positron-gl-style/style.json"
+      },
+      "attribution": "© OpenStreetMap contributors © CARTO"
+    },
+    "layers": [
+      {
+        "id": "footprints",
+        "title": "Building footprints",
+        "attribution": "Google Open Buildings & Microsoft Building Footprints, combined by VIDA (ODbL)",
+        "minzoom": 11,
+        "opacity": 0.85,
+        "source": {
+          "type": "pmtiles",
+          "href": "https://data.source.coop/vida/google-microsoft-open-buildings/pmtiles/go_ms_building_footprints.pmtiles",
+          "data_type": "vector",
+          "source_layers": [
+            "building_footprints"
+          ],
+          "size": 208170636397
+        },
+        "style": {
+          "layers": [
+            {
+              "id": "fill",
+              "type": "fill",
+              "source-layer": "building_footprints",
+              "paint": {
+                "fill-color": [
+                  "match",
+                  [
+                    "get",
+                    "bf_source"
+                  ],
+                  "google",
+                  "#0072B2",
+                  "microsoft",
+                  "#E69F00",
+                  "#999999"
+                ],
+                "fill-opacity": 0.75
+              }
+            },
+            {
+              "id": "outline",
+              "type": "line",
+              "source-layer": "building_footprints",
+              "minzoom": 14,
+              "paint": {
+                "line-color": [
+                  "match",
+                  [
+                    "get",
+                    "bf_source"
+                  ],
+                  "google",
+                  "#00476f",
+                  "microsoft",
+                  "#8f6400",
+                  "#666666"
+                ],
+                "line-width": 0.5,
+                "line-opacity": 0.6
+              }
+            }
+          ]
+        },
+        "tooltip": {
+          "attributes": [
+            "bf_source"
+          ]
+        },
+        "popup": {
+          "attributes": [
+            "bf_source",
+            "area_in_meters",
+            "confidence"
+          ]
+        },
+        "highlight": true,
+        "legend": {
+          "title": "Detected by",
+          "field": "bf_source",
+          "entries": [
+            {
+              "label": "Google Open Buildings",
+              "values": [
+                "google"
+              ],
+              "symbol": {
+                "type": "fill",
+                "color": "#0072B2",
+                "opacity": 0.75,
+                "outline": "#00476f"
+              }
+            },
+            {
+              "label": "Microsoft Building Footprints",
+              "values": [
+                "microsoft"
+              ],
+              "symbol": {
+                "type": "fill",
+                "color": "#E69F00",
+                "opacity": 0.75,
+                "outline": "#8f6400"
+              }
+            }
+          ]
+        },
+        "bbox": [
+          -180,
+          -60,
+          180,
+          60
+        ]
+      }
+    ],
+    "links": [
+      {
+        "href": "https://source.coop/vida/google-microsoft-open-buildings",
+        "rel": "describedby",
+        "type": "text/html",
+        "title": "VIDA combined building footprints on Source Cooperative"
+      }
+    ]
+  },
+  {
+    "map_version": "0.1.0",
+    "type": "Map",
+    "id": "sample-us-county-income",
+    "title": "What a household makes, county by county",
+    "description": "Median household income from the American Community Survey, every US county. The Bay Area, the DC suburbs and the Front Range read dark blue; the Black Belt, Appalachia and the Rio Grande valley stay pale. One GeoParquet file is the canonical source; the same data is offered as a PMTiles archive (`faster`) and a tile service (`fallback`), and one stylesheet draws all three.\n\nDemonstrates: a `geoparquet` primary with `alternates` carrying `purpose` + `size`, a core-profile `step` choropleth, a legend wired to the data with `field` and `values` ranges, `provenance` with an `asset` key into the Census mirror's STAC collection, tooltip + popup + `highlight`, and the default `below-labels` slot (the Portolan basemap does not yet declare `cng:label-boundary`, so clients place the fills using the first-labeled-symbol heuristic or report the layer approximated).",
+    "license": "CC0-1.0",
+    "created": "2026-12-30T00:00:00Z",
+    "updated": "2026-12-30T00:00:00Z",
+    "keywords": [
+      "census",
+      "income",
+      "choropleth",
+      "geoparquet",
+      "acs"
+    ],
+    "view": {
+      "bbox": [
+        -125,
+        24,
+        -66,
+        50
+      ]
+    },
+    "extent": {
+      "zoom_range": [
+        2,
+        12
+      ]
+    },
+    "basemap": {
+      "id": "basemap",
+      "title": "Portolan Light",
+      "source": {
+        "type": "maplibre-style",
+        "href": "https://tiles.portolan-sdi.org/basemaps/styles/portolan-light.json"
+      },
+      "attribution": "© OpenStreetMap contributors, Protomaps"
+    },
+    "layers": [
+      {
+        "id": "county-income",
+        "title": "Median household income (ACS)",
+        "attribution": "U.S. Census Bureau; Portolan Mirrors",
+        "opacity": 0.85,
+        "source": {
+          "type": "geoparquet",
+          "href": "https://data.source.coop/portolan-mirrors/us-census-catalog/counties/counties.parquet",
+          "size": 13774279,
+          "alternates": [
+            {
+              "type": "pmtiles",
+              "href": "https://data.source.coop/portolan-mirrors/us-census-catalog/counties/counties.pmtiles",
+              "data_type": "vector",
+              "source_layers": [
+                "counties"
+              ],
+              "size": 55918131,
+              "purpose": "faster"
+            },
+            {
+              "type": "tilejson",
+              "href": "https://tiles.portolan-sdi.org/vector/us-census-catalog/counties/counties/tilejson.json",
+              "data_type": "vector",
+              "purpose": "fallback"
+            }
+          ]
+        },
+        "style": {
+          "layers": [
+            {
+              "id": "income-fill",
+              "type": "fill",
+              "source-layer": "counties",
+              "paint": {
+                "fill-color": [
+                  "step",
+                  [
+                    "coalesce",
+                    [
+                      "to-number",
+                      [
+                        "get",
+                        "median_hh_income"
+                      ]
+                    ],
+                    0
+                  ],
+                  "#ffffcc",
+                  35000,
+                  "#c7e9b4",
+                  50000,
+                  "#7fcdbb",
+                  65000,
+                  "#41b6c4",
+                  85000,
+                  "#2c7fb8",
+                  110000,
+                  "#253494"
+                ],
+                "fill-opacity": 0.9
+              }
+            },
+            {
+              "id": "county-line",
+              "type": "line",
+              "source-layer": "counties",
+              "paint": {
+                "line-color": "#ffffff",
+                "line-width": [
+                  "interpolate",
+                  [
+                    "linear"
+                  ],
+                  [
+                    "zoom"
+                  ],
+                  3,
+                  0.2,
+                  9,
+                  1.2
+                ],
+                "line-opacity": 0.6
+              }
+            }
+          ]
+        },
+        "tooltip": {
+          "attributes": [
+            "name"
+          ]
+        },
+        "popup": {
+          "attributes": [
+            "name",
+            "state",
+            "median_hh_income",
+            "per_capita_income",
+            "population"
+          ]
+        },
+        "highlight": true,
+        "legend": {
+          "title": "Median household income (USD)",
+          "field": "median_hh_income",
+          "entries": [
+            {
+              "label": "under $35k",
+              "values": [
+                [
+                  0,
+                  35000
+                ]
+              ],
+              "symbol": {
+                "type": "fill",
+                "color": "#ffffcc",
+                "outline": "#bbbbbb"
+              }
+            },
+            {
+              "label": "$35k – $50k",
+              "values": [
+                [
+                  35000,
+                  50000
+                ]
+              ],
+              "symbol": {
+                "type": "fill",
+                "color": "#c7e9b4"
+              }
+            },
+            {
+              "label": "$50k – $65k",
+              "values": [
+                [
+                  50000,
+                  65000
+                ]
+              ],
+              "symbol": {
+                "type": "fill",
+                "color": "#7fcdbb"
+              }
+            },
+            {
+              "label": "$65k – $85k",
+              "values": [
+                [
+                  65000,
+                  85000
+                ]
+              ],
+              "symbol": {
+                "type": "fill",
+                "color": "#41b6c4"
+              }
+            },
+            {
+              "label": "$85k – $110k",
+              "values": [
+                [
+                  85000,
+                  110000
+                ]
+              ],
+              "symbol": {
+                "type": "fill",
+                "color": "#2c7fb8"
+              }
+            },
+            {
+              "label": "over $110k",
+              "values": [
+                [
+                  110000,
+                  182000
+                ]
+              ],
+              "symbol": {
+                "type": "fill",
+                "color": "#253494"
+              }
+            }
+          ]
+        },
+        "provenance": {
+          "href": "https://data.source.coop/portolan-mirrors/us-census-catalog/counties/collection.json",
+          "type": "application/json",
+          "asset": "counties"
+        },
+        "bbox": [
+          -179.15,
+          -14.55,
+          179.78,
+          71.39
+        ]
+      }
+    ],
+    "links": [
+      {
+        "href": "https://data.source.coop/portolan-mirrors/us-census-catalog/counties/collection.json",
+        "rel": "uses",
+        "type": "application/json",
+        "title": "US Census county demographics (Portolan mirror)"
+      }
+    ]
+  },
+  {
+    "map_version": "0.1.0",
+    "type": "Map",
+    "id": "sample-ring-of-fire",
+    "title": "Living on the Ring of Fire",
+    "description": "A century of M5+ earthquakes from the USGS ComCat catalog over the GEM global active-fault traces: the quakes land where the faults are, and the subduction margins light up. Forked from the live 'A month of earthquakes' sample — same circle grammar, a hundred years deeper.\n\nDemonstrates: `derived_from` lineage to another map document, the data-filters extension (a `range` filter on `year` that clients push down or apply after fetch), two PMTiles archives read by range request with tile-service alternates (`faster`) and a `geoparquet` fallback, `match` + `step` + zoom-`interpolate` styling, and legends with `field` + `values` on both layers.",
+    "license": "CC-BY-SA-4.0",
+    "created": "2026-12-30T00:00:00Z",
+    "updated": "2026-12-30T00:00:00Z",
+    "keywords": [
+      "earthquakes",
+      "faults",
+      "tectonics",
+      "pmtiles",
+      "filters"
+    ],
+    "extensions": [
+      "https://raw.githubusercontent.com/cholmes/cng-map-spec/main/extensions/filters/schema.json"
+    ],
+    "view": {
+      "center": [
+        155,
+        5
+      ],
+      "zoom": 2.4
+    },
+    "basemap": {
+      "id": "basemap",
+      "title": "Portolan Dark",
+      "source": {
+        "type": "maplibre-style",
+        "href": "https://tiles.portolan-sdi.org/basemaps/styles/portolan-dark.json"
+      },
+      "attribution": "© OpenStreetMap contributors, Protomaps"
+    },
+    "layers": [
+      {
+        "id": "faults",
+        "title": "Active faults, by slip type",
+        "attribution": "GEM Global Active Faults Database, Styron and Pagani (2020), GEM Foundation (CC-BY-SA 4.0)",
+        "source": {
+          "type": "pmtiles",
+          "href": "https://data.source.coop/portolan-mirrors/gem-active-faults/active-faults-harmonized/active-faults-harmonized.pmtiles",
+          "data_type": "vector",
+          "source_layers": [
+            "active-faults-harmonized"
+          ],
+          "size": 20271775,
+          "alternates": [
+            {
+              "type": "tilejson",
+              "href": "https://tiles.portolan-sdi.org/vector/gem-active-faults/active-faults-harmonized/tilejson.json",
+              "data_type": "vector",
+              "purpose": "faster"
+            },
+            {
+              "type": "geoparquet",
+              "href": "https://data.source.coop/portolan-mirrors/gem-active-faults/active-faults-harmonized/active-faults-harmonized.parquet",
+              "size": 2808903,
+              "purpose": "fallback"
+            }
+          ]
+        },
+        "style": {
+          "layers": [
+            {
+              "id": "fault-lines",
+              "type": "line",
+              "source-layer": "active-faults-harmonized",
+              "paint": {
+                "line-color": [
+                  "match",
+                  [
+                    "get",
+                    "slip_type"
+                  ],
+                  [
+                    "Normal",
+                    "Normal-Dextral",
+                    "Normal-Sinistral",
+                    "Normal-Strike-Slip",
+                    "Spreading_Ridge"
+                  ],
+                  "#ee6677",
+                  [
+                    "Reverse",
+                    "Subduction_Thrust",
+                    "Reverse-Strike-Slip",
+                    "Anticline",
+                    "Blind_Thrust"
+                  ],
+                  "#ccbb44",
+                  [
+                    "Dextral",
+                    "Dextral_Transform",
+                    "Dextral-Reverse",
+                    "Dextral-Normal",
+                    "Sinistral",
+                    "Sinistral_Transform",
+                    "Sinistral-Reverse",
+                    "Sinistral-Normal",
+                    "Strike-Slip"
+                  ],
+                  "#66ccee",
+                  "#8c8c8c"
+                ],
+                "line-width": [
+                  "interpolate",
+                  [
+                    "linear"
+                  ],
+                  [
+                    "zoom"
+                  ],
+                  2,
+                  0.7,
+                  8,
+                  2
+                ],
+                "line-opacity": 0.85
+              }
+            }
+          ]
+        },
+        "tooltip": {
+          "attributes": [
+            "name"
+          ]
+        },
+        "popup": {
+          "attributes": [
+            "name",
+            "slip_type",
+            "net_slip_rate_most_likely",
+            "catalog_name"
+          ]
+        },
+        "legend": {
+          "title": "Fault slip type",
+          "field": "slip_type",
+          "entries": [
+            {
+              "label": "Normal / spreading",
+              "values": [
+                "Normal",
+                "Spreading_Ridge"
+              ],
+              "symbol": {
+                "type": "line",
+                "color": "#ee6677",
+                "width": 2
+              }
+            },
+            {
+              "label": "Reverse / thrust",
+              "values": [
+                "Reverse",
+                "Subduction_Thrust"
+              ],
+              "symbol": {
+                "type": "line",
+                "color": "#ccbb44",
+                "width": 2
+              }
+            },
+            {
+              "label": "Strike-slip",
+              "values": [
+                "Dextral",
+                "Sinistral",
+                "Strike-Slip"
+              ],
+              "symbol": {
+                "type": "line",
+                "color": "#66ccee",
+                "width": 2
+              }
+            },
+            {
+              "label": "Other / unreported",
+              "symbol": {
+                "type": "line",
+                "color": "#8c8c8c",
+                "width": 2
+              }
+            }
+          ]
+        },
+        "provenance": {
+          "href": "https://data.source.coop/portolan-mirrors/gem-active-faults/active-faults-harmonized/collection.json",
+          "type": "application/json"
+        },
+        "bbox": [
+          -180,
+          -66,
+          180,
+          85
+        ]
+      },
+      {
+        "id": "quakes",
+        "title": "Earthquakes M5+, 1926–2026",
+        "attribution": "U.S. Geological Survey (USGS) Earthquake Hazards Program; Portolan Mirrors",
+        "source": {
+          "type": "pmtiles",
+          "href": "https://data.source.coop/portolan-mirrors/usgs-comcat/events/events.pmtiles",
+          "data_type": "vector",
+          "source_layers": [
+            "events"
+          ],
+          "size": 221186260,
+          "alternates": [
+            {
+              "type": "tilejson",
+              "href": "https://tiles.portolan-sdi.org/vector/usgs-comcat/events/tilejson.json",
+              "data_type": "vector",
+              "purpose": "faster"
+            }
+          ]
+        },
+        "style": {
+          "layers": [
+            {
+              "id": "quake-circles",
+              "type": "circle",
+              "source-layer": "events",
+              "filter": [
+                ">=",
+                [
+                  "get",
+                  "mag"
+                ],
+                5
+              ],
+              "paint": {
+                "circle-radius": [
+                  "interpolate",
+                  [
+                    "linear"
+                  ],
+                  [
+                    "get",
+                    "mag"
+                  ],
+                  5,
+                  1.5,
+                  6.5,
+                  5,
+                  8,
+                  14,
+                  9.5,
+                  26
+                ],
+                "circle-color": [
+                  "step",
+                  [
+                    "get",
+                    "mag"
+                  ],
+                  "#fee08b",
+                  6,
+                  "#fdae61",
+                  7,
+                  "#f46d43",
+                  8,
+                  "#d73027"
+                ],
+                "circle-opacity": 0.5,
+                "circle-stroke-color": "#fff7e0",
+                "circle-stroke-width": 0.4,
+                "circle-stroke-opacity": 0.5
+              }
+            }
+          ]
+        },
+        "tooltip": {
+          "attributes": [
+            "place"
+          ]
+        },
+        "popup": {
+          "attributes": [
+            "place",
+            "mag",
+            "magType",
+            "depth",
+            "year"
+          ]
+        },
+        "highlight": true,
+        "legend": {
+          "title": "Magnitude",
+          "field": "mag",
+          "entries": [
+            {
+              "label": "5 – 6",
+              "values": [
+                [
+                  5,
+                  6
+                ]
+              ],
+              "symbol": {
+                "type": "circle",
+                "color": "#fee08b",
+                "radius": 3,
+                "opacity": 0.8
+              }
+            },
+            {
+              "label": "6 – 7",
+              "values": [
+                [
+                  6,
+                  7
+                ]
+              ],
+              "symbol": {
+                "type": "circle",
+                "color": "#fdae61",
+                "radius": 6,
+                "opacity": 0.8
+              }
+            },
+            {
+              "label": "7 – 8",
+              "values": [
+                [
+                  7,
+                  8
+                ]
+              ],
+              "symbol": {
+                "type": "circle",
+                "color": "#f46d43",
+                "radius": 10,
+                "opacity": 0.8
+              }
+            },
+            {
+              "label": "8 +",
+              "values": [
+                [
+                  8,
+                  10
+                ]
+              ],
+              "symbol": {
+                "type": "circle",
+                "color": "#d73027",
+                "radius": 14,
+                "opacity": 0.8
+              }
+            }
+          ]
+        },
+        "provenance": {
+          "href": "https://data.source.coop/portolan-mirrors/usgs-comcat/events/collection.json",
+          "type": "application/json"
+        },
+        "bbox": [
+          -180,
+          -78,
+          180,
+          87
+        ]
+      }
+    ],
+    "filters:filters": [
+      {
+        "id": "era",
+        "field": "year",
+        "type": "range",
+        "value": [
+          1926,
+          2026
+        ],
+        "domain": [
+          1900,
+          2026
+        ],
+        "applies_to": [
+          "quakes"
+        ]
+      }
+    ],
+    "links": [
+      {
+        "href": "https://raw.githubusercontent.com/cholmes/cng-map-spec/main/samples/earthquakes-live.map.json",
+        "rel": "derived_from",
+        "type": "application/json",
+        "title": "A month of earthquakes, live"
+      },
+      {
+        "href": "https://data.source.coop/portolan-mirrors/usgs-comcat/events/collection.json",
+        "rel": "uses",
+        "type": "application/json",
+        "title": "USGS ComCat events (Portolan mirror)"
+      },
+      {
+        "href": "https://data.source.coop/portolan-mirrors/gem-active-faults/active-faults-harmonized/collection.json",
+        "rel": "uses",
+        "type": "application/json",
+        "title": "GEM Global Active Faults (Portolan mirror)"
+      }
+    ]
+  },
+  {
+    "map_version": "0.1.0",
+    "type": "Map",
+    "id": "sample-gibs-daily-earth",
+    "title": "Yesterday's Earth",
+    "description": "The whole planet as the VIIRS sensors saw it on their most recent pass, over NASA's Blue Marble. Dust plumes, cyclones and snow lines are usually less than a day old.\n\nDemonstrates: `wmts` sources with a `template` (no capabilities fetch needed), a WMTS `dimensions` time value, `xyz` alternates marked `purpose: fallback` (note GIBS serves `{z}/{y}/{x}` — row before column), an exclusive group switching between the SNPP and NOAA-20 satellites, `extent.zoom_range`, and a GeoJSON reference overlay with a tooltip.",
+    "license": "CC0-1.0",
+    "attribution": "Imagery courtesy NASA Global Imagery Browse Services (GIBS), NASA ESDIS",
+    "created": "2026-12-30T00:00:00Z",
+    "updated": "2026-12-30T00:00:00Z",
+    "keywords": [
+      "nasa",
+      "gibs",
+      "wmts",
+      "viirs",
+      "daily imagery"
+    ],
+    "view": {
+      "center": [
+        20,
+        8
+      ],
+      "zoom": 2.2
+    },
+    "extent": {
+      "zoom_range": [
+        0,
+        9
+      ]
+    },
+    "basemap": {
+      "id": "blue-marble",
+      "title": "Blue Marble (shaded relief and bathymetry)",
+      "attribution": "NASA Blue Marble Next Generation, via NASA GIBS",
+      "source": {
+        "type": "wmts",
+        "href": "https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/1.0.0/WMTSCapabilities.xml",
+        "layer": "BlueMarble_ShadedRelief_Bathymetry",
+        "format": "image/jpeg",
+        "tile_matrix_set": "GoogleMapsCompatible_Level8",
+        "template": "https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/BlueMarble_ShadedRelief_Bathymetry/default/GoogleMapsCompatible_Level8/{TileMatrix}/{TileRow}/{TileCol}.jpeg",
+        "alternates": [
+          {
+            "type": "xyz",
+            "href": "https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/BlueMarble_ShadedRelief_Bathymetry/default/GoogleMapsCompatible_Level8/{z}/{y}/{x}.jpeg",
+            "format": "jpeg",
+            "min_tile_zoom": 0,
+            "max_tile_zoom": 8,
+            "purpose": "fallback"
+          }
+        ]
+      }
+    },
+    "groups": [
+      {
+        "id": "daily",
+        "title": "Latest daily imagery",
+        "visibility_mode": "exclusive"
+      }
+    ],
+    "layers": [
+      {
+        "id": "viirs-noaa20",
+        "title": "VIIRS NOAA-20, true colour",
+        "group": "daily",
+        "visible": false,
+        "attribution": "NASA GIBS / VIIRS NOAA-20 Corrected Reflectance",
+        "source": {
+          "type": "wmts",
+          "href": "https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/1.0.0/WMTSCapabilities.xml",
+          "layer": "VIIRS_NOAA20_CorrectedReflectance_TrueColor",
+          "format": "image/jpeg",
+          "tile_matrix_set": "GoogleMapsCompatible_Level9",
+          "dimensions": {
+            "Time": "default"
+          },
+          "template": "https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/VIIRS_NOAA20_CorrectedReflectance_TrueColor/default/{Time}/GoogleMapsCompatible_Level9/{TileMatrix}/{TileRow}/{TileCol}.jpg",
+          "alternates": [
+            {
+              "type": "xyz",
+              "href": "https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/VIIRS_NOAA20_CorrectedReflectance_TrueColor/default/default/GoogleMapsCompatible_Level9/{z}/{y}/{x}.jpg",
+              "format": "jpeg",
+              "min_tile_zoom": 0,
+              "max_tile_zoom": 9,
+              "purpose": "fallback"
+            }
+          ]
+        }
+      },
+      {
+        "id": "viirs-snpp",
+        "title": "VIIRS Suomi NPP, true colour",
+        "group": "daily",
+        "visible": true,
+        "attribution": "NASA GIBS / VIIRS SNPP Corrected Reflectance",
+        "source": {
+          "type": "wmts",
+          "href": "https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/1.0.0/WMTSCapabilities.xml",
+          "layer": "VIIRS_SNPP_CorrectedReflectance_TrueColor",
+          "format": "image/jpeg",
+          "tile_matrix_set": "GoogleMapsCompatible_Level9",
+          "dimensions": {
+            "Time": "default"
+          },
+          "template": "https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/VIIRS_SNPP_CorrectedReflectance_TrueColor/default/{Time}/GoogleMapsCompatible_Level9/{TileMatrix}/{TileRow}/{TileCol}.jpg",
+          "alternates": [
+            {
+              "type": "xyz",
+              "href": "https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/VIIRS_SNPP_CorrectedReflectance_TrueColor/default/default/GoogleMapsCompatible_Level9/{z}/{y}/{x}.jpg",
+              "format": "jpeg",
+              "min_tile_zoom": 0,
+              "max_tile_zoom": 9,
+              "purpose": "fallback"
+            }
+          ]
+        }
+      },
+      {
+        "id": "countries",
+        "title": "Country outlines",
+        "attribution": "Made with Natural Earth",
+        "slot": "above-labels",
+        "opacity": 0.9,
+        "source": {
+          "type": "geojson",
+          "href": "https://raw.githubusercontent.com/nvkelso/natural-earth-vector/master/geojson/ne_110m_admin_0_countries.geojson"
+        },
+        "style": {
+          "layers": [
+            {
+              "id": "outline",
+              "type": "line",
+              "paint": {
+                "line-color": "#ffffff",
+                "line-opacity": 0.45,
+                "line-width": [
+                  "interpolate",
+                  [
+                    "linear"
+                  ],
+                  [
+                    "zoom"
+                  ],
+                  1,
+                  0.4,
+                  6,
+                  1.2
+                ]
+              }
+            }
+          ]
+        },
+        "tooltip": {
+          "attributes": [
+            "NAME"
+          ]
+        },
+        "bbox": [
+          -180,
+          -90,
+          180,
+          83.65
+        ]
+      }
+    ],
+    "legend": {
+      "entries": [
+        {
+          "label": "VIIRS corrected reflectance, most recent day",
+          "symbol": {
+            "type": "fill",
+            "color": "#6d8aa0"
+          }
+        },
+        {
+          "label": "Country outline",
+          "symbol": {
+            "type": "line",
+            "color": "#ffffff",
+            "width": 1
+          }
+        }
+      ]
+    }
+  },
+  {
+    "map_version": "0.1.0",
+    "type": "Map",
+    "id": "sample-namib-sand-sea",
+    "title": "The Namib Sand Sea, three ways",
+    "description": "One cloud-free Sentinel-2 scene over the Namib Sand Sea and the Sossusvlei pan, read straight from object storage by range request. Switch between the published true colour, the near-infrared band (vegetation along the Tsauchab river lights up), and the raw red band stretched client-side.\n\nDemonstrates: `cog` sources with the required render core (`bidx`, `rescale`, `nodata`, `resampling`) plus a `colormap_name` hint, `source.crs` (the scene is UTM 33S), an exclusive group, `extent` with `zoom_range`, and `provenance` + `uses` links into the live Element 84 Earth Search STAC item.",
+    "license": "CC0-1.0",
+    "attribution": "Contains modified Copernicus Sentinel data 2026, processed by Element 84",
+    "created": "2026-12-30T00:00:00Z",
+    "updated": "2026-12-30T00:00:00Z",
+    "keywords": [
+      "sentinel-2",
+      "cog",
+      "namibia",
+      "desert",
+      "stac"
+    ],
+    "view": {
+      "center": [
+        15.37,
+        -24.83
+      ],
+      "zoom": 10.5
+    },
+    "extent": {
+      "bbox": [
+        14.6,
+        -25.8,
+        16.2,
+        -24
+      ],
+      "zoom_range": [
+        8,
+        15
+      ]
+    },
+    "basemap": {
+      "id": "basemap",
+      "title": "CARTO Dark Matter",
+      "source": {
+        "type": "maplibre-style",
+        "href": "https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json"
+      },
+      "attribution": "© OpenStreetMap contributors © CARTO"
+    },
+    "groups": [
+      {
+        "id": "bands",
+        "title": "Scene rendering",
+        "visibility_mode": "exclusive"
+      }
+    ],
+    "layers": [
+      {
+        "id": "red-band",
+        "title": "Red band (B04), stretched",
+        "group": "bands",
+        "visible": false,
+        "attribution": "Copernicus Sentinel-2 L2A via Earth Search (Element 84)",
+        "source": {
+          "type": "cog",
+          "href": "https://sentinel-cogs.s3.us-west-2.amazonaws.com/sentinel-s2-l2a-cogs/33/J/WN/2026/12/S2A_33JWN_20261221_1_L2A/B04.tif",
+          "crs": "EPSG:32733",
+          "size": 130338845,
+          "bidx": [
+            1
+          ],
+          "rescale": [
+            [
+              0,
+              4000
+            ]
+          ],
+          "nodata": 0,
+          "resampling": "bilinear",
+          "colormap_name": "magma"
+        },
+        "provenance": {
+          "href": "https://earth-search.aws.element84.com/v1/collections/sentinel-2-l2a/items/S2A_33JWN_20261221_1_L2A",
+          "type": "application/geo+json",
+          "asset": "red"
+        },
+        "bbox": [
+          14.999811,
+          -25.405045,
+          15.791187,
+          -24.41137
+        ]
+      },
+      {
+        "id": "nir-band",
+        "title": "Near infrared (B08), stretched",
+        "group": "bands",
+        "visible": false,
+        "attribution": "Copernicus Sentinel-2 L2A via Earth Search (Element 84)",
+        "source": {
+          "type": "cog",
+          "href": "https://sentinel-cogs.s3.us-west-2.amazonaws.com/sentinel-s2-l2a-cogs/33/J/WN/2026/12/S2A_33JWN_20261221_1_L2A/B08.tif",
+          "crs": "EPSG:32733",
+          "bidx": [
+            1
+          ],
+          "rescale": [
+            [
+              0,
+              5000
+            ]
+          ],
+          "nodata": 0,
+          "resampling": "bilinear"
+        },
+        "provenance": {
+          "href": "https://earth-search.aws.element84.com/v1/collections/sentinel-2-l2a/items/S2A_33JWN_20261221_1_L2A",
+          "type": "application/geo+json",
+          "asset": "nir"
+        },
+        "bbox": [
+          14.999811,
+          -25.405045,
+          15.791187,
+          -24.41137
+        ]
+      },
+      {
+        "id": "true-colour",
+        "title": "True colour (TCI)",
+        "group": "bands",
+        "visible": true,
+        "attribution": "Copernicus Sentinel-2 L2A via Earth Search (Element 84)",
+        "source": {
+          "type": "cog",
+          "href": "https://sentinel-cogs.s3.us-west-2.amazonaws.com/sentinel-s2-l2a-cogs/33/J/WN/2026/12/S2A_33JWN_20261221_1_L2A/TCI.tif",
+          "crs": "EPSG:32733",
+          "size": 136232507,
+          "nodata": 0,
+          "resampling": "bilinear"
+        },
+        "provenance": {
+          "href": "https://earth-search.aws.element84.com/v1/collections/sentinel-2-l2a/items/S2A_33JWN_20261221_1_L2A",
+          "type": "application/geo+json",
+          "asset": "visual"
+        },
+        "bbox": [
+          14.999811,
+          -25.405045,
+          15.791187,
+          -24.41137
+        ]
+      }
+    ],
+    "legend": {
+      "title": "Scene",
+      "entries": [
+        {
+          "label": "Sentinel-2A, 2026-12-21, 0% cloud",
+          "symbol": {
+            "type": "fill",
+            "color": "#b5651d"
+          }
+        }
+      ]
+    },
+    "links": [
+      {
+        "href": "https://earth-search.aws.element84.com/v1/collections/sentinel-2-l2a/items/S2A_33JWN_20261221_1_L2A",
+        "rel": "uses",
+        "type": "application/geo+json",
+        "title": "Earth Search STAC item for this scene"
+      }
+    ]
+  },
+  {
+    "map_version": "0.1.0",
+    "type": "Map",
+    "id": "sample-world-land-cover",
+    "title": "The world's land cover",
+    "description": "ESA WorldCover 2021: eleven land-cover classes mapped globally at 10 m from Sentinel-1 and Sentinel-2. This document reads the pre-colorized global overview COG straight from object storage; a tile service rendering the full-resolution classes is listed as a `rendered` alternate for clients that prefer tiles.\n\nDemonstrates: a global `cog` overview with `resampling: nearest` (categorical data must not blend), an alternate with `purpose: \"rendered\"`, an authored categorical legend in the product's official colors, `extent.zoom_range` matched to the overview's resolution, and `interaction.scroll_zoom: false` — the embed-friendly poster pattern, where the wheel scrolls the page and the map moves only by drag.",
+    "license": "CC-BY-4.0",
+    "attribution": "© ESA WorldCover project 2021. Contains modified Copernicus Sentinel data (2021) processed by the ESA WorldCover consortium.",
+    "created": "2026-12-30T00:00:00Z",
+    "updated": "2026-12-30T00:00:00Z",
+    "keywords": [
+      "land cover",
+      "esa",
+      "worldcover",
+      "cog",
+      "global"
+    ],
+    "view": {
+      "center": [
+        15,
+        12
+      ],
+      "zoom": 2.1
+    },
+    "extent": {
+      "zoom_range": [
+        0,
+        8
+      ]
+    },
+    "interaction": {
+      "scroll_zoom": false
+    },
+    "basemap": {
+      "id": "basemap",
+      "title": "Portolan Dark",
+      "source": {
+        "type": "maplibre-style",
+        "href": "https://tiles.portolan-sdi.org/basemaps/styles/portolan-dark.json"
+      },
+      "attribution": "© OpenStreetMap contributors, Protomaps"
+    },
+    "layers": [
+      {
+        "id": "worldcover",
+        "title": "ESA WorldCover 2021 (10 m)",
+        "attribution": "© ESA WorldCover project 2021 / Contains modified Copernicus Sentinel data (2021) processed by the ESA WorldCover consortium",
+        "opacity": 0.92,
+        "source": {
+          "type": "cog",
+          "href": "https://data.source.coop/portolan-mirrors/esa-worldcover/worldcover-2021-v200/overview.tif",
+          "size": 44665044,
+          "resampling": "nearest",
+          "alternates": [
+            {
+              "type": "tilejson",
+              "href": "https://tiles.portolan-sdi.org/raster/esa-worldcover/worldcover-2021-v200/mosaic/map/classes/tilejson.json",
+              "data_type": "raster",
+              "purpose": "rendered"
+            }
+          ]
+        },
+        "legend": {
+          "title": "Land cover class",
+          "entries": [
+            {
+              "label": "Tree cover",
+              "symbol": {
+                "type": "fill",
+                "color": "#006400"
+              }
+            },
+            {
+              "label": "Shrubland",
+              "symbol": {
+                "type": "fill",
+                "color": "#FFBB22"
+              }
+            },
+            {
+              "label": "Grassland",
+              "symbol": {
+                "type": "fill",
+                "color": "#FFFF4C"
+              }
+            },
+            {
+              "label": "Cropland",
+              "symbol": {
+                "type": "fill",
+                "color": "#F096FF"
+              }
+            },
+            {
+              "label": "Built-up",
+              "symbol": {
+                "type": "fill",
+                "color": "#FA0000"
+              }
+            },
+            {
+              "label": "Bare / sparse vegetation",
+              "symbol": {
+                "type": "fill",
+                "color": "#B4B4B4"
+              }
+            },
+            {
+              "label": "Snow and ice",
+              "symbol": {
+                "type": "fill",
+                "color": "#F0F0F0"
+              }
+            },
+            {
+              "label": "Permanent water bodies",
+              "symbol": {
+                "type": "fill",
+                "color": "#0064C8"
+              }
+            },
+            {
+              "label": "Herbaceous wetland",
+              "symbol": {
+                "type": "fill",
+                "color": "#0096A0"
+              }
+            },
+            {
+              "label": "Mangroves",
+              "symbol": {
+                "type": "fill",
+                "color": "#00CF75"
+              }
+            },
+            {
+              "label": "Moss and lichen",
+              "symbol": {
+                "type": "fill",
+                "color": "#FAE6A0"
+              }
+            }
+          ]
+        },
+        "provenance": {
+          "href": "https://data.source.coop/portolan-mirrors/esa-worldcover/worldcover-2021-v200/collection.json",
+          "type": "application/json"
+        },
+        "bbox": [
+          -180,
+          -60,
+          180,
+          84
+        ]
+      }
+    ],
+    "links": [
+      {
+        "href": "https://data.source.coop/portolan-mirrors/esa-worldcover/worldcover-2021-v200/collection.json",
+        "rel": "uses",
+        "type": "application/json",
+        "title": "ESA WorldCover 2021 v200 (Portolan mirror)"
+      }
+    ]
+  },
+  {
+    "map_version": "0.1.0",
+    "type": "Map",
+    "id": "sample-hurricane-melissa",
+    "title": "Hurricane Melissa over Jamaica",
+    "description": "October 2025: Melissa crossed western Jamaica as a category 5 storm. The track and intensity are NOAA NHC operational products; building-damage predictions (Microsoft AI for Good Lab) aggregate to H3 cells; WorldPop's children-per-cell raster shows who was in the way; OCHA COD parish boundaries anchor the names.\n\nDemonstrates: nested groups (`parent`) with an exclusive subgroup, a `cog` layer beside vector layers, three deliveries of one dataset (`pmtiles` + tile-service `tilejson` marked `faster` + `geoparquet` marked `fallback`), `provenance` and `uses` links into the publishers' STAC collections, the annotations extension, layer `opacity`, `slot: above-labels`, and tooltip + popup + `highlight`.",
+    "license": "CC-BY-4.0",
+    "created": "2026-12-30T00:00:00Z",
+    "updated": "2026-12-30T00:00:00Z",
+    "keywords": [
+      "hurricane",
+      "jamaica",
+      "disaster",
+      "nhc",
+      "h3"
+    ],
+    "extensions": [
+      "https://raw.githubusercontent.com/cholmes/cng-map-spec/main/extensions/annotations/schema.json"
+    ],
+    "view": {
+      "bbox": [
+        -79.6,
+        16.9,
+        -74.6,
+        19.8
+      ]
+    },
+    "extent": {
+      "bbox": [
+        -86,
+        12,
+        -58,
+        34
+      ],
+      "zoom_range": [
+        4,
+        15
+      ]
+    },
+    "basemap": {
+      "id": "basemap",
+      "title": "Portolan Dark",
+      "source": {
+        "type": "maplibre-style",
+        "href": "https://tiles.portolan-sdi.org/basemaps/styles/portolan-dark.json"
+      },
+      "attribution": "© OpenStreetMap contributors, Protomaps"
+    },
+    "groups": [
+      {
+        "id": "storm",
+        "title": "The storm (NOAA NHC)"
+      },
+      {
+        "id": "footprint",
+        "title": "Storm footprint",
+        "parent": "storm",
+        "visibility_mode": "exclusive"
+      },
+      {
+        "id": "impact",
+        "title": "Impact on the ground"
+      }
+    ],
+    "layers": [
+      {
+        "id": "children-density",
+        "title": "Children under 20 per cell (WorldPop 2020)",
+        "group": "impact",
+        "visible": false,
+        "opacity": 0.75,
+        "attribution": "WorldPop, University of Southampton; CARTO",
+        "source": {
+          "type": "cog",
+          "href": "https://storage.googleapis.com/carto-open-catalogs/worldpop-jamaica/main/children-0-19/children-0-19.tif",
+          "size": 818986,
+          "bidx": [
+            1
+          ],
+          "rescale": [
+            [
+              0,
+              30
+            ]
+          ],
+          "nodata": -99999,
+          "resampling": "bilinear",
+          "colormap_name": "viridis"
+        },
+        "provenance": {
+          "href": "https://storage.googleapis.com/carto-open-catalogs/worldpop-jamaica/main/children-0-19/collection.json",
+          "type": "application/json"
+        },
+        "legend": {
+          "title": "Children under 20 per 100 m cell",
+          "entries": [
+            {
+              "label": "0 – 30+",
+              "symbol": {
+                "type": "gradient",
+                "stops": [
+                  {
+                    "color": "#440154",
+                    "value": 0
+                  },
+                  {
+                    "color": "#31688e",
+                    "value": 10
+                  },
+                  {
+                    "color": "#35b779",
+                    "value": 20
+                  },
+                  {
+                    "color": "#fde725",
+                    "value": 30
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        "bbox": [
+          -78.4,
+          17.7,
+          -76.1,
+          18.6
+        ]
+      },
+      {
+        "id": "wind-swath",
+        "title": "Observed wind swath",
+        "group": "footprint",
+        "visible": false,
+        "attribution": "NOAA National Hurricane Center; CARTO",
+        "source": {
+          "type": "tilejson",
+          "href": "https://tiles.portolan-sdi.org/vector/nhc-hurricane-melissa-2025/best-track/wind-swath/tilejson.json",
+          "data_type": "vector"
+        },
+        "style": {
+          "layers": [
+            {
+              "id": "swath",
+              "type": "fill",
+              "source-layer": "best-track-wind-swath",
+              "paint": {
+                "fill-color": [
+                  "step",
+                  [
+                    "to-number",
+                    [
+                      "get",
+                      "RADII"
+                    ]
+                  ],
+                  "#f9d976",
+                  50,
+                  "#f08c42",
+                  64,
+                  "#d7263d"
+                ],
+                "fill-opacity": 0.35
+              }
+            }
+          ]
+        },
+        "legend": {
+          "title": "Sustained wind",
+          "field": "RADII",
+          "entries": [
+            {
+              "label": "Tropical storm (34 kt)",
+              "values": [
+                34
+              ],
+              "symbol": {
+                "type": "fill",
+                "color": "#f9d976",
+                "opacity": 0.6
+              }
+            },
+            {
+              "label": "Storm force (50 kt)",
+              "values": [
+                50
+              ],
+              "symbol": {
+                "type": "fill",
+                "color": "#f08c42",
+                "opacity": 0.6
+              }
+            },
+            {
+              "label": "Hurricane force (64 kt)",
+              "values": [
+                64
+              ],
+              "symbol": {
+                "type": "fill",
+                "color": "#d7263d",
+                "opacity": 0.6
+              }
+            }
+          ]
+        },
+        "provenance": {
+          "href": "https://storage.googleapis.com/carto-open-catalogs/nhc-hurricane-melissa-2025/main/best-track/wind-swath/collection.json",
+          "type": "application/json"
+        },
+        "bbox": [
+          -79.74,
+          13.04,
+          -42.64,
+          50.17
+        ]
+      },
+      {
+        "id": "forecast-cone",
+        "title": "Final forecast cone (advisory 80)",
+        "group": "footprint",
+        "visible": true,
+        "attribution": "NOAA National Hurricane Center; CARTO",
+        "source": {
+          "type": "pmtiles",
+          "href": "https://storage.googleapis.com/carto-open-catalogs/nhc-hurricane-melissa-2025/main/forecast/cone/forecast-cone.pmtiles",
+          "data_type": "vector",
+          "source_layers": [
+            "forecast-cone"
+          ],
+          "size": 331648514,
+          "alternates": [
+            {
+              "type": "tilejson",
+              "href": "https://tiles.portolan-sdi.org/vector/nhc-hurricane-melissa-2025/forecast/cone/tilejson.json",
+              "data_type": "vector",
+              "purpose": "faster"
+            }
+          ]
+        },
+        "style": {
+          "layers": [
+            {
+              "id": "cone-fill",
+              "type": "fill",
+              "source-layer": "forecast-cone",
+              "filter": [
+                "==",
+                [
+                  "get",
+                  "advisory_seq"
+                ],
+                80
+              ],
+              "paint": {
+                "fill-color": "#8ecae6",
+                "fill-opacity": 0.18
+              }
+            },
+            {
+              "id": "cone-edge",
+              "type": "line",
+              "source-layer": "forecast-cone",
+              "filter": [
+                "==",
+                [
+                  "get",
+                  "advisory_seq"
+                ],
+                80
+              ],
+              "paint": {
+                "line-color": "#8ecae6",
+                "line-width": 1.5,
+                "line-dasharray": [
+                  3,
+                  2
+                ],
+                "line-opacity": 0.9
+              }
+            }
+          ]
+        },
+        "popup": {
+          "attributes": [
+            "STORMNAME",
+            "ADVISNUM",
+            "ADVDATE"
+          ]
+        },
+        "provenance": {
+          "href": "https://storage.googleapis.com/carto-open-catalogs/nhc-hurricane-melissa-2025/main/forecast/cone/collection.json",
+          "type": "application/json",
+          "asset": "data"
+        },
+        "bbox": [
+          -82.26,
+          12.46,
+          -3.98,
+          66.16
+        ]
+      },
+      {
+        "id": "damage-h3",
+        "title": "Predicted building damage (H3 cells)",
+        "group": "impact",
+        "attribution": "Microsoft AI for Good Lab; CARTO",
+        "source": {
+          "type": "pmtiles",
+          "href": "https://storage.googleapis.com/carto-open-catalogs/hurricane-melissa-impact/main/building-damage-h3/data.pmtiles",
+          "data_type": "vector",
+          "source_layers": [
+            "data"
+          ],
+          "size": 3588465,
+          "alternates": [
+            {
+              "type": "tilejson",
+              "href": "https://tiles.portolan-sdi.org/vector/hurricane-melissa-impact/building-damage-h3/tilejson.json",
+              "data_type": "vector",
+              "purpose": "faster"
+            },
+            {
+              "type": "geoparquet",
+              "href": "https://storage.googleapis.com/carto-open-catalogs/hurricane-melissa-impact/main/building-damage-h3/data.parquet",
+              "size": 758424,
+              "purpose": "fallback"
+            }
+          ]
+        },
+        "style": {
+          "layers": [
+            {
+              "id": "damage-fill",
+              "type": "fill",
+              "source-layer": "data",
+              "paint": {
+                "fill-color": [
+                  "interpolate",
+                  [
+                    "linear"
+                  ],
+                  [
+                    "get",
+                    "share_damaged"
+                  ],
+                  0,
+                  "#fff5eb",
+                  0.25,
+                  "#fdae6b",
+                  0.5,
+                  "#f16913",
+                  0.75,
+                  "#d94801",
+                  1,
+                  "#7f2704"
+                ],
+                "fill-opacity": 0.8
+              }
+            }
+          ]
+        },
+        "tooltip": {
+          "attributes": [
+            "adm1_name"
+          ]
+        },
+        "popup": {
+          "attributes": [
+            "adm1_name",
+            "n_buildings",
+            "n_damaged",
+            "share_damaged",
+            "imagery_date"
+          ]
+        },
+        "highlight": true,
+        "legend": {
+          "title": "Share of buildings damaged",
+          "field": "share_damaged",
+          "entries": [
+            {
+              "label": "0% – 100%",
+              "values": [
+                [
+                  0,
+                  1
+                ]
+              ],
+              "symbol": {
+                "type": "gradient",
+                "stops": [
+                  {
+                    "color": "#fff5eb",
+                    "value": 0
+                  },
+                  {
+                    "color": "#fdae6b",
+                    "value": 0.25
+                  },
+                  {
+                    "color": "#f16913",
+                    "value": 0.5
+                  },
+                  {
+                    "color": "#d94801",
+                    "value": 0.75
+                  },
+                  {
+                    "color": "#7f2704",
+                    "value": 1
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        "provenance": {
+          "href": "https://storage.googleapis.com/carto-open-catalogs/hurricane-melissa-impact/main/building-damage-h3/collection.json",
+          "type": "application/json",
+          "asset": "data"
+        },
+        "bbox": [
+          -78.347,
+          17.859,
+          -77.667,
+          18.484
+        ]
+      },
+      {
+        "id": "best-track",
+        "title": "Best track, by intensity",
+        "group": "storm",
+        "attribution": "NOAA National Hurricane Center; CARTO",
+        "source": {
+          "type": "pmtiles",
+          "href": "https://storage.googleapis.com/carto-open-catalogs/nhc-hurricane-melissa-2025/main/best-track/line/best-track-line.pmtiles",
+          "data_type": "vector",
+          "source_layers": [
+            "best-track-line"
+          ],
+          "size": 708539,
+          "alternates": [
+            {
+              "type": "tilejson",
+              "href": "https://tiles.portolan-sdi.org/vector/nhc-hurricane-melissa-2025/best-track/line/tilejson.json",
+              "data_type": "vector",
+              "purpose": "faster"
+            }
+          ]
+        },
+        "style": {
+          "layers": [
+            {
+              "id": "track-casing",
+              "type": "line",
+              "source-layer": "best-track-line",
+              "paint": {
+                "line-color": "#0b1020",
+                "line-width": [
+                  "interpolate",
+                  [
+                    "linear"
+                  ],
+                  [
+                    "zoom"
+                  ],
+                  4,
+                  3.5,
+                  10,
+                  8
+                ],
+                "line-opacity": 0.6
+              }
+            },
+            {
+              "id": "track-line",
+              "type": "line",
+              "source-layer": "best-track-line",
+              "paint": {
+                "line-color": [
+                  "step",
+                  [
+                    "to-number",
+                    [
+                      "get",
+                      "SS"
+                    ]
+                  ],
+                  "#9ecae1",
+                  1,
+                  "#ffffb2",
+                  2,
+                  "#fed976",
+                  3,
+                  "#feb24c",
+                  4,
+                  "#fd8d3c",
+                  5,
+                  "#e31a1c"
+                ],
+                "line-width": [
+                  "interpolate",
+                  [
+                    "linear"
+                  ],
+                  [
+                    "zoom"
+                  ],
+                  4,
+                  2,
+                  10,
+                  5
+                ]
+              }
+            }
+          ]
+        },
+        "tooltip": {
+          "attributes": [
+            "STORMTYPE"
+          ]
+        },
+        "popup": {
+          "attributes": [
+            "STORMTYPE",
+            "SS"
+          ]
+        },
+        "legend": {
+          "title": "Saffir–Simpson category",
+          "field": "SS",
+          "entries": [
+            {
+              "label": "Tropical storm",
+              "values": [
+                0
+              ],
+              "symbol": {
+                "type": "line",
+                "color": "#9ecae1",
+                "width": 3
+              }
+            },
+            {
+              "label": "Category 1–2",
+              "values": [
+                1,
+                2
+              ],
+              "symbol": {
+                "type": "line",
+                "color": "#fed976",
+                "width": 3
+              }
+            },
+            {
+              "label": "Category 3–4",
+              "values": [
+                3,
+                4
+              ],
+              "symbol": {
+                "type": "line",
+                "color": "#fd8d3c",
+                "width": 3
+              }
+            },
+            {
+              "label": "Category 5",
+              "values": [
+                5
+              ],
+              "symbol": {
+                "type": "line",
+                "color": "#e31a1c",
+                "width": 3
+              }
+            }
+          ]
+        },
+        "provenance": {
+          "href": "https://storage.googleapis.com/carto-open-catalogs/nhc-hurricane-melissa-2025/main/best-track/line/collection.json",
+          "type": "application/json"
+        },
+        "bbox": [
+          -78.6,
+          14,
+          -51.3,
+          46.6
+        ]
+      },
+      {
+        "id": "parishes",
+        "title": "Parishes of Jamaica",
+        "slot": "above-labels",
+        "attribution": "Jamaica Social Development Commission; Statistical Institute of Jamaica (STATIN); OCHA FISS; OCHA ROLAC; CARTO",
+        "source": {
+          "type": "pmtiles",
+          "href": "https://storage.googleapis.com/carto-open-catalogs/ocha-cod-jamaica/main/parishes/parishes.pmtiles",
+          "data_type": "vector",
+          "source_layers": [
+            "parishes"
+          ],
+          "size": 1432601,
+          "alternates": [
+            {
+              "type": "tilejson",
+              "href": "https://tiles.portolan-sdi.org/vector/ocha-cod-jamaica/parishes/tilejson.json",
+              "data_type": "vector",
+              "purpose": "faster"
+            }
+          ]
+        },
+        "style": {
+          "layers": [
+            {
+              "id": "parish-line",
+              "type": "line",
+              "source-layer": "parishes",
+              "paint": {
+                "line-color": "#ffffff",
+                "line-width": 0.8,
+                "line-opacity": 0.5
+              }
+            },
+            {
+              "id": "parish-label",
+              "type": "symbol",
+              "source-layer": "parishes",
+              "minzoom": 8,
+              "layout": {
+                "text-field": [
+                  "get",
+                  "adm1_name"
+                ],
+                "text-font": [
+                  "Noto Sans Regular"
+                ],
+                "text-size": [
+                  "interpolate",
+                  [
+                    "linear"
+                  ],
+                  [
+                    "zoom"
+                  ],
+                  8,
+                  10,
+                  12,
+                  15
+                ]
+              },
+              "paint": {
+                "text-color": "#e8e8e8",
+                "text-halo-color": "#10141f",
+                "text-halo-width": 1.2
+              }
+            }
+          ]
+        },
+        "tooltip": {
+          "attributes": [
+            "adm1_name"
+          ]
+        },
+        "popup": {
+          "attributes": [
+            "adm1_name",
+            "T_TL",
+            "area_sqkm"
+          ]
+        },
+        "provenance": {
+          "href": "https://storage.googleapis.com/carto-open-catalogs/ocha-cod-jamaica/main/parishes/collection.json",
+          "type": "application/json"
+        },
+        "bbox": [
+          -78.4,
+          17.7,
+          -76.2,
+          18.53
+        ]
+      }
+    ],
+    "annotations:features": {
+      "type": "FeatureCollection",
+      "features": [
+        {
+          "type": "Feature",
+          "geometry": {
+            "type": "Point",
+            "coordinates": [
+              -77.87,
+              17.94
+            ]
+          },
+          "properties": {
+            "annotations:kind": "text",
+            "annotations:text": "Landfall, 28 Oct 2025 — category 5",
+            "annotations:color": "#ffb4a2",
+            "annotations:font_size": 13,
+            "annotations:locked": true
+          }
+        }
+      ]
+    },
+    "links": [
+      {
+        "href": "https://storage.googleapis.com/carto-open-catalogs/hurricane-melissa-impact/main/building-damage-h3/collection.json",
+        "rel": "uses",
+        "type": "application/json",
+        "title": "Building damage predictions (H3)"
+      },
+      {
+        "href": "https://storage.googleapis.com/carto-open-catalogs/nhc-hurricane-melissa-2025/main/forecast/cone/collection.json",
+        "rel": "uses",
+        "type": "application/json",
+        "title": "NHC forecast cone archive"
+      },
+      {
+        "href": "https://storage.googleapis.com/carto-open-catalogs/nhc-hurricane-melissa-2025/main/best-track/line/collection.json",
+        "rel": "uses",
+        "type": "application/json",
+        "title": "NHC best track"
+      },
+      {
+        "href": "https://storage.googleapis.com/carto-open-catalogs/ocha-cod-jamaica/main/parishes/collection.json",
+        "rel": "uses",
+        "type": "application/json",
+        "title": "Jamaica parishes (COD-AB)"
+      },
+      {
+        "href": "https://storage.googleapis.com/carto-open-catalogs/worldpop-jamaica/main/children-0-19/collection.json",
+        "rel": "uses",
+        "type": "application/json",
+        "title": "WorldPop children under 20, Jamaica"
+      }
+    ]
   }
 ] as unknown as MapDocument[];
 
