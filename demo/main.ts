@@ -161,6 +161,15 @@ const statusEl = $<HTMLDivElement>('status');
 const importBtn = $<HTMLButtonElement>('import-btn');
 const exportBtn = $<HTMLButtonElement>('export-btn');
 const importFileEl = $<HTMLInputElement>('import-file');
+const panelEl = $<HTMLElement>('panel');
+const sheetBar = $<HTMLButtonElement>('sheet-bar');
+const sheetTitle = $<HTMLSpanElement>('sheet-title');
+
+// Mobile bottom sheet: the bar toggles the panel open; desktop never shows it.
+sheetBar.onclick = () => {
+  const open = panelEl.classList.toggle('open');
+  sheetBar.setAttribute('aria-expanded', String(open));
+};
 
 for (const group of [...new Set(DOCS.map((d) => d.group))]) {
   const optgroup = document.createElement('optgroup');
@@ -371,6 +380,7 @@ async function loadNow(): Promise<void> {
 
     renderDiagnostics(cng.diagnostics);
     statusEl.textContent = `${entry.label} · ${interleaved ? 'interleaved' : 'overlaid'}`;
+    sheetTitle.textContent = cng.doc.title ?? entry.label;
   } catch (err) {
     statusEl.textContent = 'Failed to load';
     diagnosticsEl.innerHTML = `<div class="diag unsupported"><div class="msg">${escapeHtml(
