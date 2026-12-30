@@ -19,18 +19,19 @@ const specDir = process.env.CNG_MAP_SPEC_DIR ?? join(root, '..', 'cng-map-spec')
 // Which spec samples ship in the gallery, in order, and the app-local
 // id each keeps (the spec documents have their own canonical ids).
 const GALLERY = [
-  { file: 'store-locators.map.json', id: 'sample-store-locators' },
-  { file: 'us-counties.map.json', id: 'sample-us-counties' },
-  { file: 'sentinel-2-cog.map.json', id: 'sample-sentinel-cog' },
-  { file: 'italy-orthophotos.map.json', id: 'sample-italy-ortho' },
-  { file: 'earthquakes-live.map.json', id: 'sample-earthquakes-live' },
-  { file: 'buildings-two-mappers.map.json', id: 'sample-buildings-two-mappers' },
+  // Flagship samples first, best first; the four original spec samples follow.
+  { file: 'hurricane-melissa.map.json', id: 'sample-hurricane-melissa' },
+  { file: 'namib-sand-sea.map.json', id: 'sample-namib-sand-sea' },
   { file: 'us-county-income.map.json', id: 'sample-us-county-income' },
   { file: 'ring-of-fire.map.json', id: 'sample-ring-of-fire' },
+  { file: 'earthquakes-live.map.json', id: 'sample-earthquakes-live' },
+  { file: 'buildings-two-mappers.map.json', id: 'sample-buildings-two-mappers' },
   { file: 'gibs-daily-earth.map.json', id: 'sample-gibs-daily-earth' },
-  { file: 'namib-sand-sea.map.json', id: 'sample-namib-sand-sea' },
   { file: 'world-land-cover.map.json', id: 'sample-world-land-cover' },
-  { file: 'hurricane-melissa.map.json', id: 'sample-hurricane-melissa' },
+  { file: 'italy-orthophotos.map.json', id: 'sample-italy-ortho' },
+  { file: 'sentinel-2-cog.map.json', id: 'sample-sentinel-cog' },
+  { file: 'store-locators.map.json', id: 'sample-store-locators' },
+  { file: 'us-counties.map.json', id: 'sample-us-counties' },
 ];
 
 const docs = GALLERY.map(({ file, id }) => {
