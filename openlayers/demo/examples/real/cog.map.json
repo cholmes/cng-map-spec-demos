@@ -1,0 +1,30 @@
+{
+  "map_version": "0.1.0",
+  "type": "Map",
+  "id": "cog-client-side",
+  "title": "COG, rendered client-side",
+  "description": "The track's headline case: OpenLayers is the only client implementation of this spec that decodes and renders a Cloud-Optimized GeoTIFF directly in the browser (`ol/source/GeoTIFF` + `ol/layer/WebGLTile`), no tiling service in between. The file is rio-tiler's own COG test fixture, reprojected from UTM 21N on the fly by OL.",
+  "license": "BSD-3-Clause",
+  "view": { "center": [-56.8, 73.47], "zoom": 7 },
+  "basemap": {
+    "id": "basemap",
+    "title": "OpenFreeMap Liberty",
+    "source": { "type": "maplibre-style", "href": "https://tiles.openfreemap.org/styles/liberty" }
+  },
+  "layers": [
+    {
+      "id": "cog",
+      "title": "rio-tiler test COG (UTM 21N)",
+      "attribution": "\u00a9 rio-tiler contributors (BSD-3-Clause test fixture)",
+      "source": {
+        "type": "cog",
+        "href": "https://raw.githubusercontent.com/cogeotiff/rio-tiler/main/tests/fixtures/cog.tif",
+        "bidx": [1],
+        "rescale": [[0, 255]],
+        "resampling": "bilinear"
+      },
+      "opacity": 0.9,
+      "bbox": [-60.72, 72.24, -52.3, 74.61]
+    }
+  ]
+}

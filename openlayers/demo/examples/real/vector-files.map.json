@@ -1,0 +1,46 @@
+{
+  "map_version": "0.1.0",
+  "type": "Map",
+  "id": "flatgeobuf-geoparquet",
+  "title": "FlatGeobuf + GeoParquet, read directly in the browser",
+  "description": "`flatgeobuf` countries, loaded through FlatGeobuf's own `ol` loader (its packed R-tree answers a bbox-scoped range request, so this never downloads the whole file); and `geoparquet`, read with `hyparquet` (which decodes GeoParquet's WKB geometry column to GeoJSON itself) and converted to an in-memory `ol/source/Vector` \u2014 this spec's own canonical `example.parquet` fixture. Both layers are `above-labels`: this implementation's basemap merges almost all of OpenFreeMap Liberty's style layers into one OL layer, so the spec's `below-labels` default would place these fills under Liberty's own opaque polygons, not just under its text (see the README's slot/label-boundary friction note).",
+  "license": "CC0-1.0",
+  "view": { "center": [10, 25], "zoom": 2 },
+  "basemap": {
+    "id": "basemap",
+    "title": "OpenFreeMap Liberty",
+    "source": { "type": "maplibre-style", "href": "https://tiles.openfreemap.org/styles/liberty" }
+  },
+  "layers": [
+    {
+      "id": "countries",
+      "title": "Countries (FlatGeobuf)",
+      "attribution": "flatgeobuf.org test fixture, Natural Earth",
+      "source": { "type": "flatgeobuf", "href": "https://flatgeobuf.org/test/data/countries.fgb" },
+      "style": {
+        "layers": [
+          { "id": "fill", "type": "fill", "paint": { "fill-color": "#f2c200", "fill-opacity": 0.15 } },
+          { "id": "outline", "type": "line", "paint": { "line-color": "#8a6d00", "line-width": 1 } }
+        ]
+      },
+      "popup": { "attributes": ["name", "id"] },
+      "slot": "above-labels"
+    },
+    {
+      "id": "geoparquet-highlight",
+      "title": "5-country excerpt (GeoParquet)",
+      "description": "This spec's own canonical GeoParquet fixture (the OGC GeoParquet spec's `examples/example.parquet`) \u2014 just Fiji, Tanzania, W. Sahara, Canada and the USA, highlighted over the full FlatGeobuf country set below.",
+      "attribution": "OGC GeoParquet specification examples (naturalearthdata.com)",
+      "source": { "type": "geoparquet", "href": "https://raw.githubusercontent.com/opengeospatial/geoparquet/main/examples/example.parquet" },
+      "style": {
+        "layers": [
+          { "id": "fill", "type": "fill", "paint": { "fill-color": "#d9664e", "fill-opacity": 0.45 } },
+          { "id": "outline", "type": "line", "paint": { "line-color": "#8a1f0a", "line-width": 1.5 } }
+        ]
+      },
+      "popup": { "attributes": ["name", "iso_a3", "pop_est", "gdp_md_est"] },
+      "legend": { "entries": [{ "label": "In this spec's GeoParquet example file", "symbol": { "type": "fill", "color": "#d9664e", "outline": "#8a1f0a" } }] },
+      "slot": "above-labels"
+    }
+  ]
+}
