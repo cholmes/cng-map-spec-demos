@@ -2,6 +2,10 @@
 
 Reference implementations of the [Cloud-Native Map spec](https://github.com/cholmes/cng-map-spec).
 
+Hosted demos: <https://cholmes.github.io/cng-map-spec-demos/> — built by
+[`.github/workflows/pages.yml`](.github/workflows/pages.yml). After publishing
+the repo, enable Pages once in Settings → Pages with **Source: GitHub Actions**.
+
 | Directory | Renders with | Tests |
 |---|---|---|
 | [`remix/`](remix/) | MapLibre GL JS — remixable gallery web client (thumbnails, alternates, source status) | ~125 |

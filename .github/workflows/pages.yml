@@ -1,0 +1,66 @@
+name: Deploy demos to GitHub Pages
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Build remix
+        working-directory: remix
+        run: |
+          npm ci
+          npm run build
+
+      - name: Build deckgl demo
+        working-directory: deckgl
+        run: |
+          npm ci
+          npm run build:demo
+
+      - name: Build openlayers demo
+        working-directory: openlayers
+        run: |
+          npm ci
+          npm run build:demo
+
+      - name: Assemble site
+        run: |
+          mkdir -p site
+          cp web/index.html site/index.html
+          cp -R remix/apps/remix/dist site/remix
+          cp -R deckgl/dist-demo site/deckgl
+          cp -R openlayers/dist-demo site/openlayers
+          cp dist/qgis_cng_map.zip site/qgis_cng_map.zip
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
