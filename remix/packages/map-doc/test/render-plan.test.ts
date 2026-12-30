@@ -131,6 +131,30 @@ test('an authored view is reported as not default', () => {
   assert.equal(buildRenderPlan(doc([])).viewIsDefault, true);
 });
 
+test('view.bbox wins over center/zoom and lands in fitBbox', () => {
+  const plan = buildRenderPlan(
+    doc([], { view: { center: [1, 2], zoom: 9, bbox: [-125, 24, -66, 50] } }),
+  );
+  assert.deepEqual(plan.fitBbox, [-125, 24, -66, 50]);
+  assert.equal(plan.viewIsDefault, false);
+  // The resolved center/zoom come from the box, not the authored center.
+  assert.deepEqual(plan.view.center, [-95.5, 37]);
+});
+
+test('a bbox-only view resolves without center/zoom', () => {
+  const plan = buildRenderPlan(doc([], { view: { bbox: [-10, -5, 10, 5] } }));
+  assert.deepEqual(plan.fitBbox, [-10, -5, 10, 5]);
+  assert.equal(plan.viewIsDefault, false);
+  assert.equal(typeof plan.view.zoom, 'number');
+});
+
+test('an authored view with neither bbox nor center/zoom falls back to default', () => {
+  const plan = buildRenderPlan(doc([geo('a', { bbox: [-10, -5, 10, 5] })], { view: { bearing: 45 } }));
+  assert.equal(plan.viewIsDefault, true);
+  assert.equal(plan.fitBbox, undefined);
+  assert.deepEqual(plan.view.center, [0, 0]);
+});
+
 test('a style on an imagery source is a plan warning, not a crash', () => {
   const plan = buildRenderPlan(
     doc([{ id: 'img', source: { type: 'cog', href: 'https://x/a.tif' }, style: { layers: [{ id: 'z' }] } }]),
