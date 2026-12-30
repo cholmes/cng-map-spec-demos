@@ -60,6 +60,14 @@ export {
 } from './layers.js';
 export { selectFeatures, chooseDelivery, supportability, COG_PARAMETERS } from './sources/index.js';
 export { legendFromStyle, renderLegend, renderLegendSymbol } from './legend.js';
+export {
+  getCurrentView,
+  exportMapDocument,
+  serializeMapDocument,
+  slugifyTitle,
+  parseMapDocument,
+  type CameraLike
+} from './export.js';
 
 let pmtilesRegistered = false;
 function registerPmtilesProtocol(): void {

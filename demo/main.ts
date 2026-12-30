@@ -10,15 +10,27 @@ import { Map as MapLibreMap, setWorkerUrl } from 'maplibre-gl';
 import maplibreWorkerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url';
 import 'maplibre-gl/dist/maplibre-gl.css';
 
-import { applyMapDocument, renderLegend, legendFromStyle } from '../src/index.js';
-import type { CngMap, Diagnostic, Legend, PopupContent } from '../src/index.js';
+import {
+  applyMapDocument,
+  renderLegend,
+  legendFromStyle,
+  getCurrentView,
+  exportMapDocument,
+  serializeMapDocument,
+  slugifyTitle,
+  parseMapDocument
+} from '../src/index.js';
+import type { CngMap, Diagnostic, Legend, MapDocument, PopupContent } from '../src/index.js';
 
 setWorkerUrl(maplibreWorkerUrl);
 
 interface DemoEntry {
   id: string;
   label: string;
-  url: string;
+  /** A bundled document's URL, or … */
+  url?: string;
+  /** … an imported document, held for the session. */
+  doc?: MapDocument;
   note?: string;
 }
 
@@ -79,6 +91,9 @@ const diagCountsEl = $<HTMLSpanElement>('diag-counts');
 const attributionEl = $<HTMLParagraphElement>('attribution');
 const popupEl = $<HTMLDivElement>('popup');
 const statusEl = $<HTMLDivElement>('status');
+const importBtn = $<HTMLButtonElement>('import-btn');
+const exportBtn = $<HTMLButtonElement>('export-btn');
+const importFileEl = $<HTMLInputElement>('import-file');
 
 for (const d of DOCS) {
   const option = document.createElement('option');
@@ -253,7 +268,8 @@ async function loadNow(): Promise<void> {
   current = null;
 
   try {
-    const cng = await applyMapDocument(map, new URL(entry.url, location.href).toString(), {
+    const input = entry.doc ?? new URL(entry.url!, location.href).toString();
+    const cng = await applyMapDocument(map, input, {
       interleaved,
       onPopup: showPopup,
       onDiagnostics: renderDiagnostics
@@ -293,6 +309,70 @@ async function loadNow(): Promise<void> {
 
 docSelect.onchange = () => void load();
 modeSelect.onchange = () => void load();
+
+/* ---- import / export ---- */
+
+let importedCount = 0;
+
+function importText(text: string): void {
+  let doc: MapDocument;
+  try {
+    doc = parseMapDocument(text);
+  } catch (err) {
+    statusEl.textContent = (err as Error).message;
+    return;
+  }
+  const entry: DemoEntry = {
+    id: `imported-${++importedCount}`,
+    label: `(imported) ${doc.title ?? 'untitled'}`,
+    doc
+  };
+  DOCS.push(entry);
+  const option = document.createElement('option');
+  option.value = entry.id;
+  option.textContent = entry.label;
+  docSelect.append(option);
+  docSelect.value = entry.id;
+  void load();
+}
+
+importBtn.onclick = () => importFileEl.click();
+importFileEl.onchange = () => {
+  const file = importFileEl.files?.[0];
+  if (file) void file.text().then(importText);
+  importFileEl.value = '';
+};
+
+document.addEventListener('dragover', (e) => {
+  e.preventDefault();
+  document.body.classList.add('drag-over');
+});
+document.addEventListener('dragleave', (e) => {
+  if (e.relatedTarget === null) document.body.classList.remove('drag-over');
+});
+document.addEventListener('drop', (e) => {
+  e.preventDefault();
+  document.body.classList.remove('drag-over');
+  const file = e.dataTransfer?.files?.[0];
+  if (file) void file.text().then(importText);
+});
+
+exportBtn.onclick = () => {
+  if (!current) {
+    statusEl.textContent = 'nothing loaded to export';
+    return;
+  }
+  const visibility: Record<string, boolean> = {};
+  for (const entry of current.switcher().entries) visibility[entry.id] = entry.visible;
+  const exported = exportMapDocument(current.doc, { view: getCurrentView(map), visibility });
+  const blob = new Blob([serializeMapDocument(exported)], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `${slugifyTitle(exported.title)}.map.json`;
+  a.click();
+  URL.revokeObjectURL(url);
+};
 
 map.once('load', () => {
   void load();
