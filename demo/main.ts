@@ -71,6 +71,18 @@ for (const [group, entries] of Object.entries(groupedByGroup)) {
 
 selectEl.addEventListener('change', () => loadExample(selectEl.value));
 
+// --- Mobile bottom sheet ---
+
+const sidebarEl = document.getElementById('sidebar')!;
+const sidebarBarEl = document.getElementById('sidebar-bar')!;
+const sheetToggleEl = document.getElementById('sheet-toggle') as HTMLButtonElement;
+
+sidebarBarEl.addEventListener('click', () => {
+  const expanded = sidebarEl.classList.toggle('expanded');
+  sheetToggleEl.setAttribute('aria-expanded', String(expanded));
+  sheetToggleEl.innerHTML = expanded ? '&#9660;' : '&#9650;';
+});
+
 // --- Import / Export ---
 
 // `Map` is the OL map class here, so use the global explicitly.
