@@ -12,7 +12,7 @@
     "alps"
   ],
   "extensions": [
-    "https://raw.githubusercontent.com/cholmes/cng-map-spec/main/extensions/maplibre/schema.json"
+    "https://cholmes.github.io/cng-map-spec/extensions/maplibre/schema.json"
   ],
   "projection": "EPSG:3857",
   "view": {
@@ -157,7 +157,7 @@
   },
   "links": [
     {
-      "href": "https://raw.githubusercontent.com/cholmes/cng-map-spec/main/extensions/maplibre/README.md",
+      "href": "https://cholmes.github.io/cng-map-spec/extensions/maplibre/README.md",
       "rel": "describedby",
       "type": "text/markdown",
       "title": "MapLibre extension"

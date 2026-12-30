@@ -9,7 +9,7 @@
   "updated": "2026-12-30T00:00:00Z",
   "keywords": ["earthquakes", "faults", "tectonics", "pmtiles", "filters"],
   "extensions": [
-    "https://raw.githubusercontent.com/cholmes/cng-map-spec/main/extensions/filters/schema.json"
+    "https://cholmes.github.io/cng-map-spec/extensions/filters/schema.json"
   ],
   "view": { "center": [155, 5], "zoom": 2.4 },
   "basemap": {
@@ -163,7 +163,7 @@
   ],
   "links": [
     {
-      "href": "https://raw.githubusercontent.com/cholmes/cng-map-spec/main/samples/earthquakes-live.map.json",
+      "href": "https://cholmes.github.io/cng-map-spec/samples/earthquakes-live.map.json",
       "rel": "derived_from",
       "type": "application/json",
       "title": "A month of earthquakes, live"
