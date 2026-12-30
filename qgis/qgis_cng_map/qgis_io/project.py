@@ -64,6 +64,8 @@ def open_document(
     target.setTitle(document.title)
     # Nothing renders a thumbnail; it rides along so the export keeps it.
     target.writeEntry(ENTRY_SCOPE, "thumbnail", document.thumbnail or "")
+    # Document fields QGIS has no state for ride along the same way.
+    target.writeEntry(ENTRY_SCOPE, "document", json.dumps(_kept_fields(document)))
     _apply_projection(document, target, report)
     root = target.layerTreeRoot()
     groups: dict[str, Any] = {}
@@ -72,6 +74,22 @@ def open_document(
     _apply_groups(document, groups)
     _apply_view(document, built, target, canvas, report)
     return report
+
+
+def _kept_fields(document: MapDocument) -> dict[str, Any]:
+    """Return the document fields the export writes back unchanged."""
+    kept: dict[str, Any] = {}
+    if document.projection_info is not None:
+        kept["projection"] = document.projection_info
+    elif document.projection != "EPSG:3857":
+        kept["projection"] = document.projection
+    if document.style_spec is not None:
+        kept["style_spec"] = document.style_spec
+    if document.interaction is not None:
+        kept["interaction"] = document.interaction
+    if document.extent is not None and document.extent.zoom_range is not None:
+        kept["zoom_range"] = list(document.extent.zoom_range)
+    return kept
 
 
 def _discover(built: planning.Plan, report: Report, service: Any) -> None:
@@ -154,6 +172,10 @@ def _open_entry(
     )
     for note in entry.notes:
         record.note(note)
+    if layer.highlight:
+        # The spec: a client that cannot indicate the hovered feature MUST
+        # report the layer approximated. The plan carries the note.
+        record.downgrade(PARTIAL)
     if not entry.supported:
         record.downgrade(SKIPPED)
         return
@@ -184,18 +206,36 @@ def _open_entry(
     for built_layer in result.layers:
         _finish_layer(built_layer, entry, built, record)
         project.addMapLayer(built_layer, False)
-        node = _parent(entry, root, groups).insertLayer(0, built_layer)
+        node = _parent(entry, built.document, root, groups).insertLayer(0, built_layer)
         node.setItemVisibilityChecked(entry.visible)
 
 
-def _parent(entry: planning.Entry, root: Any, groups: dict[str, Any]) -> Any:
+def _parent(entry: planning.Entry, document: MapDocument, root: Any, groups: dict[str, Any]) -> Any:
     """Return the tree node a layer belongs under, creating its group if needed."""
     if entry.group is None:
         return root
-    node = groups.get(entry.group.id)
-    if node is None:
-        node = root.insertGroup(0, entry.group.title or entry.group.id)
-        groups[entry.group.id] = node
+    return _group_node(entry.group, document, root, groups, set())
+
+
+def _group_node(
+    group: Any, document: MapDocument, root: Any, groups: dict[str, Any], seen: set[str]
+) -> Any:
+    """Return (creating as needed) a group's tree node, under its parent's.
+
+    Groups nest through ``parent``; a cycle or a parent that matches no Group
+    Object leaves the group at the top level.
+    """
+    node = groups.get(group.id)
+    if node is not None:
+        return node
+    seen.add(group.id)
+    above = root
+    if group.parent is not None and group.parent not in seen:
+        found = next((item for item in document.groups if item.id == group.parent), None)
+        if found is not None:
+            above = _group_node(found, document, root, groups, seen)
+    node = above.insertGroup(0, group.title or group.id)
+    groups[group.id] = node
     return node
 
 
@@ -336,21 +376,37 @@ def _geometry_of(layer: QgsVectorLayer) -> str | None:
 
 
 def _apply_popup(layer: QgsMapLayer, entry: planning.Entry, record: LayerReport) -> None:
-    """Turn a Popup Object into a QGIS map tip."""
+    """Turn the tooltip (or, without one, the popup) into a QGIS map tip.
+
+    A QGIS map tip shows on hover, so it is the natural vehicle for
+    ``tooltip``; a ``popup`` (click) is approximated by the same map tip
+    when it is the only one, with Identify as the click path.
+    """
+    tooltip = entry.layer.tooltip
     popup = entry.layer.popup
-    if popup is None:
+    shown = tooltip if tooltip is not None else popup
+    if shown is None:
         return
     if not isinstance(layer, QgsVectorLayer):
-        record.note("Popups apply to feature layers only; this one is imagery.")
+        record.note("Popups and tooltips apply to feature layers only; this one is imagery.")
         return
     rows = "".join(
         f"<tr><th align='left'>{name}</th><td>[% \"{name}\" %]</td></tr>"
-        for name in popup.attributes
+        for name in shown.attributes
     )
     layer.setMapTipTemplate(f"<table>{rows}</table>")
-    note = "Popup attributes became a QGIS map tip, which the user turns on in the View menu."
-    if popup.trigger == "click":
-        note += " QGIS shows a map tip on hover; click identification shows every attribute."
+    if tooltip is not None:
+        note = "Tooltip attributes became a QGIS map tip, which the user turns on in the View menu."
+        if popup is not None:
+            note += (
+                " The popup (click) attributes are approximated: QGIS Identify shows every "
+                "attribute, not the document's selection."
+            )
+    else:
+        note = (
+            "Popup attributes became a QGIS map tip, which the user turns on in the View menu. "
+            "QGIS shows a map tip on hover; click identification shows every attribute."
+        )
     record.note(note)
 
 
@@ -373,8 +429,8 @@ def _apply_view(
         document.extent.minzoom is not None or document.extent.maxzoom is not None
     ):
         report.note(
-            "QGIS has no navigation limit, so extent.minzoom and extent.maxzoom are recorded "
-            "in this report only; the reader can zoom anywhere."
+            "QGIS has no navigation limit, so extent.zoom_range is recorded in this report "
+            "only; the reader can zoom anywhere."
         )
     if canvas is None:
         return

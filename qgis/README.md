@@ -75,20 +75,27 @@ read whole, because tiles of the same data are not the same features.
 | Map document | QGIS | What is lost |
 | ------------ | ---- | ------------ |
 | `layers` order | layer tree, bottom entry first | nothing |
-| `groups` | layer tree group | `visibility_mode: exclusive` becomes a mutually exclusive group; a group whose members are not contiguous in `layers` cannot keep both its render order and its switcher order |
+| `groups` | layer tree group, nested through `parent` | `visibility_mode: exclusive` becomes a mutually exclusive group; a group whose members are not contiguous in `layers` cannot keep both its render order and its switcher order |
 | `visible` | the node's checkbox | nothing; the exclusive-group rule (last visible member wins) is applied first |
 | `minzoom` / `maxzoom` | scale-based visibility | the conversion is `scale = 156543.03392 × cos(lat) / 2^zoom / 0.00028`, evaluated once at `view.center` latitude. QGIS compares scales, so the boundary drifts as the canvas moves north or south, and the spec's half-open bounds (`>= minzoom`, `< maxzoom`) cannot be expressed |
 | `opacity` | layer opacity | the spec multiplies named paint properties; QGIS multiplies the whole layer |
 | `view` | canvas centre and scale | `pitch` has no 2D equivalent; `bearing` becomes canvas rotation |
 | `extent.bbox` | the project's preset full extent | nothing |
-| `extent.minzoom` / `maxzoom` | — | QGIS has no navigation limit; the report says so |
+| `extent.zoom_range` | — | QGIS has no navigation limit; the report says so, and the export writes the range back (the 0.1.0 `minzoom`/`maxzoom` spelling is read as a legacy alias, never written) |
 | `slot` | — | QGIS has no basemap label boundary, so every overlay draws above the whole basemap |
-| `popup` | a map tip | the user turns map tips on in the View menu; `trigger` is always hover |
+| `tooltip` | a map tip | the user turns map tips on in the View menu; a map tip shows on hover, so it is the natural vehicle |
+| `popup` | a map tip, when the layer has no `tooltip` | QGIS Identify is the click path and shows every attribute; legacy `trigger: "hover"` reads as a tooltip |
+| `highlight` | — | QGIS has no per-layer hover highlight; the layer is reported approximated |
+| `interaction` | — | QGIS is not an embedded viewer; kept and written back unchanged |
+| `style_spec` | — | kept and written back unchanged |
+| `source.auth` | a note in the report | QGIS holds credentials its own way; the hint names the scheme so the reader knows what to supply |
+| `source.crs` | rides along in the kept Source Object | the file's own header is what QGIS reads |
+| `local` source | GDAL/OGR layer from the file beside the document | missing file fails with the file's name; a **working** export writes `local` sources, a **published** export (checkbox) leaves those layers out |
 | `legend` | — | QGIS builds its legend from symbology; an authored legend has nowhere to go |
 | `attribution` | layer attribution | nothing |
 | `provenance` | — | not kept |
 | `thumbnail` | a project entry | nothing renders it; the export writes it back unchanged, data URI and all |
-| `source.alternates` | the delivery QGIS draws best | the entries not drawn are kept and written back; a discovered delivery is added on export |
+| `source.alternates` | the delivery QGIS draws best | the entries not drawn are kept and written back; a discovered delivery is added on export; an entry declaring `purpose: lower-fidelity` or `rendered` yields to an equally readable one |
 | `projection` | the project CRS | zoom fields stay WebMercatorQuad zooms whatever the projection |
 
 ## Style conversion, honestly

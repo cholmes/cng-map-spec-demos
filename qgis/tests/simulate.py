@@ -14,7 +14,17 @@ from qgis_cng_map.core.plan import Entry, Plan, build
 from qgis_cng_map.core.zoom import scale_for_zoom
 
 # Source types this plugin opens as a layer and can write back unchanged.
-ROUND_TRIPS = ("xyz", "wms", "wmts", "cog", "geojson", "flatgeobuf", "geoparquet", "pmtiles")
+ROUND_TRIPS = (
+    "xyz",
+    "wms",
+    "wmts",
+    "cog",
+    "geojson",
+    "flatgeobuf",
+    "geoparquet",
+    "pmtiles",
+    "local",
+)
 
 
 def draft_of(document: MapDocument) -> ProjectDraft:
@@ -23,11 +33,24 @@ def draft_of(document: MapDocument) -> ProjectDraft:
     draft = ProjectDraft(
         title=document.title,
         groups=[
-            GroupDraft(id=group.id, title=group.title or group.id, exclusive=group.exclusive)
+            GroupDraft(
+                id=group.id,
+                title=group.title or group.id,
+                exclusive=group.exclusive,
+                parent=group.parent,
+            )
             for group in document.groups
         ],
         bbox=plan.extent_bbox,
         thumbnail=document.thumbnail,
+        projection=(
+            document.projection_info
+            if document.projection_info is not None
+            else (document.projection if document.projection != "EPSG:3857" else None)
+        ),
+        style_spec=document.style_spec,
+        interaction=document.interaction,
+        zoom_range=document.extent.zoom_range if document.extent is not None else None,
     )
     if document.view is not None:
         draft.center = document.view.center
@@ -42,14 +65,11 @@ def draft_of(document: MapDocument) -> ProjectDraft:
 def _layer(entry: Entry) -> LayerDraft:
     layer = entry.layer
     canonical = layer.source
+    extra = dict(canonical.extra)
+    if canonical.alternates:
+        extra["alternates"] = [item.as_dict() for item in canonical.alternates]
     source = (
-        SourceDraft(
-            type=canonical.type,
-            href=canonical.href,
-            extra={"alternates": [item.as_dict() for item in canonical.alternates]}
-            if canonical.alternates
-            else {},
-        )
+        SourceDraft(type=canonical.type, href=canonical.href, extra=extra)
         if entry.drawn.type in ROUND_TRIPS
         else None
     )

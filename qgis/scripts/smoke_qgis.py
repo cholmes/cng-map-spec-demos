@@ -103,7 +103,7 @@ def local_document(folder: Path) -> str:
         "type": "Map",
         "title": "Local smoke test",
         "view": {"center": [-73.985, 40.727], "zoom": 14},
-        "extent": {"bbox": [-74.01, 40.72, -73.97, 40.735], "minzoom": 10, "maxzoom": 18},
+        "extent": {"bbox": [-74.01, 40.72, -73.97, 40.735], "zoom_range": [10, 18]},
         "basemap": {
             "id": "basemap",
             "title": "OSM",

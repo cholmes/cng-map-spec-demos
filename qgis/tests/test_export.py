@@ -32,14 +32,26 @@ def test_a_project_becomes_a_map_document():
     assert notes == []
 
 
-def test_a_local_file_layer_is_left_out_with_a_warning():
+def test_a_working_export_writes_a_local_file_layer_as_a_local_source():
     draft = ProjectDraft(
         title="Local",
         layers=[remote_layer(source=SourceDraft(type="geojson", href="/home/me/a.geojson"))],
     )
     document, notes = build(draft)
+    assert document["layers"][0]["source"]["type"] == "local"
+    assert document["layers"][0]["source"]["name"] == "a.geojson"
+    assert "href" not in document["layers"][0]["source"]
+    assert any("working document" in note for note in notes)
+
+
+def test_a_published_export_leaves_a_local_file_layer_out_with_a_warning():
+    draft = ProjectDraft(
+        title="Local",
+        layers=[remote_layer(source=SourceDraft(type="geojson", href="/home/me/a.geojson"))],
+    )
+    document, notes = build(draft, published=True)
     assert document["layers"] == []
-    assert any("local" in note.lower() or "this machine" in note for note in notes)
+    assert any("this machine" in note for note in notes)
 
 
 def test_a_layer_with_no_known_source_is_left_out():

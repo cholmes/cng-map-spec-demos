@@ -6,19 +6,28 @@ QGIS types, so the whole export is testable without QGIS.
 
 from __future__ import annotations
 
+import mimetypes
+import posixpath
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
+from pathlib import Path
 from typing import Any
+from urllib.parse import urlsplit
 
 from qgis_cng_map.core.document import SPEC_VERSION
 from qgis_cng_map.core.hrefs import is_remote
 from qgis_cng_map.core.style import Renderer, Symbol
 from qgis_cng_map.core.zoom import zoom_range
 
-# QGIS provider and source shapes this module turns back into a Source Object.
+# What a published export says when it drops a local-file layer.
 LOCAL_SOURCE_NOTE = (
-    "The layer reads a file on this machine. The spec has no document form for it, "
-    "so the layer is left out; upload the file and add it by URL."
+    "The layer reads a file on this machine, which a published document must not name. "
+    "The layer is left out; upload the file and add it by URL."
+)
+# What a working export says when it keeps one.
+WORKING_DOCUMENT_NOTE = (
+    "This is a working document: it names local files the reader must supply, so it is "
+    "not publishable as written. Export for publishing uploads or drops those layers."
 )
 
 
@@ -66,6 +75,7 @@ class GroupDraft:
     id: str
     title: str
     exclusive: bool = False
+    parent: str | None = None
 
 
 @dataclass
@@ -80,10 +90,21 @@ class ProjectDraft:
     bbox: tuple[float, float, float, float] | None = None
     description: str | None = None
     thumbnail: str | None = None
+    # Document fields QGIS has no state for, kept so open -> export preserves them.
+    projection: str | dict[str, Any] | None = None
+    style_spec: dict[str, Any] | None = None
+    interaction: dict[str, Any] | None = None
+    zoom_range: tuple[float, float] | None = None
 
 
-def build(draft: ProjectDraft) -> tuple[dict[str, Any], list[str]]:
-    """Return the map document of a project draft, and the notes about what was lost."""
+def build(draft: ProjectDraft, *, published: bool = False) -> tuple[dict[str, Any], list[str]]:
+    """Return the map document of a project draft, and the notes about what was lost.
+
+    A **working** export (the default) writes a layer that reads a local file
+    as a ``local`` source, which is valid only on the machine that wrote it.
+    A **published** export (``published=True``) leaves such layers out, as the
+    spec requires of documents shared beyond the authoring machine.
+    """
     notes: list[str] = []
     latitude = draft.center[1] if draft.center is not None else 0.0
     document: dict[str, Any] = {
@@ -96,6 +117,12 @@ def build(draft: ProjectDraft) -> tuple[dict[str, Any], list[str]]:
         document["description"] = draft.description
     if draft.thumbnail:
         document["thumbnail"] = draft.thumbnail
+    if draft.projection is not None and draft.projection != "EPSG:3857":
+        document["projection"] = draft.projection
+    if draft.style_spec is not None:
+        document["style_spec"] = draft.style_spec
+    if draft.interaction is not None:
+        document["interaction"] = draft.interaction
     if draft.center is not None and draft.scale:
         from qgis_cng_map.core.zoom import zoom_for_scale
 
@@ -105,22 +132,37 @@ def build(draft: ProjectDraft) -> tuple[dict[str, Any], list[str]]:
         }
     elif draft.center is not None:
         notes.append("The canvas had no scale, so the document carries no view.")
+    extent: dict[str, Any] = {}
     if draft.bbox is not None:
-        document["extent"] = {"bbox": [round(value, 6) for value in draft.bbox]}
-    groups = [group for group in draft.groups if _has_members(group, draft.layers)]
+        extent["bbox"] = [round(value, 6) for value in draft.bbox]
+    if draft.zoom_range is not None:
+        # The exporter writes only the 0.2 spelling, never minzoom/maxzoom.
+        extent["zoom_range"] = list(draft.zoom_range)
+    if extent:
+        document["extent"] = extent
+    groups = _kept_groups(draft)
     if groups:
         document["groups"] = [_group(group) for group in groups]
     layers: list[dict[str, Any]] = []
+    local_kept = False
     for layer in draft.layers:
         notes.extend(f"{layer.title}: {note}" for note in layer.notes)
         if layer.source is None:
             if not layer.notes:
                 notes.append(f"{layer.title}: {LOCAL_SOURCE_NOTE}")
             continue
-        if layer.source.href is not None and not is_remote(layer.source.href):
-            notes.append(f"{layer.title}: {LOCAL_SOURCE_NOTE}")
-            continue
-        if layer.source.href is None and "data" not in layer.source.extra:
+        local = _as_local(layer.source)
+        if local is not None:
+            if published:
+                notes.append(f"{layer.title}: {LOCAL_SOURCE_NOTE}")
+                continue
+            layer.source = local
+            local_kept = True
+            notes.append(
+                f"{layer.title}: reads the local file {local.extra['name']!r}; written as a "
+                "local source, valid in a working document only."
+            )
+        elif layer.source.href is None and "data" not in layer.source.extra:
             notes.append(
                 f"{layer.title}: the source has no href, and only an inline geojson may omit one; "
                 "the layer is left out."
@@ -132,11 +174,45 @@ def build(draft: ProjectDraft) -> tuple[dict[str, Any], list[str]]:
             continue
         layers.append(written)
     document["layers"] = layers
+    if local_kept:
+        notes.insert(0, WORKING_DOCUMENT_NOTE)
     return document, notes
 
 
-def _has_members(group: GroupDraft, layers: list[LayerDraft]) -> bool:
-    return any(layer.group == group.id for layer in layers)
+def _as_local(source: SourceDraft) -> SourceDraft | None:
+    """Return the ``local`` Source Object of a layer that reads a local file.
+
+    A source whose href names something on this machine — or one that already
+    is a ``local`` source, round-tripped — has no publishable form; the
+    working-document form names the file so the reader can re-supply it.
+    """
+    if source.type == "local":
+        if "name" in source.extra:
+            return SourceDraft(type="local", extra=dict(source.extra))
+        source = SourceDraft(type="local", href=source.href)
+    if source.href is None or is_remote(source.href):
+        return None
+    path = source.href
+    extra: dict[str, Any] = {"name": posixpath.basename(urlsplit(path).path) or path}
+    media_type = mimetypes.guess_type(path)[0]
+    if media_type:
+        extra["media_type"] = media_type
+    file = Path(path)
+    if file.is_file():
+        extra["size"] = file.stat().st_size
+    return SourceDraft(type="local", extra=extra)
+
+
+def _kept_groups(draft: ProjectDraft) -> list[GroupDraft]:
+    """Return the groups to write: those with layers, and their ancestors."""
+    parents = {group.id: group.parent for group in draft.groups}
+    kept: set[str] = set()
+    for layer in draft.layers:
+        name = layer.group
+        while name is not None and name not in kept:
+            kept.add(name)
+            name = parents.get(name)
+    return [group for group in draft.groups if group.id in kept]
 
 
 def _group(group: GroupDraft) -> dict[str, Any]:
@@ -145,6 +221,8 @@ def _group(group: GroupDraft) -> dict[str, Any]:
         written["title"] = group.title
     if group.exclusive:
         written["visibility_mode"] = "exclusive"
+    if group.parent:
+        written["parent"] = group.parent
     return written
 
 

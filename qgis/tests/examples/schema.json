@@ -52,8 +52,21 @@
     "extent": {
       "$ref": "#/$defs/extent"
     },
+    "interaction": {
+      "$ref": "#/$defs/interaction"
+    },
     "projection": {
-      "type": "string"
+      "oneOf": [
+        {
+          "type": "string"
+        },
+        {
+          "$ref": "#/$defs/projection"
+        }
+      ]
+    },
+    "style_spec": {
+      "$ref": "#/$defs/style_spec"
     },
     "basemap": {
       "$ref": "#/$defs/layer"
@@ -109,11 +122,28 @@
     },
     "view": {
       "type": "object",
-      "required": [
-        "center",
-        "zoom"
+      "anyOf": [
+        {
+          "required": [
+            "bbox"
+          ]
+        },
+        {
+          "required": [
+            "center",
+            "zoom"
+          ]
+        }
       ],
       "properties": {
+        "bbox": {
+          "type": "array",
+          "minItems": 4,
+          "maxItems": 4,
+          "items": {
+            "type": "number"
+          }
+        },
         "center": {
           "type": "array",
           "minItems": 2,
@@ -143,15 +173,95 @@
         "bbox": {
           "$ref": "#/$defs/bbox"
         },
-        "minzoom": {
-          "type": "number",
-          "minimum": 0,
-          "maximum": 24
+        "zoom_range": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 2,
+          "items": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 24
+          }
+        }
+      }
+    },
+    "interaction": {
+      "type": "object",
+      "properties": {
+        "scroll_zoom": {
+          "type": "boolean"
         },
-        "maxzoom": {
-          "type": "number",
-          "minimum": 0,
-          "maximum": 24
+        "drag_pan": {
+          "type": "boolean"
+        },
+        "drag_rotate": {
+          "type": "boolean"
+        },
+        "touch_zoom": {
+          "type": "boolean"
+        },
+        "touch_rotate": {
+          "type": "boolean"
+        },
+        "keyboard": {
+          "type": "boolean"
+        }
+      }
+    },
+    "projection": {
+      "type": "object",
+      "required": [
+        "code"
+      ],
+      "properties": {
+        "code": {
+          "type": "string",
+          "minLength": 1
+        },
+        "def": {
+          "type": "string"
+        },
+        "extent": {
+          "type": "array",
+          "minItems": 4,
+          "maxItems": 4,
+          "items": {
+            "type": "number"
+          }
+        }
+      }
+    },
+    "style_spec": {
+      "type": "object",
+      "required": [
+        "dialect"
+      ],
+      "properties": {
+        "dialect": {
+          "const": "maplibre"
+        },
+        "min_version": {
+          "type": "string"
+        }
+      }
+    },
+    "auth": {
+      "type": "object",
+      "required": [
+        "scheme"
+      ],
+      "properties": {
+        "scheme": {
+          "enum": [
+            "none",
+            "query-param",
+            "header",
+            "referrer-restricted",
+            "oauth"
+          ]
+        },
+        "name": {
+          "type": "string"
         }
       }
     },
@@ -216,6 +326,12 @@
         },
         "popup": {
           "$ref": "#/$defs/popup"
+        },
+        "tooltip": {
+          "$ref": "#/$defs/popup"
+        },
+        "highlight": {
+          "type": "boolean"
         },
         "legend": {
           "$ref": "#/$defs/legend"
@@ -340,11 +456,31 @@
             "flatgeobuf",
             "wms",
             "wmts",
-            "maplibre-style"
+            "maplibre-style",
+            "local"
           ]
         },
         "href": {
           "type": "string"
+        },
+        "size": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "crs": {
+          "type": "string"
+        },
+        "auth": {
+          "$ref": "#/$defs/auth"
+        },
+        "purpose": {
+          "enum": [
+            "primary",
+            "faster",
+            "fallback",
+            "lower-fidelity",
+            "rendered"
+          ]
         },
         "alternates": {
           "type": "array",
@@ -389,11 +525,58 @@
                 "type": "object"
               }
             }
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "enum": [
+                  "geojson",
+                  "local"
+                ]
+              }
+            }
           },
+          "then": true,
           "else": {
             "required": [
               "href"
             ]
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "const": "local"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "name"
+            ],
+            "properties": {
+              "name": {
+                "type": "string",
+                "minLength": 1
+              },
+              "media_type": {
+                "type": "string"
+              }
+            },
+            "not": {
+              "required": [
+                "href"
+              ]
+            }
           }
         },
         {
@@ -412,6 +595,9 @@
             }
           },
           "then": {
+            "required": [
+              "data_type"
+            ],
             "properties": {
               "data_type": {
                 "enum": [
@@ -561,6 +747,12 @@
               "style": {
                 "type": "string"
               },
+              "format": {
+                "type": "string"
+              },
+              "template": {
+                "type": "string"
+              },
               "tile_matrix_set": {
                 "type": "string"
               },
@@ -648,6 +840,10 @@
         "title": {
           "type": "string"
         },
+        "parent": {
+          "type": "string",
+          "minLength": 1
+        },
         "visibility_mode": {
           "enum": [
             "independent",
@@ -680,6 +876,10 @@
               },
               "symbol": {
                 "$ref": "#/$defs/symbol"
+              },
+              "values": {
+                "type": "array",
+                "minItems": 1
               }
             }
           }
@@ -887,12 +1087,6 @@
           "items": {
             "type": "string"
           }
-        },
-        "trigger": {
-          "enum": [
-            "click",
-            "hover"
-          ]
         }
       }
     },
