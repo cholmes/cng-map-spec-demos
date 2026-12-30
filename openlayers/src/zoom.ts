@@ -42,13 +42,22 @@ export function specMaxZoomToOl(maxzoom: number | undefined): number | undefined
 }
 
 /**
- * `extent.minzoom`/`extent.maxzoom` (navigation constraints) are both
- * spec-inclusive ("the reader can zoom *to* this level"), which matches
+ * `extent.zoom_range: [min, max]` (navigation constraints) is spec-inclusive
+ * on both ends ("the reader can zoom *to* this level"), which matches
  * `ol/View`'s own `minZoom`/`maxZoom` constructor options (the reachable
  * zoom range is inclusive on both ends there too) — no epsilon needed.
+ *
+ * The 0.1.0 spelling `extent.minzoom`/`extent.maxzoom` (also both
+ * inclusive) is read as a legacy alias, per the spec's "clients MAY read
+ * the old spelling" license; `zoom_range` wins when both are present.
+ * Publishers MUST NOT write the old spelling — see `exportMapDocument`.
  */
-export function specExtentZoomToOlView(minzoom?: number, maxzoom?: number): { minZoom?: number; maxZoom?: number } {
-  return { minZoom: minzoom, maxZoom: maxzoom };
+export function specExtentZoomToOlView(
+  extent?: { zoom_range?: [number, number]; minzoom?: number; maxzoom?: number },
+): { minZoom?: number; maxZoom?: number } {
+  if (!extent) return { minZoom: undefined, maxZoom: undefined };
+  if (extent.zoom_range) return { minZoom: extent.zoom_range[0], maxZoom: extent.zoom_range[1] };
+  return { minZoom: extent.minzoom, maxZoom: extent.maxzoom };
 }
 
 /** WebMercatorQuad resolution (m/px) at a given zoom, per the spec's inline-profile conversion note. */

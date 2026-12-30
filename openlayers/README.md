@@ -19,7 +19,7 @@ npm install
 npm run dev      # demo at http://localhost:5183 (or next free port)
 npm run build    # library build -> dist/ (~21 KB, ~7 KB gzipped)
 npm run typecheck
-npm test         # 36 unit tests, pure logic (no DOM/ol/Map involved)
+npm test         # 53 unit tests, pure logic (no DOM/ol/Map involved)
 ```
 
 The demo (`demo/`) has a dropdown of examples: the three documents copied
@@ -86,11 +86,15 @@ Spec-level features, independent of source type:
 | `opacity` | `layer.setOpacity()` | Simpler and more correct than a MapLibre client, which must multiply every `paint` property's own opacity — see friction #8 |
 | `visible` | `layer.setVisible()` | Direct |
 | `minzoom`/`maxzoom` (layer) | `layer.setMinZoom()`/`setMaxZoom()` with an epsilon nudge | OL's semantics are the mirror image of the spec's — see friction #1 |
-| `minzoom`/`maxzoom` (extent) | `View`'s `minZoom`/`maxZoom` | No translation needed — see friction #1 |
+| `extent.zoom_range` | `View`'s `minZoom`/`maxZoom` | No translation needed — see friction #1. The 0.1.0 `extent.minzoom`/`maxzoom` spelling is read as a legacy alias (never written back) |
 | `groups` (`exclusive`) | Load-time: keep last-visible member; `setExclusiveLayer()` for UI wiring | Direct |
 | `view`/`extent` | `ol/View` `center`/`zoom`/`rotation`/`extent` constraint, or `view.fit()` | OL supports extent constraints natively; MapLibre clients have to reimplement this as a pan/zoom guard |
 | `slot`/label-boundary | Splice overlay layers into `map.getLayers()` at the computed boundary | Coarser than the spec's model for most real basemap styles — see friction #3, the single most important finding in this list |
-| `popup` | `wirePopups()`: one `ol/Overlay`, `forEachFeatureAtPixel` filtered by a `cng-popup` layer property | Minimal, dependency-free; no touch-vs-hover detection |
+| `popup` / `tooltip` | `wirePopups()`: an `ol/Overlay` each, `forEachFeatureAtPixel` filtered by `cng-popup`/`cng-tooltip` layer properties; `tooltip` rides `pointermove` so touch never sees it | The removed `popup.trigger` is read as a legacy alias (`"hover"` becomes a tooltip), never written |
+| `highlight` | Hovered feature drawn into an unmanaged vector overlay; vector-tile `RenderFeature`s converted via `toFeature()` | Imagery deliveries report the layer `approximated` (no feature at the pixel to indicate) |
+| `interaction` | `setActive()` on OL's default interactions: `scroll_zoom`→`MouseWheelZoom`, `drag_pan`→`DragPan`, `drag_rotate`→`DragRotate`, `touch_zoom`→`PinchZoom`, `touch_rotate`→`PinchRotate`, `keyboard`→`KeyboardPan`+`KeyboardZoom` | One-to-one; OL has no pitch, so `drag_rotate` governs rotation only |
+| `projection` (string or object) | `projectionCode()` normalizes to the authority code (`102100` → `EPSG:3857`); a `def` the client cannot register is surfaced as a warning | OL ships only 3857/4326; register other CRSs via proj4 before `applyMapDocument` |
+| `local` source | Layer skipped with the file's `name` as the reason | Per spec: working-document-only source type |
 | `legend` | `getLegendPanels()`: pure read of `cng-legend` layer/map properties, in render order | No subscription — callers re-call on visibility change, same as the demo does |
 | `source.alternates` | Walk `[source, ...alternates]`, first to build wins | See frictions #10 and #11 |
 | `thumbnail` | Not rendered (nothing to render) | No warning emitted — this is correct per how the field is meant to be used |

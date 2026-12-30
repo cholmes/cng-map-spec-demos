@@ -98,6 +98,13 @@ export async function buildSourceLayer(source: Source, ctx: SourceBuildContext):
       return buildWmsSource(source, ctx);
     case 'wmts':
       return buildWmtsSource(source, ctx);
+    case 'local':
+      // A `local` source names data only the authoring machine holds; a
+      // client opening the document reports the layer skipped with the
+      // file's name as the reason, so the reader is told *which* file is
+      // missing. Throwing here routes through the normal skip-with-warning
+      // path in applyMapDocument.
+      throw new Error(`local source: the reader must supply the file "${source.name}" (not fetchable from the document)`);
     default:
       throw new Error(`Unsupported source type: "${(source as { type: string }).type}"`);
   }

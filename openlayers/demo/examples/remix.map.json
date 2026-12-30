@@ -22,8 +22,10 @@
       10.5,
       48.7
     ],
-    "minzoom": 7,
-    "maxzoom": 16
+    "zoom_range": [
+      7,
+      16
+    ]
   },
   "projection": "EPSG:3857",
   "basemap": {

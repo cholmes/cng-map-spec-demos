@@ -6,6 +6,8 @@ import { resolveBasemap } from './basemap.js';
 import { buildOverlayLayer } from './layer.js';
 import { applyView } from './view.js';
 import { applyGroupExclusivity } from './groups.js';
+import { applyInteraction } from './interaction.js';
+import { projectionCode, projectionWarnings } from './projection.js';
 
 export interface ApplyMapDocumentResult {
   doc: MapDocument;
@@ -52,9 +54,10 @@ export async function applyMapDocument(map: Map, docOrUrl: MapDocument | string)
   }
 
   const baseUrl = getBaseUrl(doc, retrievedFrom);
-  const projection = doc.projection ?? 'EPSG:3857';
+  const projection = projectionCode(doc.projection);
   const warnings: string[] = [];
   const skippedLayerIds: string[] = [];
+  warnings.push(...projectionWarnings(doc.projection));
 
   const basemapResult = await resolveBasemap(doc.basemap, baseUrl, projection);
   warnings.push(...basemapResult.warnings);
@@ -84,6 +87,7 @@ export async function applyMapDocument(map: Map, docOrUrl: MapDocument | string)
 
   applyGroupExclusivity(map, doc.groups);
   applyView(map, doc);
+  applyInteraction(map, doc.interaction);
 
   map.set('cng-doc', doc);
   map.set('cng-groups', doc.groups ?? []);

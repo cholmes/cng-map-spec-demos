@@ -5,6 +5,7 @@ import { buildSourceLayerWithAlternates } from './sources/index.js';
 import { applyLayerStyle } from './style.js';
 import { resolveHref } from './resolve.js';
 import { specMinZoomToOl, specMaxZoomToOl } from './zoom.js';
+import { normalizePopupFields } from './popup.js';
 
 export interface BuiltLayer {
   layer: BaseLayer;
@@ -69,8 +70,24 @@ export async function buildOverlayLayer(
   built.layer.set('cng-attribution', layerObject.attribution);
   built.layer.set('cng-slot', layerObject.slot ?? 'below-labels');
   built.layer.set('cng-group', layerObject.group);
-  built.layer.set('cng-popup', layerObject.popup);
   built.layer.set('cng-legend', layerObject.legend);
+
+  // `popup`/`tooltip`/`highlight` apply only where the source delivers
+  // data (the spec ignores them on imagery); `normalizePopupFields` also
+  // honours the removed `popup.trigger` as a legacy read alias.
+  if (built.isData) {
+    const { popup, tooltip } = normalizePopupFields(layerObject);
+    built.layer.set('cng-popup', popup);
+    built.layer.set('cng-tooltip', tooltip);
+    if (layerObject.highlight) built.layer.set('cng-highlight', true);
+  } else if (layerObject.highlight) {
+    // The rendering path delivers imagery: there is no feature at the
+    // pixel to indicate. Per spec, a client that cannot indicate the
+    // feature MUST report the layer `approximated`.
+    warnings.push(
+      `layer "${layerObject.id}": approximated — "highlight" is set but this delivery renders imagery, so the hovered feature cannot be indicated.`,
+    );
+  }
 
   const maplibrePaintOverrides = layerObject['maplibre:paint-overrides'];
   if (maplibrePaintOverrides) {
