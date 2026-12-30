@@ -538,7 +538,74 @@ textarea.field-input { resize: vertical; }
 .toast-x { all: unset; cursor: pointer; opacity: 0.7; font-size: 15px; line-height: 1; }
 .toast-x:hover { opacity: 1; }
 
-@media (max-width: 860px) {
+/* --- bottom sheet (narrow screens) --------------------------------------- */
+
+/* Desktop: the sheet wrapper is invisible plumbing; the sidebar sits as ever. */
+.sheet { display: contents; }
+.sheet-bar { display: none; }
+
+@media (max-width: 768px) {
   .map-body { flex-direction: column; }
-  .sidebar { width: auto; border-left: none; border-top: 1px solid var(--line); max-height: 52%; }
+  .map-pane { flex: 1; }
+
+  .sheet {
+    display: flex;
+    flex-direction: column;
+    flex: none;
+    max-height: 60%;
+    background: var(--bg);
+    border-top: 1px solid var(--line);
+    box-shadow: 0 -4px 16px rgba(16, 24, 40, 0.08);
+  }
+  .sheet-bar {
+    all: unset;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 44px;
+    padding: 0 14px;
+    cursor: pointer;
+    background: var(--panel);
+    flex: none;
+  }
+  .sheet-bar:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+  .sheet-bar-title { font-size: 14px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .sheet-bar-hint { margin-left: auto; font-size: 12px; color: var(--ink-soft); }
+  .sheet-caret { color: var(--ink-soft); font-size: 11px; width: 12px; flex: none; }
+
+  .sidebar { display: none; }
+  .map-layout.sheet-open .sidebar {
+    display: flex;
+    width: auto;
+    flex: 0 1 auto; /* the base rule's `flex: none` would overflow the sheet */
+    border-left: none;
+    border-top: 1px solid var(--line-soft);
+    min-height: 0;
+  }
+
+  /* Topbar: one tight row; the subtitle and Lineage wait for desktop. */
+  .topbar { flex-wrap: wrap; gap: 4px 8px; padding: 6px 10px; }
+  .topbar-sub { display: none; }
+  .hide-narrow { display: none; }
+
+  /* Touch targets. */
+  .button { min-height: 40px; padding: 8px 12px; }
+  .button-small { min-height: 36px; }
+  .icon-button { min-width: 36px; min-height: 36px; }
+  .section-toggle { min-height: 40px; }
+  .card-foot .button-small { min-height: 40px; padding: 8px 12px; }
+
+  /* Gallery: one column, no sideways scrolling. */
+  .gallery-head { padding: 20px 16px 12px; }
+  .gallery-grid { grid-template-columns: 1fr; padding: 0 16px 36px; }
+  .card-thumb { height: 140px; }
+
+  /* Dialogs fill the width they have. */
+  .dialog { width: calc(100vw - 16px); max-height: 90vh; }
+  .dialog-wide { width: calc(100vw - 16px); }
+  .dialog-body { max-height: calc(90vh - 52px); }
+  .share-row .field { min-width: 0; }
+
+  .legend { max-width: min(240px, 60vw); }
+  .warnings-host { max-width: min(320px, 70vw); }
 }

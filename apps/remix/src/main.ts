@@ -154,10 +154,30 @@ function openMapView(): void {
   const sidebar = h('aside', { class: 'sidebar' });
   const dirty = h('span', { class: 'topbar-dirty', text: session.dirty ? 'unsaved changes' : '' });
 
+  // On narrow screens the sidebar lives in a bottom sheet, collapsed to this
+  // bar by default. On desktop the bar is hidden and the sidebar sits as ever.
+  const sheetTitle = h('strong', { class: 'sheet-bar-title', text: doc.title });
+  const sheetCaret = h('span', { class: 'sheet-caret', 'aria-hidden': 'true', text: '▴' });
+  const sheetBar = h('button', {
+    class: 'sheet-bar',
+    type: 'button',
+    'aria-expanded': 'false',
+    on: {
+      click: () => {
+        const layout = document.querySelector('.map-layout');
+        if (!layout) return;
+        const open = layout.classList.toggle('sheet-open');
+        sheetBar.setAttribute('aria-expanded', String(open));
+        sheetCaret.textContent = open ? '▾' : '▴';
+      },
+    },
+  }, sheetCaret, sheetTitle, h('span', { class: 'sheet-bar-hint', text: 'Layers' }));
+
   const titleButton = h('button', { class: 'topbar-title', type: 'button', title: 'Edit title and description', on: { click: () => openMetadataDialog(session!.doc, (patch) => {
     Object.assign(session!.doc, patch);
     for (const [key, value] of Object.entries(patch)) if (value === undefined) delete session!.doc[key];
     titleButton.replaceChildren(h('strong', { text: session!.doc.title }), h('span', { class: 'topbar-sub', text: session!.doc.description?.split('\n')[0] ?? 'No description' }));
+    sheetTitle.textContent = session!.doc.title ?? '';
     touch();
   }) } },
     h('strong', { text: doc.title }),
@@ -176,7 +196,7 @@ function openMapView(): void {
           : false,
         dirty,
         h('div', { class: 'topbar-actions' },
-          h('button', { class: 'button', text: 'Lineage', on: { click: () => openLineageDialog(session!.doc, (url) => void openFromUrl(url)) } }),
+          h('button', { class: 'button hide-narrow', text: 'Lineage', on: { click: () => openLineageDialog(session!.doc, (url) => void openFromUrl(url)) } }),
           h('button', { class: 'button', text: 'Fork', title: 'Copy, recording the original as `derived_from`', on: { click: () => void forkCurrent() } }),
           h('button', { class: 'button', text: 'Share', on: { click: () => void openShareDialog(session!.doc, session!.retrievedFrom) } }),
           h('button', { class: 'button button-primary', text: 'Save', on: { click: () => saveCurrent() } }),
@@ -184,7 +204,7 @@ function openMapView(): void {
       ),
       h('div', { class: 'map-body' },
         h('div', { class: 'map-pane' }, mapHost, legendHost, warningsHost, h('div', { class: 'drop-hint', text: `Drop to add a layer (${DROPPABLE})` })),
-        sidebar,
+        h('div', { class: 'sheet' }, sheetBar, sidebar),
       ),
     ),
   );
