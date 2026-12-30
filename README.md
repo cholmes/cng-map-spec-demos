@@ -68,13 +68,24 @@ console.table(cng.diagnostics);
 
 ### Demo documents
 
+The demo's selector has two groups. **Spec examples** is the canonical example
+corpus, vendored verbatim from `cng-map-spec/examples/` by
+`node scripts/sync-examples.mjs` (set `CNG_MAP_SPEC_DIR` if the spec repo is
+not a sibling checkout) — edit those documents in the spec repo and re-run the
+sync, never in `demo/maps/`. Two of them do not render by design and say so in
+their selector labels: `remix.map.json` is a teaching document whose hosts are
+`example.com` placeholders (the output is diagnostics, not a failed map), and
+`source-alternates.map.json` has a deliberately 404ing primary source whose
+raster alternate renders instead.
+
+**deck.gl-specific** documents are this repo's own, exercising behaviours the
+corpus does not cover:
+
 | Document | What it exercises |
 | --- | --- |
-| Overture places, Paris | PMTiles vector, `match` on a string, `interpolate` over `["zoom"]`, a `filter`, a text symbol layer, popups, an authored legend |
-| US counties | FlatGeobuf whole-file read, one feature set portrayed by several style layers, an exclusive group, a gradient legend, `extent` limits |
-| A COG | client-side COG over HTTP range reads, `bidx` / `rescale` / `nodata` / `colormap_name`, plus a second COG skipped for its CRS |
-| Alternates, slots and raster | `source.alternates`, `slot` in both modes, `xyz` raster, `maplibre:paint-overrides`, a `data:` URI `thumbnail`, inline `geojson` |
-| The three spec examples | verbatim from `cng-map-spec/examples/`. Their hosts are `example.com` placeholders, so what they demonstrate is the skip-with-warning rule: a map whose layers all fail still loads |
+| Overture places, Paris | PMTiles vector with an *inline* style: `match` on a string, `interpolate` over `["zoom"]`, a `filter`, a text symbol layer, popups, an authored legend |
+| US counties | FlatGeobuf whole-file read, one feature set portrayed by several style layers (including a `filter` toggle), an exclusive group, a gradient legend, `extent` limits |
+| Alternates, slots and raster | `source.alternates`, two label layers differing only in `slot` (the slot measurement below), `xyz` raster, `maplibre:paint-overrides`, a `data:` URI `thumbnail`, inline `geojson` |
 
 ---
 
@@ -549,7 +560,7 @@ src/
     tiles.ts            pmtiles / xyz / tilejson / ogc-tiles / wms / wmts
     cog.ts              client-side COG
     colormaps.ts        colormap_name ramps
-test/                   118 tests, no WebGL needed
+test/                   152 tests, no WebGL needed
 demo/                   the demo page and its map documents
 ```
 

@@ -1,0 +1,51 @@
+{
+  "map_version": "0.1.0",
+  "type": "Map",
+  "id": "cog-rescale",
+  "title": "COG, rendered client-side with rescale",
+  "description": "A Cloud-Optimized GeoTIFF decoded and rendered directly in the browser, no tiling service in between, reprojected from UTM 21N on the fly. Exercises the `cog` source's `bidx`, `rescale` and `resampling` portrayal hints. The file is rio-tiler's own COG test fixture.",
+  "license": "BSD-3-Clause",
+  "view": {
+    "center": [
+      -56.8,
+      73.47
+    ],
+    "zoom": 7
+  },
+  "basemap": {
+    "id": "basemap",
+    "title": "OpenFreeMap Liberty",
+    "source": {
+      "type": "maplibre-style",
+      "href": "https://tiles.openfreemap.org/styles/liberty"
+    }
+  },
+  "layers": [
+    {
+      "id": "cog",
+      "title": "rio-tiler test COG (UTM 21N)",
+      "attribution": "© rio-tiler contributors (BSD-3-Clause test fixture)",
+      "source": {
+        "type": "cog",
+        "href": "https://raw.githubusercontent.com/cogeotiff/rio-tiler/main/tests/fixtures/cog.tif",
+        "bidx": [
+          1
+        ],
+        "rescale": [
+          [
+            0,
+            255
+          ]
+        ],
+        "resampling": "bilinear"
+      },
+      "opacity": 0.9,
+      "bbox": [
+        -60.72,
+        72.24,
+        -52.3,
+        74.61
+      ]
+    }
+  ]
+}
