@@ -7,6 +7,11 @@ import {
   wirePopups,
   getLegendPanels,
   setExclusiveLayer,
+  getCurrentView,
+  exportMapDocument,
+  serializeMapDocument,
+  slugifyTitle,
+  parseMapDocument,
   type LegendPanel,
   type GroupObject,
   type MapDocument,
@@ -60,14 +65,91 @@ for (const [group, entries] of Object.entries(groupedByGroup)) {
 
 selectEl.addEventListener('change', () => loadExample(selectEl.value));
 
-async function loadExample(path: string): Promise<void> {
+// --- Import / Export ---
+
+// `Map` is the OL map class here, so use the global explicitly.
+const importedDocs = new globalThis.Map<string, MapDocument>();
+let importedCount = 0;
+let importedOptgroup: HTMLOptGroupElement | undefined;
+
+const importBtn = document.getElementById('import-btn') as HTMLButtonElement;
+const exportBtn = document.getElementById('export-btn') as HTMLButtonElement;
+const importFileEl = document.getElementById('import-file') as HTMLInputElement;
+
+importBtn.addEventListener('click', () => importFileEl.click());
+importFileEl.addEventListener('change', () => {
+  const file = importFileEl.files?.[0];
+  if (file) importFile(file);
+  importFileEl.value = '';
+});
+
+document.addEventListener('dragover', (e) => {
+  e.preventDefault();
+  document.body.classList.add('drag-over');
+});
+document.addEventListener('dragleave', (e) => {
+  if (e.relatedTarget === null) document.body.classList.remove('drag-over');
+});
+document.addEventListener('drop', (e) => {
+  e.preventDefault();
+  document.body.classList.remove('drag-over');
+  const file = e.dataTransfer?.files?.[0];
+  if (file) importFile(file);
+});
+
+async function importFile(file: File): Promise<void> {
+  let doc: MapDocument;
+  try {
+    doc = parseMapDocument(await file.text());
+  } catch (err) {
+    warningsEl.textContent = (err as Error).message;
+    return;
+  }
+  const key = `imported:${++importedCount}`;
+  importedDocs.set(key, doc);
+  if (!importedOptgroup) {
+    importedOptgroup = document.createElement('optgroup');
+    importedOptgroup.label = 'Imported';
+    selectEl.appendChild(importedOptgroup);
+  }
+  const option = document.createElement('option');
+  option.value = key;
+  option.textContent = `(imported) ${doc.title ?? file.name}`;
+  importedOptgroup.appendChild(option);
+  selectEl.value = key;
+  await loadExample(key);
+}
+
+exportBtn.addEventListener('click', () => {
+  const doc = map.get('cng-doc') as MapDocument | undefined;
+  if (!doc) {
+    warningsEl.textContent = 'nothing loaded to export';
+    return;
+  }
+  const visibility: Record<string, boolean> = {};
+  for (const layer of map.getLayers().getArray()) {
+    const id = layer.get('cng-id');
+    if (id !== undefined) visibility[id] = layer.getVisible();
+  }
+  const exported = exportMapDocument(doc, { view: getCurrentView(map), visibility });
+  const blob = new Blob([serializeMapDocument(exported)], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `${slugifyTitle(exported.title)}.map.json`;
+  a.click();
+  URL.revokeObjectURL(url);
+});
+
+async function loadExample(pathOrKey: string): Promise<void> {
   warningsEl.textContent = '';
   switcherEl.innerHTML = '';
   legendEl.innerHTML = '';
   metaEl.innerHTML = '<em>Loading&hellip;</em>';
 
   try {
-    const result = await applyMapDocument(map, path);
+    const imported = importedDocs.get(pathOrKey);
+    const result = await applyMapDocument(map, imported ?? pathOrKey);
     renderMeta(result.doc);
     renderWarnings(result.warnings, result.skippedLayerIds);
     renderSwitcher(result.doc);
