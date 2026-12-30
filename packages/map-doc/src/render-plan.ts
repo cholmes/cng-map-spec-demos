@@ -8,6 +8,7 @@
 
 import { styleApplies } from './validate.ts';
 import { effectiveBBox, flatten } from './document.ts';
+import { extentZoomRange } from './normalize.ts';
 import type { Group, Layer, MapDocument, Slot, View } from './types.ts';
 import { overlays } from './validate.ts';
 
@@ -132,6 +133,10 @@ export function buildRenderPlan(doc: MapDocument): RenderPlan {
   }
 
   const maxBounds = flatten(doc.extent?.bbox);
+  // `extent.zoom_range` is [min, max], BOTH inclusive — matching MapLibre's
+  // map `minZoom`/`maxZoom` options directly (unlike a Layer's `maxzoom`,
+  // which is exclusive). The 0.1.0 minzoom/maxzoom spelling reads as an alias.
+  const zoomRange = extentZoomRange(doc.extent);
 
   return {
     ...(doc.basemap ? { basemap: doc.basemap } : {}),
@@ -141,10 +146,8 @@ export function buildRenderPlan(doc: MapDocument): RenderPlan {
     view,
     viewIsDefault: doc.view === undefined,
     ...(maxBounds ? { maxBounds } : {}),
-    ...(doc.extent?.minzoom !== undefined ? { minZoom: doc.extent.minzoom } : {}),
-    // extent.maxzoom is INCLUSIVE and matches MapLibre's map `maxZoom` option
-    // directly — unlike a Layer's maxzoom, which is exclusive.
-    ...(doc.extent?.maxzoom !== undefined ? { maxZoom: doc.extent.maxzoom } : {}),
+    ...(zoomRange.min !== undefined ? { minZoom: zoomRange.min } : {}),
+    ...(zoomRange.max !== undefined ? { maxZoom: zoomRange.max } : {}),
     switcher,
     warnings,
   };

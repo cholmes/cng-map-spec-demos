@@ -57,6 +57,8 @@ const DRAWABLE: readonly SourceType[] = [
   'wms',
   'wmts',
   'maplibre-style',
+  // `local` is deliberately absent: the data is not in the document, so a
+  // local delivery can never be drawn — the layer is reported instead.
 ];
 const SUPPORTED_DELIVERY = (type: SourceType): boolean => DRAWABLE.includes(type);
 
@@ -99,11 +101,22 @@ export interface LayerStatus {
   delivery?: Delivery;
 }
 
+/** What the cursor is over, for the `tooltip` field (shown on hover). */
+export interface FeatureHover {
+  layer: Layer;
+  properties: Record<string, unknown>;
+  lngLat: [number, number];
+  /** Stable while the cursor stays on one feature, so a UI can skip re-rendering. */
+  key: string;
+}
+
 export interface EngineEvents {
   onStatus?: (statuses: Map<string, LayerStatus>) => void;
   onWarnings?: (warnings: string[]) => void;
   onViewChange?: (view: { center: [number, number]; zoom: number; bearing: number; pitch: number }) => void;
   onFeatureClick?: (layer: Layer, properties: Record<string, unknown>, lngLat: [number, number]) => void;
+  /** Fired as the cursor moves over a layer with a `tooltip`; `null` when it leaves. */
+  onFeatureHover?: (hover: FeatureHover | null) => void;
 }
 
 let engineSeq = 0;
@@ -123,6 +136,12 @@ export class MapEngine {
   private readonly zoomHidden = new Set<string>();
   /** Which delivery of each layer is on the map, for the panel to show. */
   private readonly deliveries = new Map<string, Delivery>();
+  /** The feature currently holding `feature-state` hover, for `highlight`. */
+  private hoverTarget: { source: string; sourceLayer?: string; id: string | number } | null = null;
+  /** The feature the tooltip is on, so the event only fires on change or move. */
+  private hoverKey: string | null = null;
+  /** Layers already reported approximated because a hovered feature had no id. */
+  private readonly highlightApproximated = new Set<string>();
 
   constructor(container: HTMLElement, events: EngineEvents = {}) {
     registerPmtiles();
@@ -146,6 +165,13 @@ export class MapEngine {
     this.map.on('moveend', () => this.emitView());
     this.map.on('zoom', () => this.applyZoomRanges());
     this.map.on('click', (event) => this.handleClick(event.lngLat.lng, event.lngLat.lat, event.point));
+    // `tooltip` and `highlight` are hover behaviors; "touch-only clients
+    // ignore" them, which `(hover: none)` is the honest test for.
+    const canHover = typeof matchMedia !== 'function' || !matchMedia('(hover: none)').matches;
+    if (canHover) {
+      this.map.on('mousemove', (event) => this.handleHover(event.point, [event.lngLat.lng, event.lngLat.lat]));
+      this.map.on('mouseout', () => this.clearHover());
+    }
     // A debugging affordance: the live MapLibre map, for the console.
     (globalThis as unknown as { cngMap?: MapLibreMap }).cngMap = this.map;
   }
@@ -168,6 +194,9 @@ export class MapEngine {
     this.statuses.clear();
     this.zoomHidden.clear();
     this.deliveries.clear();
+    this.hoverTarget = null;
+    this.hoverKey = null;
+    this.highlightApproximated.clear();
 
     const style = await this.buildStyle(doc, this.plan);
     if (epoch !== this.styleEpoch) return;
@@ -307,7 +336,11 @@ export class MapEngine {
       this.statuses.set(entry.layer.id, {
         id: entry.layer.id,
         status: 'error',
-        message: `this client cannot read a ${entry.layer.source.type} source, and no alternate delivery is offered`,
+        message:
+          entry.layer.source.type === 'local'
+            ? // The spec's `local` source: "Clients opening one report the layer skipped with the file's name."
+              `skipped — the document does not carry this layer's data; the reader must supply "${String((entry.layer.source as { name?: unknown }).name ?? 'a local file')}"`
+            : `this client cannot read a ${entry.layer.source.type} source, and no alternate delivery is offered`,
       });
       this.syncStatuses();
       return;
@@ -348,6 +381,12 @@ export class MapEngine {
           },
           { visible: entry.visible, opacity: entry.opacity },
         );
+        if (entry.layer.highlight === true) {
+          // A COG is rendered imagery by the deck.gl renderer: there is no
+          // feature under the cursor to indicate, so the layer is approximated.
+          const current = this.statuses.get(layer.id) ?? { id: layer.id, status: 'ready' as const };
+          this.statuses.set(layer.id, { ...current, message: 'Highlight is approximated: a cog source delivers rendered imagery, with no features to indicate.' });
+        }
       } else {
         await manager.add(
           {
@@ -392,8 +431,8 @@ export class MapEngine {
     if (plan.maxBounds) this.map.setMaxBounds([[plan.maxBounds[0], plan.maxBounds[1]], [plan.maxBounds[2], plan.maxBounds[3]]]);
     else this.map.setMaxBounds(null);
     this.map.setMinZoom(plan.minZoom ?? 0);
-    // `extent.maxzoom` is the highest REACHABLE zoom, inclusive, which is what
-    // MapLibre's own `maxZoom` option means.
+    // `extent.zoom_range[1]` is the highest REACHABLE zoom, inclusive, which
+    // is what MapLibre's own `maxZoom` option means.
     this.map.setMaxZoom(plan.maxZoom ?? 22);
     if (plan.viewIsDefault && plan.maxBounds) {
       this.map.fitBounds([[plan.maxBounds[0], plan.maxBounds[1]], [plan.maxBounds[2], plan.maxBounds[3]]], { animate: false, padding: 40 });
@@ -500,7 +539,7 @@ export class MapEngine {
     for (const entry of [...this.plan.above, ...this.plan.below].reverse()) {
       const popup = entry.layer.popup;
       if (!popup || !entry.visible) continue;
-      const ids = this.styleLayerIdsFor(entry.layer.id).filter((id) => this.map.getLayer(id));
+      const ids = this.styleLayerIdsFor(entry.layer.id).filter((id) => !id.includes(':cng-highlight:') && this.map.getLayer(id));
       if (!ids.length) continue;
       // A few pixels of slack: a 2 px circle is unclickable on an exact point,
       // and the spec's `popup` is meant for readers, not for marksmen.
@@ -515,6 +554,84 @@ export class MapEngine {
       this.events.onFeatureClick(entry.layer, (feature.properties ?? {}) as Record<string, unknown>, [lng, lat]);
       return;
     }
+  }
+
+  /**
+   * Hover, for the two Layer fields that depend on it: `tooltip` (same shape
+   * as `popup`, shown on hover) and `highlight` (indicate the feature under
+   * the cursor). Top-most layer first, one feature at a time.
+   */
+  private handleHover(point: { x: number; y: number }, lngLat: [number, number]): void {
+    if (!this.plan) return;
+    for (const entry of [...this.plan.above, ...this.plan.below].reverse()) {
+      const wantsTooltip = entry.layer.tooltip !== undefined;
+      const wantsHighlight = entry.layer.highlight === true;
+      if ((!wantsTooltip && !wantsHighlight) || !entry.visible) continue;
+      const ids = this.styleLayerIdsFor(entry.layer.id).filter((id) => !id.includes(':cng-highlight:') && this.map.getLayer(id));
+      if (!ids.length) continue;
+      const slack = 3;
+      const box = [
+        { x: point.x - slack, y: point.y - slack },
+        { x: point.x + slack, y: point.y + slack },
+      ];
+      const feature = this.map.queryRenderedFeatures(box as never, { layers: ids })[0];
+      if (!feature) continue;
+
+      if (wantsHighlight) this.setHoverTarget(entry.layer.id, feature);
+      else this.setHoverTarget(null);
+
+      if (wantsTooltip && this.events.onFeatureHover) {
+        const key = `${entry.layer.id}:${feature.id ?? JSON.stringify(feature.properties ?? {})}`;
+        this.hoverKey = key;
+        this.events.onFeatureHover({ layer: entry.layer, properties: (feature.properties ?? {}) as Record<string, unknown>, lngLat, key });
+      } else if (this.hoverKey !== null) {
+        this.hoverKey = null;
+        this.events.onFeatureHover?.(null);
+      }
+      this.map.getCanvas().style.cursor = 'pointer';
+      return;
+    }
+    this.clearHover();
+  }
+
+  /**
+   * Move the `feature-state` hover flag to one feature, per the spec's
+   * Feature identity section: stable ids are what make highlight reliable.
+   * A feature with no id gets no state (the ids MapLibre could generate are
+   * not the document's), and the layer is reported `approximated` instead —
+   * except where the source already uses session-generated ids, which the
+   * renderer reported when it made them.
+   */
+  private setHoverTarget(layerId: string | null, feature?: { id?: string | number | undefined; source: string; sourceLayer?: string | undefined }): void {
+    const next =
+      layerId !== null && feature && feature.id !== undefined
+        ? { source: feature.source, ...(feature.sourceLayer ? { sourceLayer: feature.sourceLayer } : {}), id: feature.id }
+        : null;
+    if (layerId !== null && feature && feature.id === undefined && !this.highlightApproximated.has(layerId)) {
+      this.highlightApproximated.add(layerId);
+      const current = this.statuses.get(layerId) ?? { id: layerId, status: 'ready' as const };
+      this.statuses.set(layerId, {
+        ...current,
+        message: 'Highlight is approximated: this data has no stable feature ids, so the feature under the cursor cannot be indicated.',
+      });
+      this.events.onStatus?.(new Map(this.statuses));
+    }
+    const previous = this.hoverTarget;
+    if (previous && next && previous.source === next.source && previous.sourceLayer === next.sourceLayer && previous.id === next.id) return;
+    if (previous && this.map.getSource(previous.source)) {
+      this.map.removeFeatureState(previous as never, 'hover');
+    }
+    if (next) this.map.setFeatureState(next as never, { hover: true });
+    this.hoverTarget = next;
+  }
+
+  private clearHover(): void {
+    this.setHoverTarget(null);
+    if (this.hoverKey !== null) {
+      this.hoverKey = null;
+      this.events.onFeatureHover?.(null);
+    }
+    this.map.getCanvas().style.cursor = '';
   }
 
   /** Re-render one layer in place, e.g. after a style edit. */

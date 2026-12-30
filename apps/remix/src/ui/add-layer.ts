@@ -20,7 +20,11 @@ const LABELS: Record<SourceType, string> = {
   wms: 'WMS',
   wmts: 'WMTS',
   'maplibre-style': 'MapLibre style (whole)',
+  local: 'Local file placeholder',
 };
+
+/** Types it makes sense to add by URL — a `local` source has no URL to add. */
+const ADDABLE = SOURCE_TYPES.filter((t) => t !== 'local');
 
 /** What a URL most likely is, from its path. */
 export function guessType(url: string): SourceType | undefined {
@@ -86,7 +90,7 @@ export function openAddLayerDialog(existingIds: Set<string>, onAdd: (layer: Laye
   const href = h('input', { class: 'field-input', type: 'url', placeholder: 'https://…', autofocus: true });
   const type = h('select', { class: 'field-input' },
     h('option', { value: '', text: 'Detect from URL' }),
-    ...SOURCE_TYPES.map((t) => h('option', { value: t, text: LABELS[t] })),
+    ...ADDABLE.map((t) => h('option', { value: t, text: LABELS[t] })),
   );
   const title = h('input', { class: 'field-input', type: 'text', placeholder: 'Optional title' });
   const attribution = h('input', { class: 'field-input', type: 'text', placeholder: 'Credit line' });

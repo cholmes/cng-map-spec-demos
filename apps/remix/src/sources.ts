@@ -134,12 +134,30 @@ export async function resolveSource(layer: Layer, _sourceId: string): Promise<Re
   const attribution = layer.attribution;
   const credit = attribution ? { attribution } : {};
 
+  /**
+   * For `highlight`: a client-built geojson source whose features carry no
+   * `id` gets MapLibre's `generateId`, so hover `feature-state` still works —
+   * but the ids are this session's, not the document's (the spec's Feature
+   * identity section is about *stable* ids), so the layer says so and is
+   * reported approximated rather than pretending the ids persist.
+   */
+  const idlessHighlight = (def: Record<string, unknown>, data: FeatureCollection): void => {
+    if (layer.highlight !== true) return;
+    const features = Array.isArray(data.features) ? data.features : [];
+    const hasIds = features.length > 0 && features.every((f) => (f as { id?: unknown }).id !== undefined);
+    if (hasIds) return;
+    def['generateId'] = true;
+    notes.push('Highlight is approximated: the data has no stable feature ids, so hover uses session-only generated ids.');
+  };
+
   const features = async (load: Promise<{ data: FeatureCollection; note?: string }>): Promise<ResolvedSource> => {
     const result = await load;
     if (result.note) notes.push(result.note);
+    const def: Record<string, unknown> = { type: 'geojson', data: result.data, ...credit };
+    idlessHighlight(def, result.data);
     return {
       shape: 'features',
-      def: { type: 'geojson', data: result.data, ...credit },
+      def,
       notes,
       featureCount: result.data.features.length,
     };
@@ -155,7 +173,9 @@ export async function resolveSource(layer: Layer, _sourceId: string): Promise<Re
     case 'geojson': {
       if (source['data'] !== undefined) {
         const data = source['data'] as unknown as FeatureCollection;
-        return { shape: 'features', def: { type: 'geojson', data, ...credit }, notes, featureCount: Array.isArray(data.features) ? data.features.length : 0 };
+        const def: Record<string, unknown> = { type: 'geojson', data, ...credit };
+        idlessHighlight(def, data);
+        return { shape: 'features', def, notes, featureCount: Array.isArray(data.features) ? data.features.length : 0 };
       }
       return features(isLocal(source.href) ? localBlob(source.href as string).then(loadGeoJson) : loadGeoJson(source.href as string));
     }

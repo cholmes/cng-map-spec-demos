@@ -65,6 +65,70 @@ const PALETTE = ['#2b6cb0', '#c05621', '#2f855a', '#6b46c1', '#b83280', '#276749
 
 export const paletteColor = (index: number): string => PALETTE[index % PALETTE.length] as string;
 
+// --- `highlight` -----------------------------------------------------------
+//
+// The Layer's `highlight: true` asks the client to indicate the feature under
+// the cursor. This client does it with MapLibre `feature-state`: the engine
+// moves a `hover` flag between features, and these companion style layers —
+// one per distinct source/source-layer/geometry the layer draws — light up
+// only where the flag is set. Stable feature ids are what make it reliable;
+// sources without them either get session-generated ids (client-built geojson,
+// reported approximated by sources.ts) or no highlight (tiles whose features
+// carry no id, reported approximated by the engine).
+
+const HIGHLIGHT_ID_MARK = ':cng-highlight:';
+const HIGHLIGHT_COLOR = '#00a2ff';
+const hoverOn = ['boolean', ['feature-state', 'hover'], false];
+const whenHovered = (on: unknown, off: unknown = 0): unknown => ['case', hoverOn, on, off];
+
+export const isHighlightLayerId = (id: string): boolean => id.includes(HIGHLIGHT_ID_MARK);
+
+function highlightLayers(layerId: string, layers: StyleLayer[]): StyleLayer[] {
+  const out: StyleLayer[] = [];
+  const seen = new Set<string>();
+  for (const layer of layers) {
+    const type = layer['type'];
+    if (type !== 'fill' && type !== 'line' && type !== 'circle' && type !== 'symbol') continue;
+    const shape = type === 'circle' || type === 'symbol' ? 'point' : 'outline';
+    const key = `${String(layer['source'])}|${String(layer['source-layer'] ?? '')}|${shape}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    const base: Unknown = {
+      source: layer['source'],
+      ...(layer['source-layer'] !== undefined ? { 'source-layer': layer['source-layer'] } : {}),
+      ...(layer['filter'] !== undefined ? { filter: layer['filter'] } : {}),
+      ...(layer['minzoom'] !== undefined ? { minzoom: layer['minzoom'] } : {}),
+      ...(layer['maxzoom'] !== undefined ? { maxzoom: layer['maxzoom'] } : {}),
+    };
+    const id = `${layerId}${HIGHLIGHT_ID_MARK}${out.length}`;
+    if (shape === 'point') {
+      out.push({
+        id,
+        type: 'circle',
+        ...base,
+        paint: {
+          'circle-radius': 9,
+          'circle-color': 'rgba(0, 0, 0, 0)',
+          'circle-stroke-color': HIGHLIGHT_COLOR,
+          'circle-stroke-width': whenHovered(2.5),
+        },
+      } as StyleLayer);
+    } else {
+      out.push({
+        id,
+        type: 'line',
+        ...base,
+        paint: {
+          'line-color': HIGHLIGHT_COLOR,
+          'line-width': 3,
+          'line-opacity': whenHovered(0.9),
+        },
+      } as StyleLayer);
+    }
+  }
+  return out;
+}
+
 function rasterPlan(layer: Layer, sourceId: string, def: Record<string, unknown>): Plan {
   const id = `${layer.id}:raster`;
   const style: StyleLayer = {
@@ -155,7 +219,9 @@ function addPlan(map: RendererContext['map'], plan: Plan, state: { visible: bool
     const base = plan.base.get(layer.id) ?? layer;
     map.addLayer({
       ...layer,
-      paint: { ...((layer['paint'] as Unknown) ?? {}), ...(state.opacity === 1 ? {} : opacityPaint(base as never, state.opacity)) },
+      // Highlight companions keep their own paint: it is feature-state gated,
+      // and the hover indicator should read the same at any layer opacity.
+      paint: { ...((layer['paint'] as Unknown) ?? {}), ...(state.opacity === 1 || isHighlightLayerId(layer.id) ? {} : opacityPaint(base as never, state.opacity)) },
       layout: { ...((layer['layout'] as Unknown) ?? {}), visibility: state.visible ? 'visible' : 'none' },
     } as never);
   }
@@ -187,6 +253,12 @@ export function cngMapRenderer(ctx: RendererContext): LayerRenderer {
           plan = built.plan;
           styleLayers = built.styleLayers;
           resolved.notes.push(...built.notes);
+          if (payload.layer.highlight === true) {
+            plan.layers.push(...highlightLayers(payload.layer.id, plan.layers));
+          }
+        }
+        if (payload.layer.highlight === true && (resolved.shape === 'raster' || resolved.shape === 'style')) {
+          resolved.notes.push('Highlight is approximated: this delivery is rendered imagery, with no features to indicate.');
         }
         if (resolved.notes.length) ctx.note(resolved.notes.join(' '));
         payload.onResolved?.({
@@ -209,7 +281,7 @@ export function cngMapRenderer(ctx: RendererContext): LayerRenderer {
     setOpacity(opacity) {
       if (!plan) return;
       for (const layer of plan.layers) {
-        if (!ctx.map.getLayer(layer.id)) continue;
+        if (isHighlightLayerId(layer.id) || !ctx.map.getLayer(layer.id)) continue;
         const base = plan.base.get(layer.id) ?? layer;
         for (const [prop, value] of Object.entries(opacityPaint(base as never, opacity))) {
           ctx.map.setPaintProperty(layer.id, prop, value as never);

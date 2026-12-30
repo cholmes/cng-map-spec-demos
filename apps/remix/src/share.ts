@@ -4,7 +4,7 @@
 // document packed into a link) has no base: such documents MUST use absolute
 // references, and editors MUST absolutize when exporting or sharing them."
 
-import { absolutizeMap, localWarning, MAP_SUFFIX, withoutDataThumbnail, withoutLocalLayers, type MapDocument } from '@cng-map-remix/map-doc';
+import { absolutizeMap, localWarning, MAP_SUFFIX, normalizeMapDocument, withoutDataThumbnail, withoutLocalLayers, type MapDocument } from '@cng-map-remix/map-doc';
 
 export interface ShareResult {
   url: string;
@@ -19,7 +19,9 @@ export interface ShareResult {
  * in a document meant to be shared as text". A URL thumbnail passes through.
  */
 export function exportable(doc: MapDocument, retrievedFrom?: string): { doc: MapDocument; warning?: string } {
-  const absolute = absolutizeMap(doc, retrievedFrom);
+  // absolutizeMap returns a fresh clone, so the legacy-alias rewrite (never
+  // export extent.minzoom/maxzoom or popup.trigger) cannot touch the session.
+  const absolute = normalizeMapDocument(absolutizeMap(doc, retrievedFrom));
   const all = [...(absolute.basemap ? [absolute.basemap] : []), ...(absolute.layers ?? [])];
   const warning = localWarning(all);
   return { doc: withoutDataThumbnail(withoutLocalLayers(absolute)), ...(warning ? { warning } : {}) };

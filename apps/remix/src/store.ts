@@ -4,7 +4,7 @@
 // the same kind of thing — a map document with an id. A sample opened and
 // edited is saved as a copy, never over the sample.
 
-import { absolutizeMap, extractDataThumbnail, isDataThumbnail, isSuspectThumbnail, openThumbnailStore, parseMapDocument, type MapDocument } from '@cng-map-remix/map-doc';
+import { absolutizeMap, extractDataThumbnail, isDataThumbnail, isSuspectThumbnail, normalizeMapDocument, openThumbnailStore, parseMapDocument, type MapDocument } from '@cng-map-remix/map-doc';
 import { SAMPLES, SAMPLE_IDS } from './samples.ts';
 import { SAMPLE_THUMBNAILS } from './sample-thumbnails.ts';
 
@@ -62,6 +62,8 @@ function writeAll(maps: StoredMap[]): void {
 }
 
 export function saveMap(doc: MapDocument, retrievedFrom?: string): StoredMap {
+  // Belt-and-braces: never write a legacy spelling, whatever path a doc took in.
+  normalizeMapDocument(doc);
   const id = (doc.id as string) || `map-${Math.random().toString(36).slice(2, 10)}`;
   doc.id = id;
   doc.updated = new Date().toISOString();
@@ -104,10 +106,16 @@ export async function migrateThumbnails(): Promise<void> {
 }
 
 export function loadMap(id: string): StoredMap | undefined {
+  // Normalized at ingress: a map saved by an older build (or an older sample)
+  // may still spell extent.minzoom/maxzoom or popup.trigger; the aliases are
+  // read here so nothing downstream ever writes them back.
   const saved = readAll().find((m) => m.id === id);
-  if (saved) return saved;
+  if (saved) {
+    normalizeMapDocument(saved.doc);
+    return saved;
+  }
   const sample = SAMPLES.find((s) => s.id === id);
-  return sample ? { id, doc: structuredClone(sample), savedAt: sample.updated ?? '' } : undefined;
+  return sample ? { id, doc: normalizeMapDocument(structuredClone(sample)), savedAt: sample.updated ?? '' } : undefined;
 }
 
 const derivedFromOf = (doc: MapDocument): string | undefined =>

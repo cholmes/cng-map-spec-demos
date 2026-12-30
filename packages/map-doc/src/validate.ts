@@ -5,7 +5,7 @@
 // not: "Unknown fields MUST be ignored", and a validator "MAY warn on unknown
 // source fields but MUST NOT reject them". Several prose rules also have no
 // expression in the published schema at all (layer `maxzoom` > `minzoom`,
-// `extent.maxzoom` >= `extent.minzoom`, layer ids unique *including the
+// `extent.zoom_range` max >= min, layer ids unique *including the
 // basemap*, `style` forbidden on an `xyz` source with no `format`).
 //
 // So the result is errors plus warnings, and only errors mean "do not open".
@@ -19,6 +19,7 @@ import {
   type Source,
   type SourceType,
 } from './types.ts';
+import { normalizeMapDocument } from './normalize.ts';
 
 export interface Issue {
   path: string;
@@ -46,7 +47,12 @@ const KNOWN_SOURCE_FIELDS: Record<SourceType, string[]> = {
   wms: ['layers', 'styles', 'format', 'transparent', 'dimensions'],
   wmts: ['layer', 'style', 'tile_matrix_set', 'dimensions'],
   'maplibre-style': [],
+  local: ['name', 'media_type', 'size'],
 };
+
+const AUTH_SCHEMES = ['none', 'query-param', 'header', 'referrer-restricted', 'oauth'];
+const PURPOSES = ['primary', 'faster', 'fallback', 'lower-fidelity', 'rendered'];
+const INTERACTION_FIELDS = ['scroll_zoom', 'drag_pan', 'drag_rotate', 'touch_zoom', 'touch_rotate', 'keyboard'];
 
 /** The spec: a data-URI thumbnail "SHOULD be at most 8 kB". */
 export const THUMBNAIL_WARN_BYTES = 8_000;
@@ -77,6 +83,8 @@ function checkZoom(value: unknown, path: string, errors: Issue[]): void {
  */
 export function styleApplies(source: Source): boolean {
   const type = source.type;
+  // A `local` source's data is unseen by definition; a style cannot be rejected.
+  if (type === 'local') return true;
   if ((IMAGERY_SOURCE_TYPES as readonly string[]).includes(type)) return false;
   if (type === 'pmtiles' || type === 'tilejson' || type === 'ogc-tiles') return source['data_type'] !== 'raster';
   if (type === 'xyz') return source['format'] === 'mvt';
@@ -97,8 +105,29 @@ function validateSource(source: unknown, path: string, errors: Issue[], warnings
   const href = source['href'];
   if (t === 'geojson') {
     if (!isString(href) && !isObject(source['data'])) errors.push({ path, message: 'a geojson source needs href or an inline data object' });
+  } else if (t === 'local') {
+    if (!isString(source['name']) || source['name'] === '') errors.push({ path: `${path}.name`, message: 'a local source requires name: the file the reader must supply' });
+    warnings.push({ path, message: 'a local source is valid in a working document; a published document MUST NOT contain one' });
   } else if (!isString(href) || href === '') {
     errors.push({ path: `${path}.href`, message: 'href is required for this source type' });
+  }
+  if (source['crs'] !== undefined && !isString(source['crs'])) {
+    errors.push({ path: `${path}.crs`, message: 'crs must be an authority-code string, e.g. "EPSG:28992"' });
+  }
+  if (source['size'] !== undefined && !isNumber(source['size'])) {
+    warnings.push({ path: `${path}.size`, message: 'size should be a number of bytes' });
+  }
+  const auth = source['auth'];
+  if (auth !== undefined) {
+    if (!isObject(auth) || !isString(auth['scheme'])) {
+      errors.push({ path: `${path}.auth`, message: 'auth requires scheme: what the source needs, never the secret itself' });
+    } else if (!AUTH_SCHEMES.includes(auth['scheme'])) {
+      warnings.push({ path: `${path}.auth.scheme`, message: `not an auth scheme this spec version defines (${AUTH_SCHEMES.join(', ')})` });
+    }
+  }
+  const purpose = source['purpose'];
+  if (purpose !== undefined && (!isString(purpose) || !PURPOSES.includes(purpose))) {
+    warnings.push({ path: `${path}.purpose`, message: `purpose is a closed enum: ${PURPOSES.join(' | ')}` });
   }
   if (t === 'wms' && !(Array.isArray(source['layers']) && source['layers'].length > 0 && source['layers'].every(isString))) {
     errors.push({ path: `${path}.layers`, message: 'a wms source requires layers: a non-empty array of layer names' });
@@ -150,7 +179,7 @@ function validateSource(source: unknown, path: string, errors: Issue[], warnings
   }
 
   // The closed-set rule: warn, never reject. `local` is this client's own.
-  const known = new Set(['type', 'href', 'local', 'alternates', ...(KNOWN_SOURCE_FIELDS[t] ?? [])]);
+  const known = new Set(['type', 'href', 'local', 'alternates', 'size', 'crs', 'auth', 'purpose', ...(KNOWN_SOURCE_FIELDS[t] ?? [])]);
   for (const key of Object.keys(source)) {
     if (!known.has(key)) {
       warnings.push({ path: `${path}.${key}`, message: `not a field of a ${t} source in map_version 0.1.0 (kept: unknown fields are ignored, not rejected)` });
@@ -158,7 +187,7 @@ function validateSource(source: unknown, path: string, errors: Issue[], warnings
   }
 }
 
-function validateLegend(legend: unknown, path: string, errors: Issue[]): void {
+function validateLegend(legend: unknown, path: string, errors: Issue[], warnings: Issue[]): void {
   if (!isObject(legend)) {
     errors.push({ path, message: 'legend must be an object' });
     return;
@@ -171,6 +200,13 @@ function validateLegend(legend: unknown, path: string, errors: Issue[]): void {
   entries.forEach((entry, i) => {
     const at = `${path}.entries[${i}]`;
     if (!isObject(entry) || !isString(entry['label'])) errors.push({ path: `${at}.label`, message: 'label is required' });
+    if (isObject(entry) && entry['values'] !== undefined) {
+      if (!Array.isArray(entry['values'])) {
+        errors.push({ path: `${at}.values`, message: 'values must be an array: discrete values, or [min, max] pairs' });
+      } else if (!isString(legend['field'])) {
+        warnings.push({ path: `${at}.values`, message: 'give the legend a `field` whenever an entry has `values`; values with no field name values of nothing' });
+      }
+    }
     const symbol = isObject(entry) ? entry['symbol'] : undefined;
     if (!isObject(symbol) || !isString(symbol['type'])) {
       errors.push({ path: `${at}.symbol`, message: 'symbol is required and needs a type' });
@@ -245,21 +281,30 @@ function validateLayer(layer: unknown, path: string, isBasemap: boolean, errors:
       errors.push({ path: `${path}.style`, message: `style MUST NOT be given where the source delivers rendered imagery (source.type ${String(src['type'])})` });
     }
   }
-  if (layer['popup'] !== undefined) {
-    const popup = layer['popup'];
+  for (const field of ['popup', 'tooltip'] as const) {
+    if (layer[field] === undefined) continue;
+    const popup = layer[field];
     if (!isObject(popup) || !Array.isArray(popup['attributes']) || popup['attributes'].length === 0 || !popup['attributes'].every(isString)) {
-      errors.push({ path: `${path}.popup.attributes`, message: 'popup requires attributes: a non-empty array of property names' });
-    } else if (popup['trigger'] !== undefined && popup['trigger'] !== 'click' && popup['trigger'] !== 'hover') {
-      errors.push({ path: `${path}.popup.trigger`, message: "trigger must be 'click' or 'hover'" });
+      errors.push({ path: `${path}.${field}.attributes`, message: `${field} requires attributes: a non-empty array of property names` });
+    } else if (popup['trigger'] !== undefined) {
+      // Removed from the spec; read as a legacy alias, never rejected.
+      warnings.push({
+        path: `${path}.${field}.trigger`,
+        message: 'popup.trigger was removed: popup shows on click, tooltip on hover. trigger: "hover" is read as a tooltip (legacy alias); publishers MUST NOT write it',
+      });
     }
   }
-  if (layer['legend'] !== undefined) validateLegend(layer['legend'], `${path}.legend`, errors);
+  if (layer['highlight'] !== undefined && typeof layer['highlight'] !== 'boolean') {
+    errors.push({ path: `${path}.highlight`, message: 'highlight must be a boolean' });
+  }
+  if (layer['legend'] !== undefined) validateLegend(layer['legend'], `${path}.legend`, errors, warnings);
   if (layer['provenance'] !== undefined) {
     const p = layer['provenance'];
     if (!isObject(p) || !isString(p['href'])) errors.push({ path: `${path}.provenance.href`, message: 'provenance requires href' });
   }
   if (isBasemap) {
-    for (const ignored of ['slot', 'group', 'popup', 'minzoom', 'maxzoom']) {
+    // `tooltip` is deliberately absent: it is honoured on the basemap.
+    for (const ignored of ['slot', 'group', 'popup', 'minzoom', 'maxzoom', 'highlight']) {
       if (layer[ignored] !== undefined) warnings.push({ path: `${path}.${ignored}`, message: 'ignored on the basemap' });
     }
   }
@@ -328,15 +373,65 @@ export function validateMapDocument(doc: unknown): ValidationResult {
       errors.push({ path: 'extent', message: 'extent must be an object' });
     } else {
       if (extent['bbox'] !== undefined) checkBBox(extent['bbox'], 'extent.bbox', errors);
-      if (extent['minzoom'] !== undefined) checkZoom(extent['minzoom'], 'extent.minzoom', errors);
-      if (extent['maxzoom'] !== undefined) checkZoom(extent['maxzoom'], 'extent.maxzoom', errors);
-      if (isNumber(extent['minzoom']) && isNumber(extent['maxzoom']) && extent['maxzoom'] < extent['minzoom']) {
-        errors.push({ path: 'extent.maxzoom', message: 'extent.maxzoom MUST be >= extent.minzoom (both inclusive)' });
+      const range = extent['zoom_range'];
+      if (range !== undefined) {
+        if (!Array.isArray(range) || range.length !== 2 || !range.every(isNumber)) {
+          errors.push({ path: 'extent.zoom_range', message: 'zoom_range must be [min, max], two numbers, both inclusive' });
+        } else {
+          checkZoom(range[0], 'extent.zoom_range[0]', errors);
+          checkZoom(range[1], 'extent.zoom_range[1]', errors);
+          if ((range[1] as number) < (range[0] as number)) {
+            errors.push({ path: 'extent.zoom_range', message: 'max MUST be >= min (both inclusive)' });
+          }
+        }
+      }
+      // The 0.1.0 spelling, read as a legacy alias; publishers MUST NOT write it.
+      if (extent['minzoom'] !== undefined || extent['maxzoom'] !== undefined) {
+        warnings.push({
+          path: 'extent',
+          message: 'extent.minzoom/maxzoom were renamed to zoom_range: [min, max] (both inclusive); read here as a legacy alias, but publishers MUST NOT write the old spelling',
+        });
+        if (extent['minzoom'] !== undefined) checkZoom(extent['minzoom'], 'extent.minzoom', errors);
+        if (extent['maxzoom'] !== undefined) checkZoom(extent['maxzoom'], 'extent.maxzoom', errors);
+        if (isNumber(extent['minzoom']) && isNumber(extent['maxzoom']) && extent['maxzoom'] < extent['minzoom']) {
+          errors.push({ path: 'extent.maxzoom', message: 'extent.maxzoom MUST be >= extent.minzoom (both inclusive)' });
+        }
       }
     }
   }
 
-  if (doc['legend'] !== undefined) validateLegend(doc['legend'], 'legend', errors);
+  if (doc['interaction'] !== undefined) {
+    const interaction = doc['interaction'];
+    if (!isObject(interaction)) {
+      errors.push({ path: 'interaction', message: 'interaction must be an object of booleans' });
+    } else {
+      for (const field of INTERACTION_FIELDS) {
+        if (interaction[field] !== undefined && typeof interaction[field] !== 'boolean') {
+          errors.push({ path: `interaction.${field}`, message: 'must be a boolean (every default is true)' });
+        }
+      }
+    }
+  }
+
+  if (doc['projection'] !== undefined) {
+    const projection = doc['projection'];
+    if (isObject(projection)) {
+      if (!isString(projection['code']) || projection['code'] === '') {
+        errors.push({ path: 'projection.code', message: 'the object form of projection requires code: an authority code string' });
+      }
+    } else if (!isString(projection)) {
+      errors.push({ path: 'projection', message: 'projection must be an authority-code string or a Projection Object {code, def?, extent?}' });
+    }
+  }
+
+  if (doc['style_spec'] !== undefined) {
+    const spec = doc['style_spec'];
+    if (!isObject(spec) || !isString(spec['dialect'])) {
+      errors.push({ path: 'style_spec', message: 'style_spec requires dialect (absent style_spec means {"dialect": "maplibre"})' });
+    }
+  }
+
+  if (doc['legend'] !== undefined) validateLegend(doc['legend'], 'legend', errors, warnings);
 
   const ids = new Map<string, string>();
   const claim = (layer: unknown, path: string): void => {
@@ -370,11 +465,36 @@ export function validateMapDocument(doc: unknown): ValidationResult {
         }
         if (groupIds.has(group['id'])) errors.push({ path: `${at}.id`, message: `duplicate group id ${JSON.stringify(group['id'])}` });
         groupIds.add(group['id']);
+        if (group['parent'] !== undefined && !isString(group['parent'])) {
+          errors.push({ path: `${at}.parent`, message: 'parent must be the id of another Group Object' });
+        }
         const mode = group['visibility_mode'];
         if (mode !== undefined && mode !== 'independent' && mode !== 'exclusive') {
           errors.push({ path: `${at}.visibility_mode`, message: "visibility_mode must be 'independent' or 'exclusive'" });
         }
       });
+      // "A cycle — a group reachable from itself through `parent` — makes the
+      // document invalid; clients MUST NOT follow one."
+      const parents = new Map<string, string>();
+      for (const group of doc['groups']) {
+        if (isObject(group) && isString(group['id']) && isString(group['parent'])) parents.set(group['id'], group['parent']);
+      }
+      const reported = new Set<string>();
+      for (const start of parents.keys()) {
+        const seen = new Set<string>();
+        let at: string | undefined = start;
+        while (at !== undefined && parents.has(at)) {
+          if (seen.has(at)) {
+            if (!reported.has(at)) {
+              reported.add(at);
+              errors.push({ path: 'groups', message: `group ${JSON.stringify(at)} is reachable from itself through parent; groups MUST NOT form a cycle` });
+            }
+            break;
+          }
+          seen.add(at);
+          at = parents.get(at);
+        }
+      }
     }
   }
 
@@ -426,7 +546,8 @@ export function parseMapDocument(text: string): { doc: MapDocument; warnings: Is
   }
   const result = validateMapDocument(parsed);
   if (!result.valid) throw new Error(`not a valid map document:\n${formatIssues(result.errors)}`);
-  return { doc: parsed as MapDocument, warnings: result.warnings };
+  // Legacy spellings are read here, once; nothing downstream writes them back.
+  return { doc: normalizeMapDocument(parsed as MapDocument), warnings: result.warnings };
 }
 
 /** The overlay layers of a document; always an array. */
