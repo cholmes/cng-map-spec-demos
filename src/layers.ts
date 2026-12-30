@@ -15,7 +15,12 @@ import { PathStyleExtension, CollisionFilterExtension } from '@deck.gl/extension
 import type { Feature } from 'geojson';
 
 import type { MapLayer } from './types.js';
-import { activeAtZoom, materialize, type TranslatedStyleLayer } from './style/translate.js';
+import {
+  activeAtZoom,
+  attributeTriggers,
+  materialize,
+  type TranslatedStyleLayer
+} from './style/translate.js';
 import { selectFeatures, tileBoundsWgs84, type ResolvedSource } from './sources/index.js';
 
 export interface PreparedLayer {
@@ -27,7 +32,13 @@ export interface PreparedLayer {
 }
 
 export interface BuildOptions {
+  /** The live camera zoom. Drives constant (uniform) props and zoom windows. */
   zoom: number;
+  /**
+   * The quantised zoom that per-feature attributes are bound to. Defaults to
+   * `zoom`, which is the faithful-but-ruinous setting.
+   */
+  attributeZoom?: number;
   /**
    * In interleaved mode, the MapLibre layer id that deck layers with
    * `slot: "below-labels"` are inserted before.
@@ -40,6 +51,93 @@ export interface BuildOptions {
 
 const pathStyle = new PathStyleExtension({ dash: true, offset: true });
 const collision = new CollisionFilterExtension();
+
+/* ------------------------------------------------------------------ *
+ * Keeping `data` and `extensions` identical between rebuilds
+ * ------------------------------------------------------------------ *
+ *
+ * deck.gl regenerates *every* GPU attribute of a layer — including the
+ * triangulation of its polygons — when the `data` prop is not reference-equal
+ * to the previous one. `selectFeatures` returns a brand-new array each call,
+ * so a naive rebuild on every zoom step re-tessellates the whole feature set,
+ * which for a file like UScounties.fgb is well over a second of blocked main
+ * thread per step. These caches make a rebuild that selects the same features
+ * hand back the same array, so deck.gl's diff sees nothing to do.
+ *
+ * Keyed on the *source* feature array, which is stable for a loaded file and
+ * for a cached vector tile, and weak so that evicted tiles are collectable.
+ */
+interface SelectionEntry {
+  attributeZoom: number;
+  data: Feature[];
+}
+const selectionCache = new WeakMap<Feature[], Map<string, SelectionEntry>>();
+
+/**
+ * `selectFeatures`, memoised per (source array, style layer).
+ *
+ * Only a zoom-dependent `filter` can change the selection with the camera, so
+ * only that case re-runs, and then only once per quantised zoom bucket.
+ */
+export function cachedSelectFeatures(
+  source: Feature[],
+  t: TranslatedStyleLayer,
+  attributeZoom: number,
+  prefilter?: (f: Feature) => boolean
+): Feature[] {
+  let perLayer = selectionCache.get(source);
+  if (!perLayer) {
+    perLayer = new Map();
+    selectionCache.set(source, perLayer);
+  }
+  const hit = perLayer.get(t.id);
+  if (hit && (!t.filterZoomDependent || hit.attributeZoom === attributeZoom)) return hit.data;
+
+  const data = selectFeatures(
+    prefilter ? source.filter(prefilter) : source,
+    t.geometryTypes,
+    t.filter,
+    attributeZoom
+  );
+  // Reference stability beats a fresh array: if the selection is unchanged,
+  // keep the old one so deck.gl's `data` diff stays a no-op.
+  if (hit && sameFeatures(hit.data, data)) {
+    hit.attributeZoom = attributeZoom;
+    return hit.data;
+  }
+  perLayer.set(t.id, { attributeZoom, data });
+  return data;
+}
+
+function sameFeatures(a: Feature[], b: Feature[]): boolean {
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
+  return true;
+}
+
+/** `extensions` is compared by identity too, so hand back the same array. */
+const extensionsCache = new WeakMap<TranslatedStyleLayer, unknown[]>();
+
+/*
+ * TileLayer treats a new `getTileData` as a new way of fetching and drops its
+ * tile cache, so a fresh arrow function per rebuild would re-download every
+ * visible tile on every zoom step. One closure per prepared layer, forever.
+ */
+type TileFetch = (args: never) => unknown;
+const tileFetchCache = new WeakMap<PreparedLayer, Map<string, TileFetch>>();
+
+function stableClosure<F extends TileFetch>(p: PreparedLayer, key: string, make: () => F): F {
+  let perLayer = tileFetchCache.get(p);
+  if (!perLayer) {
+    perLayer = new Map();
+    tileFetchCache.set(p, perLayer);
+  }
+  const hit = perLayer.get(key);
+  if (hit) return hit as F;
+  const made = make();
+  perLayer.set(key, made);
+  return made;
+}
 
 /** A Layer Object's own zoom window: minzoom inclusive, maxzoom exclusive. */
 export function layerActiveAtZoom(layer: MapLayer, zoom: number): boolean {
@@ -78,9 +176,12 @@ function interaction(layer: MapLayer, opts: BuildOptions): Record<string, unknow
 }
 
 function extensionsFor(t: TranslatedStyleLayer): unknown[] {
+  const cached = extensionsCache.get(t);
+  if (cached) return cached;
   const ext: unknown[] = [];
   if (t.needs.includes('path-style')) ext.push(pathStyle);
   if (t.needs.includes('collision')) ext.push(collision);
+  extensionsCache.set(t, ext);
   return ext;
 }
 
@@ -88,6 +189,7 @@ function buildOne(p: PreparedLayer, opts: BuildOptions): Layer[] {
   const { layer, resolved, styleLayers } = p;
   const slot = slotProps(layer, opts);
   const picking = interaction(layer, opts);
+  const attributeZoom = opts.attributeZoom ?? opts.zoom;
   const active = styleLayers.filter((t) => t.kind !== 'unsupported' && activeAtZoom(t, opts.zoom));
 
   switch (resolved.kind) {
@@ -98,9 +200,9 @@ function buildOne(p: PreparedLayer, opts: BuildOptions): Layer[] {
     case 'features': {
       const layers: Layer[] = [];
       for (const t of active) {
-        const data = selectFeatures(resolved.data.features, t.geometryTypes, t.filter, opts.zoom);
+        const data = cachedSelectFeatures(resolved.data.features, t, attributeZoom);
         if (data.length === 0) continue;
-        layers.push(instantiate(t, data, { ...slot, ...picking }, opts.zoom));
+        layers.push(instantiate(t, data, { ...slot, ...picking }, opts.zoom, attributeZoom));
       }
       return layers.filter(Boolean);
     }
@@ -119,8 +221,21 @@ function buildOne(p: PreparedLayer, opts: BuildOptions): Layer[] {
           tileSize: 512,
           ...slot,
           ...picking,
-          getTileData: async ({ index, signal }) =>
-            resolved.getTile(index.z, index.x, index.y, signal ?? undefined),
+          // Stable across rebuilds: a fresh closure here makes TileLayer treat
+          // the fetch as changed and discard its tile cache on every zoom step.
+          getTileData: stableClosure(
+            p,
+            'mvt',
+            () =>
+              (async ({
+                index,
+                signal
+              }: {
+                index: { x: number; y: number; z: number };
+                signal?: AbortSignal | null;
+              }) =>
+                resolved.getTile(index.z, index.x, index.y, signal ?? undefined)) as never
+          ) as never,
           renderSubLayers: (props) => {
             const features = (props.data ?? []) as Feature[];
             if (features.length === 0) return null;
@@ -128,14 +243,20 @@ function buildOne(p: PreparedLayer, opts: BuildOptions): Layer[] {
               .map((t) => {
                 const bound = bindSourceLayer(t, available);
                 if (bound === null) return null;
-                const data = selectFeatures(
-                  bound ? features.filter((f) => matchesSourceLayer(f, bound)) : features,
-                  t.geometryTypes,
-                  t.filter,
-                  opts.zoom
+                const data = cachedSelectFeatures(
+                  features,
+                  t,
+                  attributeZoom,
+                  bound ? (f) => matchesSourceLayer(f, bound) : undefined
                 );
                 if (data.length === 0) return null;
-                return instantiate(t, data, { ...picking, id: `${props.id}:${t.styleLayerId}` }, opts.zoom);
+                return instantiate(
+                  t,
+                  data,
+                  { ...picking, id: `${props.id}:${t.styleLayerId}` },
+                  opts.zoom,
+                  attributeZoom
+                );
               })
               .filter((l): l is Layer => l !== null);
           }
@@ -156,13 +277,18 @@ function buildOne(p: PreparedLayer, opts: BuildOptions): Layer[] {
           opacity: layer.opacity ?? 1,
           pickable: false,
           ...slot,
-          getTileData: ({ index }: { index: { x: number; y: number; z: number } }) =>
-            resolved.getTileImage(
-              index.z,
-              index.x,
-              index.y,
-              tileBoundsWgs84(index.z, index.x, index.y)
-            ),
+          getTileData: stableClosure(
+            p,
+            'cog',
+            () =>
+              (({ index }: { index: { x: number; y: number; z: number } }) =>
+                resolved.getTileImage(
+                  index.z,
+                  index.x,
+                  index.y,
+                  tileBoundsWgs84(index.z, index.x, index.y)
+                )) as never
+          ),
           renderSubLayers: (props: {
             id: string;
             data: unknown;
@@ -199,8 +325,13 @@ function buildOne(p: PreparedLayer, opts: BuildOptions): Layer[] {
           ...slot,
           ...(resolved.getTileImage
             ? {
-                getTileData: ({ index }: { index: { x: number; y: number; z: number } }) =>
-                  resolved.getTileImage!(index.z, index.x, index.y)
+                getTileData: stableClosure(
+                  p,
+                  'raster',
+                  () =>
+                    (({ index }: { index: { x: number; y: number; z: number } }) =>
+                      resolved.getTileImage!(index.z, index.x, index.y)) as never
+                )
               }
             : {}),
           renderSubLayers: (props: {
@@ -252,13 +383,16 @@ function instantiate(
   t: TranslatedStyleLayer,
   data: Feature[],
   extra: Record<string, unknown>,
-  zoom: number
+  zoom: number,
+  attributeZoom: number = zoom
 ): Layer {
+  const triggers = attributeTriggers(t, attributeZoom);
   const props = {
     id: t.id,
     data,
-    ...materialize(t, zoom),
+    ...materialize(t, zoom, attributeZoom),
     extensions: extensionsFor(t),
+    ...(triggers ? { updateTriggers: triggers } : {}),
     ...extra
   } as Record<string, unknown>;
 

@@ -157,15 +157,31 @@ absent, with a diagnostic). Every row is reported at runtime.
 
 **`["zoom"]` is the structural loss.** A deck.gl accessor is called when the
 layer's data or `updateTriggers` change, *not* every frame. MapLibre
-interpolates zoom-dependent paint on the GPU, continuously. Here, zoom
-dependence is detected at compile time (`Compiled.zoomDependent`) and the
-affected layers are rebuilt on a quantised zoom step (default `0.25`,
-`zoomStep` option). Consequences:
+interpolates zoom-dependent paint on the GPU, continuously. Zoom dependence is
+detected at compile time (`Compiled.zoomDependent`), and the translation then
+splits on a second question — does the property *also* vary per feature?
 
-- a wide ramp visibly stair-steps while zooming, rather than easing;
-- the rebuild is CPU work proportional to feature count, on the main thread;
-- a property that is zoom-dependent *and* feature-dependent must become an
-  accessor **and** be re-bound on every step, which is the expensive case.
+| | deck.gl form | bound to | fidelity |
+| --- | --- | --- | --- |
+| zoom only (e.g. `line-width` over `["zoom"]`) | a constant (a uniform) | the live zoom, every `move` | **faithful**: follows the camera continuously, as MapLibre does |
+| zoom **and** feature (e.g. `fill-opacity` interpolating towards `["get", "o"]`) | an accessor feeding a GPU attribute | the quantised zoom (`zoomStep`, default `0.25`) | **approximated**: stair-steps in `zoomStep` increments |
+| a `filter` reading `["zoom"]` | the selected feature set | the quantised zoom | **approximated**: features appear and disappear on bucket boundaries |
+
+Only the second and third rows cost anything: regenerating an attribute means
+walking every feature and re-uploading, and for a polygon layer deck.gl also
+re-tessellates. `TranslatedStyleLayer.attributeZoomDependent` is true for
+exactly those cases, and it is what the `zoom expressions` diagnostic reports.
+A document whose zoom ramps are feature-independent — which is most of them —
+now pays nothing at all for zoom, and loses no fidelity either.
+
+To make that split real, a rebuild has to be a genuine no-op when nothing
+changed, so `data` and `extensions` keep their identity between rebuilds
+(`cachedSelectFeatures`, keyed on the source feature array and the style
+layer) and `TileLayer.getTileData` is a single closure per layer rather than a
+fresh arrow function per frame. Before this, every rebuild handed deck.gl a
+new `data` array, which re-tessellated the whole feature set: the demo's
+3,221-county FlatGeobuf spent over a second of blocked main thread per
+`zoomStep` crossing, roughly 3 fps during a zoom gesture.
 
 A faithful implementation would need the zoom input pushed into a shader
 uniform — i.e. a custom deck.gl layer per MapLibre layer type. That is a far
