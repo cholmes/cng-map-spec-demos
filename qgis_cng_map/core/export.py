@@ -79,6 +79,7 @@ class ProjectDraft:
     scale: float | None = None
     bbox: tuple[float, float, float, float] | None = None
     description: str | None = None
+    thumbnail: str | None = None
 
 
 def build(draft: ProjectDraft) -> tuple[dict[str, Any], list[str]]:
@@ -93,6 +94,8 @@ def build(draft: ProjectDraft) -> tuple[dict[str, Any], list[str]]:
     }
     if draft.description:
         document["description"] = draft.description
+    if draft.thumbnail:
+        document["thumbnail"] = draft.thumbnail
     if draft.center is not None and draft.scale:
         from qgis_cng_map.core.zoom import zoom_for_scale
 

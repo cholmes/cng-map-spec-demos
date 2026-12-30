@@ -24,7 +24,13 @@ from qgis_cng_map.core import uris
 from qgis_cng_map.core.export import GroupDraft, LayerDraft, ProjectDraft, SourceDraft
 from qgis_cng_map.core.style import Category, Range, Renderer, Symbol
 from qgis_cng_map.qgis_io.crs import wgs84
-from qgis_cng_map.qgis_io.project import BASEMAP, SOURCE_HREF, SOURCE_JSON, SOURCE_TYPE
+from qgis_cng_map.qgis_io.project import (
+    BASEMAP,
+    ENTRY_SCOPE,
+    SOURCE_HREF,
+    SOURCE_JSON,
+    SOURCE_TYPE,
+)
 
 # Millimetres to CSS pixels, at the 96 dpi a MapLibre style assumes.
 MM_TO_PIXELS = 96.0 / 25.4
@@ -44,6 +50,7 @@ def read(project: QgsProject | None = None, canvas: Any = None, node: Any = None
         draft.center = _canvas_centre(canvas, target)
         draft.scale = float(canvas.scale())
     draft.bbox = _project_bbox(target, draft)
+    draft.thumbnail = target.readEntry(ENTRY_SCOPE, "thumbnail", "")[0] or None
     return draft
 
 

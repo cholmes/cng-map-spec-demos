@@ -39,10 +39,26 @@ class Source:
     type: str
     href: str | None = None
     extra: dict[str, Any] = field(default_factory=dict)
+    alternates: tuple[Source, ...] = ()
 
     def get(self, name: str, default: Any = None) -> Any:
         """Return a type-specific source field, such as ``data_type``."""
         return self.extra.get(name, default)
+
+    @property
+    def deliveries(self) -> tuple[Source, ...]:
+        """Return this source and then its alternates, in the author's order."""
+        return (self, *self.alternates)
+
+    def as_dict(self) -> dict[str, Any]:
+        """Return the Source Object, alternates and all."""
+        written: dict[str, Any] = {"type": self.type}
+        if self.href is not None:
+            written["href"] = self.href
+        written.update(self.extra)
+        if self.alternates:
+            written["alternates"] = [item.as_dict() for item in self.alternates]
+        return written
 
 
 @dataclass(frozen=True)
@@ -131,6 +147,7 @@ class MapDocument:
     description: str | None = None
     attribution: str | None = None
     license: str | None = None
+    thumbnail: str | None = None
     keywords: tuple[str, ...] = ()
     projection: str = "EPSG:3857"
     view: View | None = None
@@ -197,6 +214,7 @@ def from_dict(data: dict[str, Any], base: str | None = None) -> MapDocument:
         description=_text(data.get("description")),
         attribution=_text(data.get("attribution")),
         license=_text(data.get("license")),
+        thumbnail=_thumbnail(data.get("thumbnail"), root),
         keywords=tuple(str(word) for word in _list(data.get("keywords"))),
         projection=_text(data.get("projection")) or "EPSG:3857",
         view=_view(data.get("view")),
@@ -246,17 +264,38 @@ def _layer(data: dict[str, Any], base: str | None) -> Layer:
     )
 
 
-def _source(data: dict[str, Any], base: str | None, layer_id: str) -> Source:
+def _source(
+    data: dict[str, Any], base: str | None, layer_id: str, *, nested: bool = False
+) -> Source:
     kind = data.get("type")
     if not isinstance(kind, str):
         raise DocumentError(f'The source of layer {layer_id!r} needs a "type"')
     href = data.get("href")
-    extra = {key: value for key, value in data.items() if key not in {"type", "href"}}
+    extra = {key: value for key, value in data.items() if key not in {"type", "href", "alternates"}}
+    # An alternate carries no alternates of its own, so a nested list is
+    # dropped rather than walked.
+    alternates: tuple[Source, ...] = ()
+    if not nested:
+        alternates = tuple(
+            _source(item, base, layer_id, nested=True)
+            for item in _list(data.get("alternates"))
+            if isinstance(item, dict)
+        )
     return Source(
         type=kind,
         href=absolute_href(href, base) if isinstance(href, str) else None,
         extra=extra,
+        alternates=alternates,
     )
+
+
+def _thumbnail(value: object, base: str | None) -> str | None:
+    """Return the thumbnail reference, resolved unless it is a data URI."""
+    if not isinstance(value, str) or not value:
+        return None
+    if value.startswith("data:"):
+        return value
+    return absolute_href(value, base)
 
 
 def _style(data: object, base: str | None) -> Style | None:

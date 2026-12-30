@@ -39,6 +39,37 @@ or pick a file. `Export Map Document…` writes the current project out.
 An unknown source type skips its layer and reports it; the rest of the map
 still opens, as the spec requires.
 
+## Alternate deliveries
+
+A source may list `alternates`: other deliveries of the same data, in the
+author's order of preference. The plugin grades every delivery — native,
+degraded, or unsupported — and draws the first native one, which is how a
+vector PMTiles archive with an `xyz` (`format: mvt`) alternate gets proper
+tiled rendering instead of GDAL's non-tiled fallback. It draws exactly one
+delivery, and the report names which, whenever it is not the canonical
+source. What counts as degraded in QGIS:
+
+- `pmtiles` whose `data_type` is not `raster` (no PMTiles vector tile
+  provider), and
+- `xyz` with `scheme: tms` (QGIS reads XYZ only, so TMS tiles come out
+  flipped).
+
+**Discovery.** When no delivery in the document reads well, the plugin asks
+`tiles.portolan-sdi.org` whether it serves the same archive, which the spec
+sanctions as out-of-band discovery. The service's `/lookup/{prefix}.json`
+shard — the first two hex characters of the SHA-256 of the URL as the
+publisher wrote it — joins an archive URL to the tileset IDs it serves; a hit
+becomes an `xyz` `.mvt` delivery (or a raster preset's `.png` route), with
+the zoom range read from the tileset's TileJSON. One small request per URL
+spelling, cached for the session, and every failure is swallowed: a map loads
+the same with the service unreachable. A discovered delivery is reported as
+discovered, and an export writes it into `alternates`, so the next client
+skips the lookup. Pass `service=False` to `open_document` to switch the
+lookup off.
+
+GeoParquet is left alone: it counts as native even though a remote file is
+read whole, because tiles of the same data are not the same features.
+
 ## What the document's other fields become
 
 | Map document | QGIS | What is lost |
@@ -56,6 +87,8 @@ still opens, as the spec requires.
 | `legend` | — | QGIS builds its legend from symbology; an authored legend has nowhere to go |
 | `attribution` | layer attribution | nothing |
 | `provenance` | — | not kept |
+| `thumbnail` | a project entry | nothing renders it; the export writes it back unchanged, data URI and all |
+| `source.alternates` | the delivery QGIS draws best | the entries not drawn are kept and written back; a discovered delivery is added on export |
 | `projection` | the project CRS | zoom fields stay WebMercatorQuad zooms whatever the projection |
 
 ## Style conversion, honestly

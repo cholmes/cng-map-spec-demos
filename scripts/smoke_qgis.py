@@ -196,13 +196,15 @@ def local_document(folder: Path) -> str:
     return str(path)
 
 
-def open_one(path: Path, canvas: object = None) -> int:
+def open_one(path: Path, canvas: object = None, service: object = False) -> int:
     """Open one document into a fresh project, print its report, export it back."""
     project = QgsProject.instance()
     project.clear()
     document = parse(path.read_bytes(), path.as_uri())
     print(f"\n=== open {path.name} " + "=" * 40)
-    report = project_io.open_document(document, project, canvas, add_fallback_basemap=False)
+    report = project_io.open_document(
+        document, project, canvas, add_fallback_basemap=False, service=service
+    )
     print(report.as_text())
     print(f"--- counts: {report.counts}")
     print(f"--- project layers: {[layer.name() for layer in project.mapLayers().values()]}")
@@ -213,6 +215,53 @@ def open_one(path: Path, canvas: object = None) -> int:
     for note in notes:
         print(f"  ! {note}")
     return len(project.mapLayers())
+
+
+class FakeService:
+    """A tile service index with one entry, so discovery runs without a network."""
+
+    service = "https://tiles.example.com"
+
+    def __init__(self, href: str, identifier: str = "example/roads") -> None:
+        self.href = href
+        self.identifier = identifier
+
+    def find(self, source: object) -> object:
+        """Return the one delivery this fake index holds, or None."""
+        from qgis_cng_map.core.discovery import vector_deliveries
+
+        if getattr(source, "href", None) != self.href:
+            return None
+        return vector_deliveries([self.identifier], self.service)[0]
+
+    def limits(self, _service: str, _identifier: str) -> tuple[int, int]:
+        """Return the zoom range the fake tileset declares."""
+        return 0, 14
+
+
+def discovery_document(folder: Path, href: str) -> str:
+    """Write a document whose only layer has a degraded delivery and no alternate."""
+    document = {
+        "map_version": "0.1.0",
+        "type": "Map",
+        "title": "Discovery smoke test",
+        "thumbnail": "data:image/png;base64,iVBORw0KGgo=",
+        "view": {"center": [-61.37, 15.42], "zoom": 10},
+        "layers": [
+            {
+                "id": "roads",
+                "title": "Roads",
+                "source": {"type": "pmtiles", "href": href, "data_type": "vector"},
+            }
+        ],
+    }
+    path = folder / "discovery.map.json"
+    path.write_text(json.dumps(document, indent=2), encoding="utf-8")
+    return str(path)
+
+
+# A real archive this service serves, for the --network run.
+LIVE_ARCHIVE = "https://data.source.coop/fieldmaps/subnational/iso3/dma/adm_lines.pmtiles"
 
 
 def main() -> int:
@@ -228,7 +277,18 @@ def main() -> int:
             if built == 0:
                 print("FAIL: the local document built no layers", file=sys.stderr)
                 return 1
+            # Discovery against a canned service: no network, deterministic.
+            fake_href = "https://data.example.com/roads.pmtiles"
+            open_one(
+                Path(discovery_document(Path(folder), fake_href)),
+                service=FakeService(fake_href),
+            )
             if arguments.network:
+                # The same path against the live tiles.portolan-sdi.org index.
+                open_one(
+                    Path(discovery_document(Path(folder), LIVE_ARCHIVE)),
+                    service=None,
+                )
                 for name in sorted((ROOT / "tests" / "examples").glob("*.map.json")):
                     open_one(name)
     finally:

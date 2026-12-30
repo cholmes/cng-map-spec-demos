@@ -19,7 +19,7 @@ class FetchError(OSError):
     """The document could not be read."""
 
 
-def fetch(href: str) -> bytes:
+def fetch(href: str, timeout_ms: int = TIMEOUT_MS) -> bytes:
     """Return the bytes at ``href``, over HTTP or from a local file.
 
     Raises:
@@ -31,6 +31,7 @@ def fetch(href: str) -> bytes:
         except OSError as error:
             raise FetchError(f"{href}: {error}") from error
     request = QNetworkRequest(QUrl(href))
+    request.setTransferTimeout(timeout_ms)
     blocking = QgsBlockingNetworkRequest()
     code = blocking.get(request)
     if code != QgsBlockingNetworkRequest.ErrorCode.NoError:
@@ -42,14 +43,14 @@ def fetch(href: str) -> bytes:
     return bytes(reply.content())
 
 
-def fetch_json(href: str) -> dict[str, Any]:
+def fetch_json(href: str, timeout_ms: int = TIMEOUT_MS) -> dict[str, Any]:
     """Return the JSON object at ``href``.
 
     Raises:
         FetchError: The request failed, or the document is not a JSON object.
     """
     try:
-        data = json.loads(fetch(href))
+        data = json.loads(fetch(href, timeout_ms))
     except ValueError as error:
         raise FetchError(f"{href}: not JSON ({error})") from error
     if not isinstance(data, dict):

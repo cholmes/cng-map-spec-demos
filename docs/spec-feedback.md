@@ -63,12 +63,27 @@ and the archive's own zoom range are all lost. (The sibling
 server over its own PMTiles reader — several hundred lines of client code the
 spec implies but does not mention.)
 
-This is the strongest argument for the `source.alternates` idea already in
-*Known gaps*: `tiles.portolan-sdi.org` serves the same bytes as XYZ, which
-QGIS renders natively. Promoting `alternates` from a v0.2 candidate to the
-core would remove a whole class of client-side work. A second argument for it:
-a client should be able to say *why* it chose a delivery, which it cannot do
-if the document only ever names one.
+**Resolved in 0.1.0**: `source.alternates` is now core, and the plugin uses
+it — an `xyz` (`format: mvt`) alternate of a vector PMTiles archive renders
+natively instead of through the GDAL fallback. What the rule as written still
+leaves to the client:
+
+- **"Support" is not a binary.** The walk is "the first delivery they
+  support", with a MAY for "a later supported entry that serves it better".
+  QGIS *supports* vector PMTiles in the sense that something draws, so a
+  literal reading takes the canonical source and loses tiling. The plugin
+  grades each delivery native / degraded / unsupported and prefers a native
+  one. Two clients will disagree about what counts as degraded, and the
+  document gives a publisher no way to express "this delivery is the fast
+  one". A worked example in the spec — a vector PMTiles source with an `xyz`
+  alternate, and the sentence that a client without a tiled reader SHOULD
+  take the alternate — would align implementations.
+- **An alternate can contradict the layer's `data_type`.** Nothing says an
+  `xyz` alternate of a vector archive must carry `format: mvt`, and a client
+  that guesses raster draws nothing. The plugin trusts `format`.
+- **"Same data" is unverifiable.** The MUST that every entry deliver the same
+  features and source-layer names cannot be checked by a client, and a stale
+  alternate fails silently with the layer's style bound to nothing.
 
 ## 6. `ogc-tiles` requires a second fetch with no stated shape (Source Object)
 
@@ -163,3 +178,38 @@ message — so that a map document opened in two clients can be compared.
   and so does every exporter.
 - `view.pitch` is kept for extruded data while 3D is out of scope; a 2D
   client has no use for it and no way to say so.
+
+
+## 14. Out-of-band discovery: what to write back, and when to stop
+
+The discovery rule (added after this plugin's first pass) says clients MAY
+join a source's `href` against a tile service's index, that discovered
+deliveries rank after the document's own, that clients SHOULD say when they
+use one, and that editors SHOULD write them into `alternates` on save. All
+four were implementable as written. What it does not say:
+
+- **Which URL spelling is the join key.** The same object is reachable as
+  `s3://bucket/key` and `https://data.source.coop/bucket/key`, and a service
+  index is keyed on whichever the publisher wrote. The plugin tries the href
+  as given, then without a query, then the other Source Cooperative
+  spelling. A spec sentence that a client SHOULD try equivalent spellings,
+  or a service convention to index all of them, would settle it.
+- **Whether a discovered delivery may be written back with its own
+  provenance.** The plugin writes a plain Source Object into `alternates`,
+  with nothing saying it was discovered rather than authored — which is the
+  right document (unknown fields would be noise), but it means a later reader
+  cannot tell an author's promise from a client's guess, and the "editors
+  MUST drop or re-verify alternates when they rewrite a source" rule has no
+  way to know which entries were verified by a human.
+- **When the lookup may run.** A client that looks every source up on every
+  load turns one map into N requests against a third-party service. The
+  plugin looks up only the layers it would otherwise draw badly, caches per
+  session, and never lets a failure affect the load. Saying that a client
+  SHOULD only look up deliveries it needs, and MUST treat the lookup as
+  advisory, would keep a well-meaning client from hammering a service.
+- **Raster presets are not render parameters.** A discovered raster delivery
+  from this service is a named preset, while the document's `cog` source
+  carries `rescale`/`colormap_name`. The spec's "an alternate SHOULD produce
+  the same visual result" cannot be honoured by a preset that was not built
+  from those parameters, and a client cannot tell. The plugin takes the first
+  preset and says so.

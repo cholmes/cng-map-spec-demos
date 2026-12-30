@@ -27,6 +27,7 @@ def draft_of(document: MapDocument) -> ProjectDraft:
             for group in document.groups
         ],
         bbox=plan.extent_bbox,
+        thumbnail=document.thumbnail,
     )
     if document.view is not None:
         draft.center = document.view.center
@@ -40,9 +41,16 @@ def draft_of(document: MapDocument) -> ProjectDraft:
 
 def _layer(entry: Entry) -> LayerDraft:
     layer = entry.layer
+    canonical = layer.source
     source = (
-        SourceDraft(type=layer.source.type, href=layer.source.href)
-        if layer.source.type in ROUND_TRIPS
+        SourceDraft(
+            type=canonical.type,
+            href=canonical.href,
+            extra={"alternates": [item.as_dict() for item in canonical.alternates]}
+            if canonical.alternates
+            else {},
+        )
+        if entry.drawn.type in ROUND_TRIPS
         else None
     )
     renderer = None

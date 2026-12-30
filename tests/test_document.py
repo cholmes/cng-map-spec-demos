@@ -123,3 +123,51 @@ def test_an_unknown_source_type_is_skipped_not_fatal():
 def test_the_reference_latitude_comes_from_the_view():
     plan = build(parse(example("remix.map.json")))
     assert plan.latitude == pytest.approx(48.2)
+
+
+def test_a_thumbnail_resolves_unless_it_is_a_data_uri():
+    body = {"map_version": "0.1.0", "type": "Map", "title": "t", "thumbnail": "thumb.png"}
+    assert parse(json.dumps(body), "https://e.com/m/a.map.json").thumbnail == (
+        "https://e.com/m/thumb.png"
+    )
+    body["thumbnail"] = "data:image/png;base64,AAAA"
+    assert parse(json.dumps(body), "https://e.com/m/a.map.json").thumbnail == (
+        "data:image/png;base64,AAAA"
+    )
+    body.pop("thumbnail")
+    assert parse(json.dumps(body)).thumbnail is None
+
+
+def test_a_source_writes_itself_back_with_its_alternates():
+    document = parse(
+        json.dumps(
+            {
+                "map_version": "0.1.0",
+                "type": "Map",
+                "title": "t",
+                "layers": [
+                    {
+                        "id": "a",
+                        "source": {
+                            "type": "pmtiles",
+                            "href": "https://e.com/a.pmtiles",
+                            "data_type": "vector",
+                            "alternates": [
+                                {
+                                    "type": "xyz",
+                                    "href": "https://t/{z}/{x}/{y}.mvt",
+                                    "format": "mvt",
+                                }
+                            ],
+                        },
+                    }
+                ],
+            }
+        )
+    )
+    assert document.layers[0].source.as_dict() == {
+        "type": "pmtiles",
+        "href": "https://e.com/a.pmtiles",
+        "data_type": "vector",
+        "alternates": [{"type": "xyz", "href": "https://t/{z}/{x}/{y}.mvt", "format": "mvt"}],
+    }

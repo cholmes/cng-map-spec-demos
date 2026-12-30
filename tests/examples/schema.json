@@ -85,6 +85,9 @@
         "type": "string",
         "format": "uri"
       }
+    },
+    "thumbnail": {
+      "type": "string"
     }
   },
   "$defs": {
@@ -342,6 +345,18 @@
         },
         "href": {
           "type": "string"
+        },
+        "alternates": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/source",
+            "not": {
+              "required": [
+                "alternates"
+              ]
+            }
+          }
         }
       },
       "allOf": [
@@ -668,6 +683,9 @@
               }
             }
           }
+        },
+        "field": {
+          "type": "string"
         }
       }
     },
@@ -709,6 +727,14 @@
               },
               "outline": {
                 "type": "string"
+              },
+              "opacity": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1
+              },
+              "outline_width": {
+                "type": "number"
               }
             }
           }
@@ -740,6 +766,11 @@
                 "items": {
                   "type": "number"
                 }
+              },
+              "opacity": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1
               }
             }
           }
@@ -768,6 +799,14 @@
               },
               "outline": {
                 "type": "string"
+              },
+              "opacity": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1
+              },
+              "outline_width": {
+                "type": "number"
               }
             }
           }

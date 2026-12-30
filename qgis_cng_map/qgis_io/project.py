@@ -17,11 +17,12 @@ from qgis.core import (
 
 from qgis_cng_map.core import plan as planning
 from qgis_cng_map.core import style as styling
-from qgis_cng_map.core.document import MapDocument
+from qgis_cng_map.core.document import MapDocument, Source
 from qgis_cng_map.core.maplibre import style_layers
 from qgis_cng_map.core.report import FAILED, PARTIAL, SKIPPED, LayerReport, Report
 from qgis_cng_map.core.zoom import scale_for_zoom
 from qgis_cng_map.qgis_io import basemap as basemap_io
+from qgis_cng_map.qgis_io import discovery as discovery_io
 from qgis_cng_map.qgis_io import layers as layer_io
 from qgis_cng_map.qgis_io import symbology
 from qgis_cng_map.qgis_io.crs import crs_of, wgs84
@@ -35,9 +36,11 @@ SOURCE_HREF = "cng_map/source_href"
 # The whole Source Object as JSON, so the export writes back every
 # type-specific field the plugin itself does not read.
 SOURCE_JSON = "cng_map/source"
+# Which delivery of the source QGIS drew: 0 is the canonical one.
+DELIVERY = "cng_map/delivery"
 BASEMAP = "cng_map/basemap"
-# Source types that deliver imagery, where a Style Object is a spec violation.
-IMAGERY = ("xyz", "wms", "wmts", "cog", "maplibre-style")
+# The project scope the plugin keeps map-level fields under.
+ENTRY_SCOPE = "cng_map"
 
 
 def open_document(
@@ -46,13 +49,21 @@ def open_document(
     canvas: Any = None,
     *,
     add_fallback_basemap: bool = True,
+    service: Any = None,
 ) -> Report:
-    """Build the project state of ``document``, and report what each layer became."""
+    """Build the project state of ``document``, and report what each layer became.
+
+    ``service`` looks deliveries up out of band; pass False to switch the
+    lookup off, or a ``TileService`` of your own to point it elsewhere.
+    """
     target = project if project is not None else QgsProject.instance()
     report = Report(title=document.title)
     built = planning.build(document)
+    _discover(built, report, service)
     report.notes.extend(built.notes)
     target.setTitle(document.title)
+    # Nothing renders a thumbnail; it rides along so the export keeps it.
+    target.writeEntry(ENTRY_SCOPE, "thumbnail", document.thumbnail or "")
     _apply_projection(document, target, report)
     root = target.layerTreeRoot()
     groups: dict[str, Any] = {}
@@ -61,6 +72,55 @@ def open_document(
     _apply_groups(document, groups)
     _apply_view(document, built, target, canvas, report)
     return report
+
+
+def _discover(built: planning.Plan, report: Report, service: Any) -> None:
+    """Look a better delivery up for each layer QGIS would draw badly.
+
+    The lookup runs only for the layers that need one, so a document whose
+    every delivery is native makes no request at all.
+    """
+    if service is False:
+        return
+    wanted = [
+        entry
+        for entry in built.entries
+        if planning.quality(entry.drawn)[0] != planning.NATIVE
+        and discovery_io.looks_up(entry.layer.source)
+    ]
+    if not wanted:
+        return
+    lookup = service if service is not None else discovery_io.TileService()
+    used = 0
+    for entry in wanted:
+        found = lookup.find(entry.layer.source)
+        if found is None:
+            continue
+        if planning.with_discovery(entry, _with_limits(found, lookup), found.label):
+            used += 1
+    if used:
+        report.note(
+            f"{used} layer(s) draw a delivery found in the {lookup.service} index rather than "
+            "the delivery the document names. Exporting this project writes those deliveries "
+            "into the layer's alternates."
+        )
+
+
+def _with_limits(found: Any, lookup: Any) -> Any:
+    """Return the discovered source with the tileset's own zoom range, where it has one."""
+    source = found.source
+    if source.type != "xyz" or source.get("format") != "mvt":
+        return source
+    limits = getattr(lookup, "limits", discovery_io.tile_limits)
+    minzoom, maxzoom = limits(found.service, found.identifier)
+    if minzoom is None and maxzoom is None:
+        return source
+    extra = dict(source.extra)
+    if minzoom is not None:
+        extra["min_tile_zoom"] = minzoom
+    if maxzoom is not None:
+        extra["max_tile_zoom"] = maxzoom
+    return Source(type=source.type, href=source.href, extra=extra)
 
 
 def _apply_projection(document: MapDocument, project: QgsProject, report: Report) -> None:
@@ -89,7 +149,7 @@ def _open_entry(
             layer_id=layer.id,
             title=layer.label,
             source_type=layer.source.type,
-            mapping=planning.SUPPORT.get(layer.source.type, "unsupported"),
+            mapping=planning.SUPPORT.get(entry.drawn.type, "unsupported"),
         )
     )
     for note in entry.notes:
@@ -97,11 +157,12 @@ def _open_entry(
     if not entry.supported:
         record.downgrade(SKIPPED)
         return
+    drawn = entry.drawn
     try:
-        if layer.source.type == "maplibre-style":
-            result = basemap_io.build(layer.source, layer.label)
+        if drawn.type == "maplibre-style":
+            result = basemap_io.build(drawn, layer.label)
         else:
-            result = layer_io.build(layer.source, layer.label)
+            result = layer_io.build(drawn, layer.label)
     except layer_io.LayerError as error:
         record.note(str(error))
         if entry.basemap and fallback:
@@ -150,12 +211,16 @@ def _finish_layer(
     layer.setCustomProperty(SOURCE_TYPE, source.type)
     if source.href:
         layer.setCustomProperty(SOURCE_HREF, source.href)
-    layer.setCustomProperty(
-        SOURCE_JSON,
-        json.dumps(
-            {"type": source.type, **({"href": source.href} if source.href else {}), **source.extra}
-        ),
-    )
+    written = source.as_dict()
+    if entry.discovered is not None:
+        # The spec asks an editor to save what it discovered, so the next
+        # client skips the lookup.
+        written["alternates"] = [
+            *written.get("alternates", []),
+            entry.discovered.as_dict(),
+        ]
+    layer.setCustomProperty(SOURCE_JSON, json.dumps(written))
+    layer.setCustomProperty(DELIVERY, entry.delivery_kind)
     if entry.layer.attribution:
         layer.setAttribution(entry.layer.attribution)
     if entry.layer.description:
@@ -211,10 +276,10 @@ def _apply_style(layer: QgsMapLayer, entry: planning.Entry, record: LayerReport)
     style = entry.layer.style
     if style is None:
         return
-    if entry.layer.source.type in IMAGERY:
+    if isinstance(layer, QgsRasterLayer):
         record.note(
-            f"The document gives a style for a {entry.layer.source.type} source, which the spec "
-            "forbids; the style is ignored."
+            f"The document gives a style for a {entry.layer.source.type} source that QGIS draws "
+            "as imagery, which the spec forbids; the style is ignored."
         )
         record.downgrade(PARTIAL)
         return
@@ -232,7 +297,7 @@ def _apply_style(layer: QgsMapLayer, entry: planning.Entry, record: LayerReport)
         return
     if not isinstance(layer, QgsVectorLayer):
         return
-    source_layers = tuple(str(name) for name in (entry.layer.source.get("source_layers") or []))
+    source_layers = tuple(str(name) for name in (entry.drawn.get("source_layers") or []))
     applicable = styling.applicable(merged, source_layers, tiled=False)
     conversion = styling.convert(applicable, geometry_hint=_geometry_of(layer))
     if conversion.renderer is not None:

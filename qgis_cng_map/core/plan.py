@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
-from qgis_cng_map.core.document import Group, Layer, MapDocument, bbox_2d
+from qgis_cng_map.core.document import Group, Layer, MapDocument, Source, bbox_2d
 from qgis_cng_map.core.zoom import scale_range
 
 # What QGIS does with each source type. A type absent from this table is
@@ -28,6 +28,51 @@ SUPPORT = {
     "maplibre-style": "one vector tile layer per tiled source, style converted",
 }
 
+# How well QGIS serves one delivery. The spec lets a client pick a later
+# supported alternate that serves it better, which is what DEGRADED is for.
+NATIVE = 0
+DEGRADED = 1
+UNSUPPORTED = 2
+# Where the delivery QGIS drew came from.
+_DEGRADED_NOTE = "The canonical delivery is degraded in QGIS: "
+CANONICAL = "canonical"
+ALTERNATE = "alternate"
+DISCOVERED = "discovered"
+
+
+def quality(source: Source) -> tuple[int, str]:
+    """Return how well QGIS can draw one delivery, and why.
+
+    A vector PMTiles archive is degraded, not unsupported: QGIS has no
+    PMTiles vector tile provider, so GDAL hands back plain features at one
+    zoom. An XYZ delivery of the same tiles draws natively.
+    """
+    if source.type not in SUPPORT:
+        return UNSUPPORTED, f"QGIS has no reader for a {source.type!r} source"
+    if source.type == "pmtiles" and str(source.get("data_type") or "") != "raster":
+        return DEGRADED, (
+            "QGIS has no PMTiles vector tile provider, so GDAL reads the archive as plain "
+            "features at one zoom"
+        )
+    if source.type == "xyz" and source.get("scheme") == "tms":
+        return DEGRADED, "QGIS reads XYZ only, so TMS tiles come out flipped"
+    return NATIVE, SUPPORT[source.type]
+
+
+def choose(source: Source) -> tuple[Source, int, int, str]:
+    """Return the delivery to draw, its index, its quality, and why.
+
+    Index 0 is the canonical source. The walk takes the first delivery QGIS
+    draws natively; with none, the first it can draw at all; with none of
+    those, the canonical source, which the caller then skips.
+    """
+    graded = [(index, item, *quality(item)) for index, item in enumerate(source.deliveries)]
+    for wanted in (NATIVE, DEGRADED):
+        for index, item, rank, reason in graded:
+            if rank == wanted:
+                return item, index, rank, reason
+    return source, 0, UNSUPPORTED, graded[0][3]
+
 
 @dataclass
 class Entry:
@@ -40,12 +85,23 @@ class Entry:
     min_scale: float | None = None
     max_scale: float | None = None
     supported: bool = True
+    # The delivery QGIS draws: the canonical source, one of its alternates, or
+    # one found in a tile service index.
+    source: Source | None = None
+    delivery: int = 0
+    delivery_kind: str = CANONICAL
+    discovered: Source | None = None
     notes: list[str] = field(default_factory=list)
 
     @property
     def bbox(self) -> tuple[float, float, float, float] | None:
         """Return the layer's own extent in WGS 84."""
         return bbox_2d(self.layer.bbox)
+
+    @property
+    def drawn(self) -> Source:
+        """Return the source QGIS reads, which may be an alternate."""
+        return self.source if self.source is not None else self.layer.source
 
 
 @dataclass
@@ -123,6 +179,7 @@ def _entry(layer: Layer, document: MapDocument, latitude: float, *, basemap: boo
     minzoom = None if basemap else layer.minzoom
     maxzoom = None if basemap else layer.maxzoom
     out, into = scale_range(minzoom, maxzoom, latitude)
+    drawn, index, rank, reason = choose(layer.source)
     entry = Entry(
         layer=layer,
         basemap=basemap,
@@ -130,11 +187,26 @@ def _entry(layer: Layer, document: MapDocument, latitude: float, *, basemap: boo
         group=group,
         min_scale=out,
         max_scale=into,
-        supported=layer.source.type in SUPPORT,
+        supported=rank != UNSUPPORTED,
+        source=drawn,
+        delivery=index,
+        delivery_kind=ALTERNATE if index else CANONICAL,
     )
     if not entry.supported:
+        skipped = f"Source type {layer.source.type!r} is not one this plugin reads"
+        if layer.source.alternates:
+            others = ", ".join(item.type for item in layer.source.alternates)
+            skipped += f", and neither is any of its alternates ({others})"
+        entry.notes.append(f"{skipped}; the layer is skipped.")
+    elif index > 0:
         entry.notes.append(
-            f"Source type {layer.source.type!r} is not one this plugin reads; the layer is skipped."
+            f"Drew alternate delivery {index} ({drawn.type}: {drawn.href}) rather than the "
+            f"canonical {layer.source.type} source, because {reason}. The document still names "
+            "the canonical source."
+        )
+    elif rank == DEGRADED:
+        entry.notes.append(
+            f"{_DEGRADED_NOTE}{reason}. No alternate delivery in the document reads better."
         )
     if layer.group is not None and group is None:
         entry.notes.append(
@@ -159,3 +231,28 @@ def _exclusive_visibility(document: MapDocument) -> dict[str, bool]:
         for layer in shown[:-1]:
             visible[layer.id] = False
     return visible
+
+
+def with_discovery(entry: Entry, source: Source, label: str) -> bool:
+    """Use a discovered delivery when it reads better than the chosen one.
+
+    Discovered deliveries rank after the document's own, so this only
+    replaces a delivery QGIS draws worse. Returns whether it was used.
+    """
+    rank, reason = quality(source)
+    chosen, _reason = quality(entry.drawn)
+    if rank >= chosen or rank == UNSUPPORTED:
+        return False
+    entry.source = source
+    entry.discovered = source
+    entry.delivery_kind = DISCOVERED
+    entry.supported = True
+    # The note about the delivery that was about to be drawn is now stale.
+    entry.notes = [note for note in entry.notes if not note.startswith(_DEGRADED_NOTE)]
+    entry.notes.append(
+        f"Drew a delivery discovered out of band ({label}: {source.href}), which QGIS draws "
+        f"natively, because the document's own best delivery is worse here: {_reason}. The "
+        "document still names the canonical source, and an export writes the discovered "
+        "delivery into alternates."
+    )
+    return True
