@@ -1,0 +1,189 @@
+import LayerGroup from 'ol/layer/Group.js';
+import type BaseLayer from 'ol/layer/Base.js';
+import { apply as applyMapboxStyle } from 'ol-mapbox-style';
+import type { LayerObject, Source } from './types.js';
+import { buildSourceLayer } from './sources/index.js';
+import { resolveHref } from './resolve.js';
+
+export interface GlStyleLayerLite {
+  id: string;
+  type: string;
+  source?: string;
+  layout?: { 'text-field'?: unknown };
+}
+
+export interface BasemapResult {
+  /** The basemap's OL layers, bottom to top, flattened (not nested in a LayerGroup). */
+  layers: BaseLayer[];
+  /**
+   * Index into `layers` where `slot: "below-labels"` overlays should be
+   * spliced in (i.e. "render immediately below the layer that carries the
+   * label boundary's source"). Equal to `layers.length` when there is no
+   * label boundary (non-`maplibre-style` basemap, or a style with no
+   * labeled symbol layer) — below-labels and above-labels then coincide,
+   * matching the spec's own fallback ("else the end of the basemap's
+   * layers").
+   */
+  labelSplitIndex: number;
+  warnings: string[];
+}
+
+/**
+ * Find the spec's "label boundary": the index of the basemap style's first
+ * `symbol` layer whose `layout` has a `text-field`, falling back to the
+ * first `symbol` layer, else the end of the layers array.
+ */
+export function findLabelBoundaryLayer(layers: GlStyleLayerLite[]): GlStyleLayerLite | undefined {
+  let firstSymbol: GlStyleLayerLite | undefined;
+  for (const layer of layers) {
+    if (layer.type === 'symbol') {
+      firstSymbol ??= layer;
+      if (layer.layout?.['text-field'] !== undefined) return layer;
+    }
+  }
+  return firstSymbol;
+}
+
+/**
+ * Replicate `ol-mapbox-style`'s own layer-grouping rule (see
+ * `ol-mapbox-style/src/apply.js`'s `processStyle()`): it walks
+ * `glStyle.layers` once and starts a new OL layer whenever the current
+ * style layer has no `source`, or a `source` different from the
+ * immediately preceding style layer's — i.e. **consecutive runs** of the
+ * same source become one OL layer, not a dedup by first occurrence (two
+ * separated runs on the same source produce two separate OL layers). This
+ * mirrors that exactly so our computed split index lines up with the OL
+ * layers `apply()` actually produces.
+ */
+export function groupIntoRuns(layers: GlStyleLayerLite[]): GlStyleLayerLite[][] {
+  const runs: GlStyleLayerLite[][] = [];
+  let prevSource: string | undefined;
+  for (const layer of layers) {
+    if (!layer.source || layer.source !== prevSource || runs.length === 0) {
+      runs.push([]);
+    }
+    runs[runs.length - 1].push(layer);
+    prevSource = layer.source;
+  }
+  return runs;
+}
+
+/**
+ * Resolve the basemap.
+ *
+ * For a `maplibre-style` source, the whole style is loaded with
+ * `ol-mapbox-style`'s `apply()` onto a scratch `ol/layer/Group`. `apply()`
+ * builds **one OL layer per style `source`** (not per style layer) — so to
+ * splice overlays in "before the label boundary" at anything finer than
+ * whole-source granularity is not possible through `ol-mapbox-style`'s
+ * public API; the finest available seam is between two OL layers that
+ * back two different sources. We compute the label boundary's source and
+ * its position in the sources' first-reference order, then flatten the
+ * group's layers (in that same order) into the main layer array, so
+ * `applyMapDocument` can splice `below-labels` overlays in at that seam.
+ *
+ * **Known fidelity gap** (documented in the README, and explicitly called
+ * out because the task asked for an honest assessment): if the basemap
+ * style's labels and non-label layers for the *same* source are
+ * interleaved (e.g. one vector source backs both road casings below
+ * labels and road-name `symbol` layers above them — a common real-world
+ * basemap shape, OpenFreeMap Liberty included), both end up on the one OL
+ * layer OL built for that source, and nothing can be inserted between
+ * them: the overlay lands either fully below or fully above that entire
+ * source's rendering, not truly "below this basemap's labels" in the
+ * pixel-perfect MapLibre-GL sense. For most real basemaps, label layers
+ * cluster in their own one or two sources near the top of the style, so
+ * this is usually unnoticeable, but it is a real divergence from the
+ * MapLibre reference implementation's layer-granularity insertion.
+ */
+/**
+ * Try building the basemap from exactly one Source Object candidate
+ * (either `basemap.source` itself or one of its `alternates`) — throws on
+ * any failure so the caller's alternates walk can fall through.
+ */
+async function resolveOneBasemapCandidate(
+  source: Source,
+  basemap: LayerObject,
+  baseUrl: string | undefined,
+  projection: string,
+): Promise<Omit<BasemapResult, 'warnings'> & { warnings: string[] }> {
+  const warnings: string[] = [];
+
+  if (source.type !== 'maplibre-style') {
+    const resolved = { ...source, href: resolveHref(source.href, baseUrl) } as Source;
+    const built = await buildSourceLayer(resolved, { baseUrl, projection });
+    warnings.push(...built.warnings);
+    built.layer.set('cng-id', basemap.id);
+    built.layer.set('cng-title', basemap.title ?? basemap.id);
+    built.layer.set('cng-attribution', basemap.attribution);
+    // No label concept for a synthesized single-layer basemap: below- and
+    // above-labels both simply mean "above this one layer".
+    return { layers: [built.layer], labelSplitIndex: 1, warnings };
+  }
+
+  const styleUrl = resolveHref(source.href, baseUrl)!;
+  const res = await fetch(styleUrl);
+  if (!res.ok) throw new Error(`basemap: could not fetch maplibre-style at ${styleUrl} (${res.status})`);
+  const styleDoc = await res.json();
+  const glLayers: GlStyleLayerLite[] = styleDoc.layers ?? [];
+
+  const group = new LayerGroup();
+  await applyMapboxStyle(group, styleDoc, { styleUrl });
+  const layers = group.getLayers().getArray().slice();
+  layers.forEach((l) => {
+    l.set('cng-id', basemap.id);
+    l.set('cng-title', basemap.title ?? basemap.id);
+    l.set('cng-attribution', basemap.attribution);
+  });
+
+  const boundaryLayer = findLabelBoundaryLayer(glLayers);
+  const runs = groupIntoRuns(glLayers);
+  let labelSplitIndex = layers.length; // fallback: end of basemap layers
+  if (boundaryLayer) {
+    const runIdx = runs.findIndex((run) => run.some((l) => l.id === boundaryLayer.id));
+    if (runIdx >= 0 && runIdx < layers.length) labelSplitIndex = runIdx;
+  }
+  if (layers.length !== runs.length) {
+    warnings.push(
+      `basemap: computed ${runs.length} style-layer runs but ol-mapbox-style produced ${layers.length} OL layers; label-boundary splicing may be off by a few layers for this basemap style.`,
+    );
+  }
+
+  return { layers, labelSplitIndex, warnings };
+}
+
+/**
+ * Resolve the basemap, per "Alternate deliveries": try `basemap.source`
+ * first, then each of its `alternates` in order, using the first one that
+ * builds successfully (e.g. an unreachable `maplibre-style` falling back
+ * to a plain `xyz` raster alternate).
+ */
+export async function resolveBasemap(
+  basemap: LayerObject | undefined,
+  baseUrl: string | undefined,
+  projection: string,
+): Promise<BasemapResult> {
+  if (!basemap) return { layers: [], labelSplitIndex: 0, warnings: [] };
+
+  const candidates = [basemap.source, ...(basemap.source.alternates ?? [])];
+  const errors: string[] = [];
+  for (let i = 0; i < candidates.length; i++) {
+    const candidate = candidates[i];
+    try {
+      const result = await resolveOneBasemapCandidate(candidate, basemap, baseUrl, projection);
+      // See the matching comment in sources/index.ts's
+      // buildSourceLayerWithAlternates: a successful fallback is still
+      // worth surfacing as a warning, not just a silent save.
+      if (i > 0) {
+        result.warnings = [
+          `basemap: used alternate #${i} (${candidate.type}) after ${i} earlier candidate(s) failed: ${errors.join('; ')}`,
+          ...result.warnings,
+        ];
+      }
+      return result;
+    } catch (err) {
+      errors.push(`${candidate.type}: ${(err as Error).message}`);
+    }
+  }
+  throw new Error(`basemap: no usable source or alternate (tried ${candidates.length}): ${errors.join('; ')}`);
+}

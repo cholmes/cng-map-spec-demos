@@ -1,0 +1,165 @@
+{
+  "map_version": "0.1.0",
+  "type": "Map",
+  "id": "alps-terrain",
+  "title": "The Alps, on a globe",
+  "description": "Uses the MapLibre vendor extension for terrain, sky and the globe projection. A reader that ignores `maplibre:` fields gets the same two layers over the same basemap, drawn flat.",
+  "license": "CC-BY-4.0",
+  "created": "2026-12-30T12:00:00Z",
+  "updated": "2026-12-30T12:00:00Z",
+  "keywords": [
+    "terrain",
+    "alps"
+  ],
+  "extensions": [
+    "https://cholmes.github.io/cng-map-spec/extensions/maplibre/v0.1.0/schema.json"
+  ],
+  "projection": "EPSG:3857",
+  "view": {
+    "center": [
+      7.6583,
+      45.9763
+    ],
+    "zoom": 11,
+    "bearing": -15,
+    "pitch": 65
+  },
+  "basemap": {
+    "id": "basemap",
+    "title": "Liberty",
+    "source": {
+      "type": "maplibre-style",
+      "href": "https://tiles.openfreemap.org/styles/liberty"
+    }
+  },
+  "layers": [
+    {
+      "id": "topo",
+      "title": "Topographic",
+      "attribution": "© OpenTopoMap (CC-BY-SA)",
+      "source": {
+        "type": "xyz",
+        "href": "https://tile.opentopomap.org/{z}/{x}/{y}.png",
+        "format": "png",
+        "max_tile_zoom": 17
+      },
+      "opacity": 0.55,
+      "maplibre:paint-overrides": {
+        "raster-resampling": "nearest"
+      }
+    },
+    {
+      "id": "peaks",
+      "title": "Peaks",
+      "source": {
+        "type": "geojson",
+        "data": {
+          "type": "FeatureCollection",
+          "features": [
+            {
+              "type": "Feature",
+              "geometry": {
+                "type": "Point",
+                "coordinates": [
+                  7.6583,
+                  45.9763
+                ]
+              },
+              "properties": {
+                "name": "Matterhorn",
+                "elevation_m": 4478
+              }
+            }
+          ]
+        }
+      },
+      "style": {
+        "layers": [
+          {
+            "id": "dots",
+            "type": "circle",
+            "paint": {
+              "circle-color": "#ffffff",
+              "circle-radius": 5,
+              "circle-stroke-color": "#1a1a1a",
+              "circle-stroke-width": 1.5
+            }
+          }
+        ]
+      },
+      "slot": "above-labels",
+      "popup": {
+        "attributes": [
+          "name",
+          "elevation_m"
+        ]
+      },
+      "legend": {
+        "entries": [
+          {
+            "label": "Peak",
+            "symbol": {
+              "type": "circle",
+              "color": "#ffffff",
+              "radius": 5,
+              "outline": "#1a1a1a"
+            }
+          }
+        ]
+      }
+    }
+  ],
+  "maplibre:projection": {
+    "type": "globe"
+  },
+  "maplibre:terrain": {
+    "source": {
+      "type": "raster-dem",
+      "tiles": [
+        "https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png"
+      ],
+      "encoding": "terrarium",
+      "tileSize": 256,
+      "maxzoom": 15
+    },
+    "exaggeration": 1.3
+  },
+  "maplibre:sky": {
+    "sky-color": "#0a1a3c",
+    "horizon-color": "#9ab8e0",
+    "fog-color": "#ffffff",
+    "fog-ground-blend": 0.5,
+    "atmosphere-blend": [
+      "interpolate",
+      [
+        "linear"
+      ],
+      [
+        "zoom"
+      ],
+      0,
+      1,
+      7,
+      0
+    ]
+  },
+  "maplibre:light": {
+    "anchor": "map",
+    "position": [
+      1.5,
+      210,
+      30
+    ],
+    "intensity": 0.4
+  },
+  "maplibre:transition": {
+    "duration": 300
+  },
+  "links": [
+    {
+      "href": "https://cholmes.github.io/cng-map-spec/examples/maplibre-extension.map.json",
+      "rel": "self",
+      "type": "application/json"
+    }
+  ]
+}

@@ -1,0 +1,102 @@
+{
+  "map_version": "0.1.0",
+  "type": "Map",
+  "id": "coffee-east-village",
+  "title": "Coffee in the East Village",
+  "description": "Independent coffee shops, over a light basemap.",
+  "license": "CC-BY-4.0",
+  "created": "2026-12-30T12:00:00Z",
+  "updated": "2026-12-30T12:00:00Z",
+  "keywords": [
+    "coffee",
+    "nyc"
+  ],
+  "view": {
+    "center": [
+      -73.985,
+      40.727
+    ],
+    "zoom": 14
+  },
+  "basemap": {
+    "id": "basemap",
+    "title": "Light",
+    "source": {
+      "type": "maplibre-style",
+      "href": "https://demotiles.maplibre.org/style.json"
+    }
+  },
+  "layers": [
+    {
+      "id": "coffee-shops",
+      "title": "Coffee Shops",
+      "attribution": "\u00a9 Example Open Data",
+      "source": {
+        "type": "pmtiles",
+        "href": "https://data.example.com/nyc/coffee.pmtiles",
+        "data_type": "vector",
+        "source_layers": [
+          "shops"
+        ]
+      },
+      "style": {
+        "layers": [
+          {
+            "id": "coffee-circles",
+            "type": "circle",
+            "source-layer": "shops",
+            "paint": {
+              "circle-color": "#D9664E",
+              "circle-radius": 6,
+              "circle-stroke-color": "#ffffff",
+              "circle-stroke-width": 1.5
+            }
+          }
+        ]
+      },
+      "popup": {
+        "attributes": [
+          "name",
+          "roaster",
+          "opened"
+        ]
+      },
+      "legend": {
+        "entries": [
+          {
+            "label": "Coffee shop",
+            "symbol": {
+              "type": "circle",
+              "color": "#D9664E",
+              "radius": 6
+            }
+          }
+        ]
+      },
+      "provenance": {
+        "href": "https://catalog.example.com/collections/nyc-coffee",
+        "type": "application/json",
+        "asset": "pmtiles"
+      },
+      "bbox": [
+        -74.01,
+        40.72,
+        -73.97,
+        40.735
+      ]
+    }
+  ],
+  "links": [
+    {
+      "href": "https://maps.example.com/coffee-east-village.map.json",
+      "rel": "self",
+      "type": "application/json"
+    },
+    {
+      "href": "https://catalog.example.com/collections/nyc-coffee",
+      "rel": "uses",
+      "type": "application/json",
+      "title": "NYC Coffee Shops"
+    }
+  ]
+}

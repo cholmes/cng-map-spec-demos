@@ -1,0 +1,54 @@
+{
+  "name": "cng-map-openlayers",
+  "version": "0.1.0",
+  "description": "OpenLayers implementation of the Cloud-Native Map (CNG Map) specification: applyMapDocument(olMap, doc|url)",
+  "type": "module",
+  "main": "dist/index.js",
+  "module": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "files": [
+    "dist"
+  ],
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc -p tsconfig.build.json && vite build",
+    "typecheck": "tsc --noEmit",
+    "test": "node --import tsx --test test/*.test.ts",
+    "preview": "vite preview"
+  },
+  "keywords": [
+    "cloud-native",
+    "geospatial",
+    "openlayers",
+    "maplibre",
+    "cng-map",
+    "pmtiles",
+    "cog",
+    "stac"
+  ],
+  "author": "",
+  "license": "Apache-2.0",
+  "dependencies": {
+    "flatgeobuf": "^4.8.0",
+    "geotiff": "^3.0.5",
+    "hyparquet": "^1.35.3",
+    "hyparquet-compressors": "^1.1.5",
+    "ol": "^10.11.0",
+    "ol-mapbox-style": "^13.12.1",
+    "ol-pmtiles": "^2.0.2",
+    "pmtiles": "^4.5.0"
+  },
+  "devDependencies": {
+    "@types/geojson": "^7946.0.16",
+    "@types/node": "^22.0.0",
+    "tsx": "^4.19.0",
+    "typescript": "^5.7.0",
+    "vite": "^6.0.0"
+  }
+}

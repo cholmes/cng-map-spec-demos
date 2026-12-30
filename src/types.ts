@@ -1,0 +1,253 @@
+/**
+ * TypeScript types for the Cloud-Native Map specification (v0.1.x).
+ * Mirrors ~/repos/cng-map-spec/README.md and json-schema/schema.json.
+ *
+ * Per the spec's general rule, unknown fields MUST be ignored, so every
+ * object type here is deliberately open (`[key: string]: unknown`-free but
+ * additionalProperties-friendly via optional fields only). We do not model
+ * the inline STAC profile (asset/link/render source refs) — this library
+ * implements the standalone `.map.json` document only.
+ */
+
+export type Bbox4 = [number, number, number, number];
+export type Bbox6 = [number, number, number, number, number, number];
+export type Bbox = Bbox4 | Bbox6;
+
+export interface MapView {
+  center: [number, number];
+  zoom: number;
+  bearing?: number;
+  pitch?: number;
+}
+
+export interface MapExtent {
+  bbox?: Bbox;
+  minzoom?: number;
+  maxzoom?: number;
+}
+
+export type SourceType =
+  | 'pmtiles'
+  | 'tilejson'
+  | 'xyz'
+  | 'cog'
+  | 'geojson'
+  | 'geoparquet'
+  | 'flatgeobuf'
+  | 'ogc-tiles'
+  | 'wms'
+  | 'wmts'
+  | 'maplibre-style';
+
+export interface SourceBase {
+  type: SourceType;
+  href?: string;
+  /**
+   * Other deliveries of the same data, in the author's order of
+   * preference after this source. Entries MUST NOT carry `alternates` of
+   * their own (we don't recurse into a nested `alternates` even if a
+   * non-conforming document has one).
+   */
+  alternates?: Source[];
+}
+
+export interface PmtilesSource extends SourceBase {
+  type: 'pmtiles';
+  href: string;
+  data_type?: 'vector' | 'raster';
+  source_layers?: string[];
+}
+
+export interface TilejsonSource extends SourceBase {
+  type: 'tilejson';
+  href: string;
+  data_type?: 'vector' | 'raster';
+}
+
+export interface XyzSource extends SourceBase {
+  type: 'xyz';
+  href: string;
+  format?: 'png' | 'jpeg' | 'webp' | 'mvt';
+  min_tile_zoom?: number;
+  max_tile_zoom?: number;
+  bounds?: Bbox4;
+  scheme?: 'xyz' | 'tms';
+  servers?: string[];
+}
+
+export interface CogSource extends SourceBase {
+  type: 'cog';
+  href: string;
+  bidx?: number[];
+  rescale?: [number, number][];
+  nodata?: number;
+  colormap_name?: string;
+  colormap?: Record<string, unknown>;
+  color_formula?: string;
+  expression?: string;
+  resampling?: string;
+}
+
+export interface GeojsonSource extends SourceBase {
+  type: 'geojson';
+  href?: string;
+  data?: GeoJSON.GeoJSON;
+}
+
+export interface GeoparquetSource extends SourceBase {
+  type: 'geoparquet';
+  href: string;
+}
+
+export interface FlatgeobufSource extends SourceBase {
+  type: 'flatgeobuf';
+  href: string;
+}
+
+export interface OgcTilesSource extends SourceBase {
+  type: 'ogc-tiles';
+  href: string;
+  data_type?: 'vector' | 'raster';
+  tile_matrix_set?: string;
+}
+
+export interface WmsSource extends SourceBase {
+  type: 'wms';
+  href: string;
+  layers: string[];
+  styles?: string[];
+  format?: string;
+  transparent?: boolean;
+  dimensions?: Record<string, unknown>;
+}
+
+export interface WmtsSource extends SourceBase {
+  type: 'wmts';
+  href: string;
+  layer: string;
+  style?: string;
+  tile_matrix_set?: string;
+  dimensions?: Record<string, unknown>;
+}
+
+export interface MaplibreStyleSource extends SourceBase {
+  type: 'maplibre-style';
+  href: string;
+}
+
+export type Source =
+  | PmtilesSource
+  | TilejsonSource
+  | XyzSource
+  | CogSource
+  | GeojsonSource
+  | GeoparquetSource
+  | FlatgeobufSource
+  | OgcTilesSource
+  | WmsSource
+  | WmtsSource
+  | MaplibreStyleSource;
+
+export interface Provenance {
+  href: string;
+  type?: string;
+  asset?: string;
+}
+
+export interface StyleObject {
+  href?: string;
+  layers?: Record<string, unknown>[];
+}
+
+export interface GroupObject {
+  id: string;
+  title?: string;
+  visibility_mode?: 'independent' | 'exclusive';
+}
+
+export type LegendSymbol =
+  | { type: 'fill'; color: string; opacity?: number; outline?: string; outline_width?: number }
+  | { type: 'line'; color: string; width?: number; dash?: number[]; opacity?: number }
+  | { type: 'circle'; color: string; radius?: number; outline?: string; outline_width?: number; opacity?: number }
+  | { type: 'gradient'; stops: { color: string; value?: number }[] }
+  | { type: 'image'; href: string };
+
+export interface LegendEntry {
+  label: string;
+  symbol: LegendSymbol;
+}
+
+export interface LegendObject {
+  title?: string;
+  /**
+   * The attribute (vector) or band (raster) the entries classify; lets
+   * clients wire the legend to filtering without parsing expressions.
+   * Also proposed to Portolan as a standalone mini-spec (identical
+   * definition): portolan-sdi/portolan-spec#340.
+   */
+  field?: string;
+  entries: LegendEntry[];
+}
+
+export interface PopupObject {
+  attributes: string[];
+  trigger?: 'click' | 'hover';
+}
+
+export interface LinkObject {
+  href: string;
+  rel: string;
+  type?: string;
+  title?: string;
+}
+
+export interface LayerObject {
+  id: string;
+  title?: string;
+  description?: string;
+  attribution?: string;
+  bbox?: Bbox;
+  source: Source;
+  provenance?: Provenance;
+  style?: StyleObject;
+  opacity?: number;
+  visible?: boolean;
+  minzoom?: number;
+  maxzoom?: number;
+  slot?: 'below-labels' | 'above-labels';
+  group?: string;
+  popup?: PopupObject;
+  legend?: LegendObject;
+  // Vendor extension fields (e.g. `maplibre:paint-overrides`) pass through
+  // untouched; we read them defensively with bracket access where honored.
+  [key: string]: unknown;
+}
+
+export interface MapDocument {
+  map_version: string;
+  type: 'Map';
+  id?: string;
+  title: string;
+  description?: string;
+  attribution?: string;
+  license?: string;
+  created?: string;
+  updated?: string;
+  keywords?: string[];
+  /**
+   * Preview image for galleries/link cards: absolute URL, relative URL,
+   * or a `data:image/...` URI. Nothing to render in a map engine — this
+   * library does not generate or display it, just carries it through.
+   */
+  thumbnail?: string;
+  view?: MapView;
+  extent?: MapExtent;
+  projection?: string;
+  basemap?: LayerObject;
+  layers?: LayerObject[];
+  groups?: GroupObject[];
+  legend?: LegendObject;
+  links?: LinkObject[];
+  extensions?: string[];
+  [key: string]: unknown;
+}

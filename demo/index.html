@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>cng-map-openlayers demo</title>
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/ol@10.11.0/ol.css" />
+    <style>
+      html, body { margin: 0; height: 100%; font: 14px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+      #app { display: flex; height: 100%; }
+      #map { flex: 1 1 auto; position: relative; }
+      #sidebar { width: 300px; flex: 0 0 300px; overflow-y: auto; border-right: 1px solid #ddd; padding: 10px; box-sizing: border-box; background: #fafafa; }
+      #sidebar h1 { font-size: 15px; margin: 0 0 8px; }
+      #sidebar select { width: 100%; margin-bottom: 10px; }
+      #sidebar h2 { font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; color: #555; margin: 14px 0 4px; border-bottom: 1px solid #ddd; padding-bottom: 2px; }
+      #doc-meta { font-size: 12px; color: #444; margin-bottom: 8px; }
+      #warnings { font-size: 11px; color: #a33; background: #fff3f3; border: 1px solid #f3caca; border-radius: 4px; padding: 6px; max-height: 140px; overflow-y: auto; white-space: pre-wrap; }
+      #warnings:empty { display: none; }
+      .layer-row { display: flex; align-items: center; gap: 6px; padding: 3px 0; font-size: 12.5px; }
+      .layer-row label { flex: 1 1 auto; cursor: pointer; }
+      .group-box { border: 1px solid #e3e3e3; border-radius: 4px; padding: 4px 6px; margin-bottom: 4px; background: #fff; }
+      .group-box .group-title { font-weight: 600; font-size: 11.5px; color: #666; }
+      #legend-panel .legend-group { margin-bottom: 8px; }
+      #legend-panel .legend-title { font-weight: 600; font-size: 12px; margin-bottom: 2px; }
+      .legend-entry { display: flex; align-items: center; gap: 6px; font-size: 12px; margin: 2px 0; }
+      .legend-swatch { width: 16px; height: 16px; flex: 0 0 16px; border-radius: 2px; }
+      .cng-popup-table { border-collapse: collapse; }
+      .cng-popup-table th { text-align: left; padding-right: 8px; color: #666; font-weight: 600; }
+      .cng-popup-table td, .cng-popup-table th { padding: 1px 0; vertical-align: top; }
+      a { color: #2563eb; }
+    </style>
+  </head>
+  <body>
+    <div id="app">
+      <div id="sidebar">
+        <h1>Cloud-Native Map &mdash; OpenLayers</h1>
+        <select id="example-select"></select>
+        <div id="doc-meta"></div>
+        <div id="warnings"></div>
+        <h2>Layers</h2>
+        <div id="layer-switcher"></div>
+        <h2>Legend</h2>
+        <div id="legend-panel"></div>
+      </div>
+      <div id="map"></div>
+    </div>
+    <script type="module" src="./main.ts"></script>
+  </body>
+</html>
