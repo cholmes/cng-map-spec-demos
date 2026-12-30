@@ -336,8 +336,10 @@ export const SAMPLES: MapDocument[] = [
         18.8,
         47.2
       ],
-      "minzoom": 4,
-      "maxzoom": 18
+      "zoom_range": [
+        4,
+        18
+      ]
     },
     "basemap": {
       "id": "basemap",

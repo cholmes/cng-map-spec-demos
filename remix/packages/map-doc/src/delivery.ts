@@ -39,6 +39,8 @@ const PREFERENCE: Record<SourceType, number> = {
   geojson: 1,
   flatgeobuf: 1,
   geoparquet: 1,
+  // Data the document does not carry; never preferable to a fetchable delivery.
+  local: 0,
 };
 
 /** Every delivery of a source, canonical first, in the author's order. */

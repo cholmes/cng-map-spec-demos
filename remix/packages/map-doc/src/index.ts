@@ -8,17 +8,23 @@
 export const MAP_DOC_VERSION = '0.1.0';
 
 export type {
+  AuthHint,
   CogSource,
   Extent,
   FlatGeobufSource,
   GeoJsonSource,
   GeoParquetSource,
   Group,
+  Interaction,
   Layer,
   Legend,
   LegendEntry,
   Link,
+  LocalSource,
   MapDocument,
+  Projection,
+  SourcePurpose,
+  StyleSpec,
   MapLibreStyleSource,
   OgcTilesSource,
   PmtilesSource,
@@ -39,6 +45,8 @@ export type {
   XyzSource,
 } from './types.ts';
 export { DATA_SOURCE_TYPES, DUAL_SOURCE_TYPES, IMAGERY_SOURCE_TYPES, MAP_MEDIA_TYPE, MAP_SUFFIX, MAP_VERSION, SOURCE_TYPES } from './types.ts';
+
+export { extentZoomRange, normalizeMapDocument } from './normalize.ts';
 
 export type { Issue, ValidationResult } from './validate.ts';
 export { formatIssues, overlays, parseMapDocument, styleApplies, THUMBNAIL_WARN_BYTES, validateMapDocument } from './validate.ts';

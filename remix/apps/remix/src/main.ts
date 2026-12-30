@@ -24,7 +24,7 @@ import {
   type RenderPlan,
   type Slot,
 } from '@cng-map-remix/map-doc';
-import { MapEngine, type LayerStatus } from './engine.ts';
+import { MapEngine, type FeatureHover, type LayerStatus } from './engine.ts';
 import { createPanel, effectiveStyleLayers } from './ui/panel.ts';
 import { createStyleEditor } from './ui/style-editor.ts';
 import { createBasemapPicker } from './ui/basemap-picker.ts';
@@ -295,6 +295,7 @@ function openMapView(): void {
       if (readout) readout.textContent = `${view.center[0].toFixed(4)}, ${view.center[1].toFixed(4)} · z${view.zoom.toFixed(2)}`;
     },
     onFeatureClick: (layer, properties, lngLat) => showPopup(layer, properties, lngLat),
+    onFeatureHover: (hover) => showTooltip(hover),
   });
 
   // The documented way to regenerate the bundled sample pictures.
@@ -339,8 +340,9 @@ function viewCard(): HTMLElement {
           const bounds = engine.map.getBounds();
           session.doc.extent = {
             bbox: [Number(bounds.getWest().toFixed(5)), Number(bounds.getSouth().toFixed(5)), Number(bounds.getEast().toFixed(5)), Number(bounds.getNorth().toFixed(5))],
-            minzoom: Math.max(0, Math.floor(engine.map.getZoom() - 3)),
-            maxzoom: Math.min(24, Math.ceil(engine.map.getZoom() + 6)),
+            // `zoom_range` is [min, max], both inclusive; the 0.1.0
+            // minzoom/maxzoom spelling is read-only legacy, never written.
+            zoom_range: [Math.max(0, Math.floor(engine.map.getZoom() - 3)), Math.min(24, Math.ceil(engine.map.getZoom() + 6))],
           };
           touch();
           void rerender();
@@ -384,6 +386,42 @@ function showPopup(layer: Layer, properties: Record<string, unknown>, lngLat: [n
     rows.length ? h('dl', { class: 'popup-rows' }, ...rows) : h('p', { class: 'muted', text: 'No values for the named attributes.' }),
   );
   popup = new maplibregl.Popup({ closeButton: true, maxWidth: '320px' }).setLngLat(lngLat).setDOMContent(body).addTo(engine.map);
+}
+
+// --- tooltips ----------------------------------------------------------------
+//
+// The Layer's `tooltip`: the Popup Object's shape, shown on hover. The engine
+// only fires on devices that can hover (touch-only clients ignore `tooltip`,
+// per the spec); here the content is rebuilt only when the hovered feature
+// changes, and otherwise just follows the cursor.
+
+let tooltip: maplibregl.Popup | null = null;
+let tooltipKey: string | null = null;
+
+function showTooltip(hover: FeatureHover | null): void {
+  if (!engine || !hover) {
+    tooltip?.remove();
+    tooltip = null;
+    tooltipKey = null;
+    return;
+  }
+  if (tooltip && hover.key === tooltipKey) {
+    tooltip.setLngLat(hover.lngLat);
+    return;
+  }
+  tooltipKey = hover.key;
+  const attributes = hover.layer.tooltip?.attributes ?? [];
+  const rows = attributes
+    .filter((name) => hover.properties[name] !== undefined && hover.properties[name] !== null && hover.properties[name] !== '')
+    .map((name) => h('div', { class: 'popup-row' }, h('dt', { text: name }), h('dd', { text: String(hover.properties[name]) })));
+  const body = h('div', { class: 'popup popup-tooltip' },
+    rows.length ? h('dl', { class: 'popup-rows' }, ...rows) : h('p', { class: 'muted', text: 'No values for the named attributes.' }),
+  );
+  tooltip?.remove();
+  tooltip = new maplibregl.Popup({ closeButton: false, closeOnClick: false, maxWidth: '280px', offset: 12, className: 'cng-tooltip' })
+    .setLngLat(hover.lngLat)
+    .setDOMContent(body)
+    .addTo(engine.map);
 }
 
 // --- style editor ----------------------------------------------------------

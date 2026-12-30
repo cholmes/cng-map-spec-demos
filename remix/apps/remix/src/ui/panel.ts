@@ -219,6 +219,8 @@ export function createPanel(callbacks: PanelCallbacks): PanelHandle {
       if (layer.provenance?.href) source.append(h('dt', { text: 'Provenance' }), h('dd', {}, h('a', { href: layer.provenance.href, target: '_blank', rel: 'noreferrer', class: 'break', text: layer.provenance.href }), layer.provenance.asset ? h('span', { class: 'muted', text: ` · asset “${layer.provenance.asset}”` }) : false));
       if (layer.attribution) source.append(h('dt', { text: 'Attribution' }), h('dd', { text: layer.attribution }));
       if (layer.popup?.attributes.length) source.append(h('dt', { text: 'Popup' }), h('dd', { text: layer.popup.attributes.join(', ') }));
+      if (layer.tooltip?.attributes.length) source.append(h('dt', { text: 'Tooltip' }), h('dd', { text: layer.tooltip.attributes.join(', ') }));
+      if (layer.highlight === true) source.append(h('dt', { text: 'Highlight' }), h('dd', { text: 'feature under the cursor' }));
       details.append(source);
 
       const styleable = entry.styleable;

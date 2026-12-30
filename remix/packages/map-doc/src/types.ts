@@ -20,7 +20,8 @@ export type SourceType =
   | 'flatgeobuf'
   | 'wms'
   | 'wmts'
-  | 'maplibre-style';
+  | 'maplibre-style'
+  | 'local';
 
 export const SOURCE_TYPES: SourceType[] = [
   'pmtiles',
@@ -34,6 +35,7 @@ export const SOURCE_TYPES: SourceType[] = [
   'wms',
   'wmts',
   'maplibre-style',
+  'local',
 ];
 
 /** Source types that always deliver features/vector tiles, so a `style` applies. */
@@ -45,9 +47,28 @@ export const IMAGERY_SOURCE_TYPES = ['cog', 'wms', 'wmts', 'maplibre-style'] as 
 /** Source types whose data/imagery split is decided by `data_type` or `format`. */
 export const DUAL_SOURCE_TYPES = ['pmtiles', 'tilejson', 'ogc-tiles', 'xyz'] as const;
 
+/** The `auth` hint: what a source needs in order to be fetched, never the secret itself. */
+export interface AuthHint {
+  scheme: 'none' | 'query-param' | 'header' | 'referrer-restricted' | 'oauth';
+  /** The parameter or header name the credential goes in, where the scheme has one. */
+  name?: string;
+  [key: string]: unknown;
+}
+
+/** Why an alternate delivery exists. The containing source is `primary` by definition. */
+export type SourcePurpose = 'primary' | 'faster' | 'fallback' | 'lower-fidelity' | 'rendered';
+
 export interface SourceBase {
   type: SourceType;
   href?: string;
+  /** Total transfer size of this delivery in bytes, approximate. */
+  size?: number;
+  /** Authority code for the grid the source's own data sits on (not the display projection). */
+  crs?: string;
+  /** What the source needs in order to be fetched — a hint, never the secret. */
+  auth?: AuthHint;
+  /** Why this delivery exists; meaningful on `alternates` entries. */
+  purpose?: SourcePurpose;
   /**
    * Other deliveries of the same data, after the containing source in the
    * author's order of preference. An entry MUST NOT carry `alternates`.
@@ -146,6 +167,16 @@ export interface MapLibreStyleSource extends SourceBase {
   href: string;
 }
 
+/**
+ * Data the reader must supply — a file on the authoring machine, not a URL.
+ * Valid in a working document; a published document MUST NOT contain one.
+ */
+export interface LocalSource extends SourceBase {
+  type: 'local';
+  name: string;
+  media_type?: string;
+}
+
 export type Source =
   | PmtilesSource
   | TileJsonSource
@@ -157,7 +188,8 @@ export type Source =
   | FlatGeobufSource
   | WmsSource
   | WmtsSource
-  | MapLibreStyleSource;
+  | MapLibreStyleSource
+  | LocalSource;
 
 export interface Provenance {
   href: string;
@@ -185,6 +217,8 @@ export type SymbolSpec =
 export interface LegendEntry {
   label: string;
   symbol: SymbolSpec;
+  /** Which data values of the Legend's `field` this entry covers: discrete values or `[min, max]` pairs. */
+  values?: unknown[];
 }
 
 export interface Legend {
@@ -194,6 +228,11 @@ export interface Legend {
 
 export interface Popup {
   attributes: string[];
+  /**
+   * @deprecated Removed from the spec: `popup` shows on click, `tooltip` on
+   * hover. Read as a legacy alias (`trigger: "hover"` reads as a tooltip);
+   * never written — `normalizeMapDocument` rewrites it away.
+   */
   trigger?: 'click' | 'hover';
 }
 
@@ -215,6 +254,10 @@ export interface Layer {
   slot?: Slot;
   group?: string;
   popup?: Popup;
+  /** Same shape as `popup`, shown on hover. Touch-only clients ignore it. */
+  tooltip?: Popup;
+  /** The client SHOULD indicate the feature under the cursor. Default `false`. */
+  highlight?: boolean;
   legend?: Legend;
   [key: string]: unknown;
 }
@@ -222,7 +265,10 @@ export interface Layer {
 export interface Group {
   id: string;
   title?: string;
+  /** `id` of another Group Object, making this group its child. Cycles are invalid. */
+  parent?: string;
   visibility_mode?: 'independent' | 'exclusive';
+  [key: string]: unknown;
 }
 
 export interface View {
@@ -234,8 +280,42 @@ export interface View {
 
 export interface Extent {
   bbox?: number[];
+  /** `[min, max]`, the zooms the reader can reach, both inclusive. */
+  zoom_range?: number[];
+  /**
+   * @deprecated The 0.1.0 spelling of `zoom_range[0]`. Read as a legacy alias;
+   * never written — `normalizeMapDocument` rewrites it away.
+   */
   minzoom?: number;
+  /** @deprecated The 0.1.0 spelling of `zoom_range[1]` (inclusive). Read-only legacy alias. */
   maxzoom?: number;
+}
+
+/** The object form of `projection`; the string form is shorthand for `code`. */
+export interface Projection {
+  code: string;
+  /** PROJ string or WKT2, for clients whose reprojection library has no registry lookup. */
+  def?: string;
+  extent?: unknown;
+  [key: string]: unknown;
+}
+
+/** Which input gestures move the camera. Every default is `true`. */
+export interface Interaction {
+  scroll_zoom?: boolean;
+  drag_pan?: boolean;
+  drag_rotate?: boolean;
+  touch_zoom?: boolean;
+  touch_rotate?: boolean;
+  keyboard?: boolean;
+  [key: string]: unknown;
+}
+
+/** Which style dialect the document's stylesheets are written in. */
+export interface StyleSpec {
+  dialect: string;
+  min_version?: string;
+  [key: string]: unknown;
 }
 
 export interface Link {
@@ -265,7 +345,11 @@ export interface MapDocument {
   extensions?: string[];
   view?: View;
   extent?: Extent;
-  projection?: string;
+  /** Which input gestures move the camera; honoured by embedders. */
+  interaction?: Interaction;
+  projection?: string | Projection;
+  /** The style dialect of the document's stylesheets; absent means MapLibre. */
+  style_spec?: StyleSpec;
   basemap?: Layer;
   layers?: Layer[];
   groups?: Group[];
