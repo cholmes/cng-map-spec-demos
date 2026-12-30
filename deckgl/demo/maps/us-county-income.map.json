@@ -1,0 +1,108 @@
+{
+  "map_version": "0.1.0",
+  "type": "Map",
+  "id": "us-county-income",
+  "title": "What a household makes, county by county",
+  "description": "Median household income from the American Community Survey, every US county. The Bay Area, the DC suburbs and the Front Range read dark blue; the Black Belt, Appalachia and the Rio Grande valley stay pale. One GeoParquet file is the canonical source; the same data is offered as a PMTiles archive (`faster`) and a tile service (`fallback`), and one stylesheet draws all three.\n\nDemonstrates: a `geoparquet` primary with `alternates` carrying `purpose` + `size`, a core-profile `step` choropleth, a legend wired to the data with `field` and `values` ranges, `provenance` with an `asset` key into the Census mirror's STAC collection, tooltip + popup + `highlight`, and the default `below-labels` slot (the Portolan basemap does not yet declare `cng:label-boundary`, so clients place the fills using the first-labeled-symbol heuristic or report the layer approximated).",
+  "license": "CC0-1.0",
+  "created": "2026-12-30T00:00:00Z",
+  "updated": "2026-12-30T00:00:00Z",
+  "keywords": ["census", "income", "choropleth", "geoparquet", "acs"],
+  "view": { "bbox": [-125, 24, -66, 50] },
+  "extent": { "zoom_range": [2, 12] },
+  "basemap": {
+    "id": "basemap",
+    "title": "Portolan Light",
+    "source": { "type": "maplibre-style", "href": "https://tiles.portolan-sdi.org/basemaps/styles/portolan-light.json" },
+    "attribution": "© OpenStreetMap contributors, Protomaps"
+  },
+  "layers": [
+    {
+      "id": "county-income",
+      "title": "Median household income (ACS)",
+      "attribution": "U.S. Census Bureau; Portolan Mirrors",
+      "opacity": 0.85,
+      "source": {
+        "type": "geoparquet",
+        "href": "https://data.source.coop/portolan-mirrors/us-census-catalog/counties/counties.parquet",
+        "size": 13774279,
+        "alternates": [
+          {
+            "type": "pmtiles",
+            "href": "https://data.source.coop/portolan-mirrors/us-census-catalog/counties/counties.pmtiles",
+            "data_type": "vector",
+            "source_layers": ["counties"],
+            "size": 55918131,
+            "purpose": "faster"
+          },
+          {
+            "type": "tilejson",
+            "href": "https://tiles.portolan-sdi.org/vector/us-census-catalog/counties/counties/tilejson.json",
+            "data_type": "vector",
+            "purpose": "fallback"
+          }
+        ]
+      },
+      "style": {
+        "layers": [
+          {
+            "id": "income-fill",
+            "type": "fill",
+            "source-layer": "counties",
+            "paint": {
+              "fill-color": [
+                "step", ["coalesce", ["to-number", ["get", "median_hh_income"]], 0],
+                "#ffffcc",
+                35000, "#c7e9b4",
+                50000, "#7fcdbb",
+                65000, "#41b6c4",
+                85000, "#2c7fb8",
+                110000, "#253494"
+              ],
+              "fill-opacity": 0.9
+            }
+          },
+          {
+            "id": "county-line",
+            "type": "line",
+            "source-layer": "counties",
+            "paint": {
+              "line-color": "#ffffff",
+              "line-width": ["interpolate", ["linear"], ["zoom"], 3, 0.2, 9, 1.2],
+              "line-opacity": 0.6
+            }
+          }
+        ]
+      },
+      "tooltip": { "attributes": ["name"] },
+      "popup": { "attributes": ["name", "state", "median_hh_income", "per_capita_income", "population"] },
+      "highlight": true,
+      "legend": {
+        "title": "Median household income (USD)",
+        "field": "median_hh_income",
+        "entries": [
+          { "label": "under $35k", "values": [[0, 35000]], "symbol": { "type": "fill", "color": "#ffffcc", "outline": "#bbbbbb" } },
+          { "label": "$35k – $50k", "values": [[35000, 50000]], "symbol": { "type": "fill", "color": "#c7e9b4" } },
+          { "label": "$50k – $65k", "values": [[50000, 65000]], "symbol": { "type": "fill", "color": "#7fcdbb" } },
+          { "label": "$65k – $85k", "values": [[65000, 85000]], "symbol": { "type": "fill", "color": "#41b6c4" } },
+          { "label": "$85k – $110k", "values": [[85000, 110000]], "symbol": { "type": "fill", "color": "#2c7fb8" } },
+          { "label": "over $110k", "values": [[110000, 182000]], "symbol": { "type": "fill", "color": "#253494" } }
+        ]
+      },
+      "provenance": {
+        "href": "https://data.source.coop/portolan-mirrors/us-census-catalog/counties/collection.json",
+        "type": "application/json",
+        "asset": "counties"
+      },
+      "bbox": [-179.15, -14.55, 179.78, 71.39]
+    }
+  ],
+  "links": [
+    {
+      "href": "https://data.source.coop/portolan-mirrors/us-census-catalog/counties/collection.json",
+      "rel": "uses",
+      "type": "application/json",
+      "title": "US Census county demographics (Portolan mirror)"
+    }
+  ]
+}
