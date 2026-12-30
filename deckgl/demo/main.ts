@@ -18,11 +18,19 @@ import {
   exportMapDocument,
   serializeMapDocument,
   slugifyTitle,
-  parseMapDocument
+  parseMapDocument,
+  setCogGpuEnabled
 } from '../src/index.js';
 import type { CngMap, Diagnostic, Legend, MapDocument, PopupContent } from '../src/index.js';
 
 setWorkerUrl(maplibreWorkerUrl);
+
+/*
+ * `cog` sources are portrayed on the GPU by default. Running
+ * `cngCogGpu(false)` in the console and reloading draws them through the CPU
+ * `colorize` fallback instead, which is how the two are compared by eye.
+ */
+(window as unknown as { cngCogGpu: (on: boolean) => void }).cngCogGpu = setCogGpuEnabled;
 
 interface DemoEntry {
   id: string;
@@ -134,6 +142,54 @@ const DOCS: DemoEntry[] = [
     label: 'Alternate deliveries (deliberate 404 primary falls back)',
     url: './maps/source-alternates.map.json',
     note: 'The primary PMTiles source 404s on purpose; the OSM raster alternate renders, and the failure shows up in the diagnostics rather than as a broken map.'
+  },
+  {
+    id: 'earthquakes-live',
+    group: 'Spec samples',
+    label: 'Earthquakes, live (USGS 30-day feed)',
+    url: './maps/earthquakes-live.map.json'
+  },
+  {
+    id: 'buildings-two-mappers',
+    group: 'Spec samples',
+    label: 'Buildings, two mappers (208GB PMTiles, Nairobi)',
+    url: './maps/buildings-two-mappers.map.json'
+  },
+  {
+    id: 'world-land-cover',
+    group: 'Spec samples',
+    label: 'World land cover (ESA WorldCover COG)',
+    url: './maps/world-land-cover.map.json'
+  },
+  {
+    id: 'gibs-daily-earth',
+    group: 'Spec samples',
+    label: 'GIBS daily Earth (WMTS, dimensions, alternates)',
+    url: './maps/gibs-daily-earth.map.json'
+  },
+  {
+    id: 'namib-sand-sea',
+    group: 'Spec samples',
+    label: 'Namib sand sea (Sentinel-2, three band views)',
+    url: './maps/namib-sand-sea.map.json'
+  },
+  {
+    id: 'us-county-income',
+    group: 'Spec samples',
+    label: 'US county income (one style, three deliveries)',
+    url: './maps/us-county-income.map.json'
+  },
+  {
+    id: 'ring-of-fire',
+    group: 'Spec samples',
+    label: 'Ring of Fire (quakes over faults, lineage)',
+    url: './maps/ring-of-fire.map.json'
+  },
+  {
+    id: 'hurricane-melissa',
+    group: 'Spec samples',
+    label: 'Hurricane Melissa (nested groups, annotations)',
+    url: './maps/hurricane-melissa.map.json'
   },
   {
     id: 'remix',

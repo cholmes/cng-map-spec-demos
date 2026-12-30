@@ -10,7 +10,7 @@
  */
 
 import { Map as MapLibreMap, addProtocol } from 'maplibre-gl';
-import { MapLibreOverlay } from '@deck.gl/maplibre';
+import { MapboxOverlay } from '@deck.gl/mapbox';
 import { Protocol as PMTilesProtocol } from 'pmtiles';
 import type { Feature } from 'geojson';
 
@@ -69,7 +69,15 @@ export {
   prepareStyleLayers,
   firstPosition
 } from './layers.js';
-export { selectFeatures, chooseDelivery, supportability, COG_PARAMETERS } from './sources/index.js';
+export {
+  selectFeatures,
+  chooseDelivery,
+  supportability,
+  COG_PARAMETERS,
+  COG_GPU_PARAMETERS,
+  cogGpuEnabled,
+  setCogGpuEnabled
+} from './sources/index.js';
 export { legendFromStyle, renderLegend, renderLegendSymbol } from './legend.js';
 export {
   getCurrentView,
@@ -86,6 +94,28 @@ function registerPmtilesProtocol(): void {
   const protocol = new PMTilesProtocol();
   addProtocol('pmtiles', protocol.tile);
   pmtilesRegistered = true;
+}
+
+/**
+ * deck.gl 9's `MapboxOverlay` reads `map.transform`: the canvas height, the
+ * terrain elevation, and the private `_nearZ`/`_farZ` planes. MapLibre 6
+ * removed that property from the public `Map`, so the overlay throws once a
+ * frame and draws nothing. (deck.gl 10 ships `@deck.gl/maplibre`, which knows
+ * about MapLibre 6 — but deck.gl 10 cannot run the GPU COG path; see the
+ * README's note on the version pairing.)
+ *
+ * Everything the overlay reads is recoverable or optional: the height is the
+ * canvas height, `elevation` only matters under MapLibre terrain, which this
+ * architecture already drops (friction #3), and MapLibre passes the real near
+ * and far planes to custom layers in `renderParameters`, which the overlay
+ * prefers anyway. So a read-only stand-in is enough.
+ */
+function adaptOverlayToMapLibre6(map: MapLibreMap): void {
+  if ('transform' in map) return;
+  Object.defineProperty(map, 'transform', {
+    configurable: true,
+    get: () => ({ height: map.getCanvas().clientHeight, width: map.getCanvas().clientWidth })
+  });
 }
 
 export interface ApplyOptions {
@@ -141,7 +171,7 @@ export interface CngMap {
   readonly thumbnail?: string;
   readonly diagnostics: Diagnostic[];
   readonly map: MapLibreMap;
-  readonly overlay: MapLibreOverlay;
+  readonly overlay: MapboxOverlay;
   /** Layer-switcher model: groups in `groups` order, then ungrouped layers. */
   switcher(): { groups: Group[]; entries: LayerSwitcherEntry[] };
   setLayerVisible(id: string, visible: boolean): void;
@@ -330,7 +360,7 @@ export async function applyMapDocument(
       construct: 'projection',
       message:
         `projection "${projCode}" is not EPSG:3857. Both MapLibre and deck.gl's ` +
-        'MapLibreOverlay use a Web Mercator camera, so the content is presented in Web Mercator.'
+        'MapboxOverlay use a Web Mercator camera, so the content is presented in Web Mercator.'
     });
   }
 
@@ -348,7 +378,7 @@ export async function applyMapDocument(
   if (plan.touchZoomRotate && !plan.touchRotation) map.touchZoomRotate.disableRotation();
 
   /* ---- the overlay, and the zoom-dependency rebuild loop ---- */
-  const overlay = new MapLibreOverlay({
+  const overlay = new MapboxOverlay({
     interleaved,
     layers: []
   });
@@ -395,6 +425,7 @@ export async function applyMapDocument(
     });
   };
 
+  adaptOverlayToMapLibre6(map);
   map.addControl(overlay);
   rebuild(true);
 

@@ -5,6 +5,9 @@ import { resolve } from 'node:path';
 export default defineConfig({
   root: resolve(__dirname, 'demo'),
   base: './',
+  // The GeoTIFF decoder worker uses top-level await and dynamic import,
+  // which Vite's default `iife` worker format cannot bundle.
+  worker: { format: 'es' },
   build: {
     outDir: resolve(__dirname, 'dist-demo'),
     emptyOutDir: true,

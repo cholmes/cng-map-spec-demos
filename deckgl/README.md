@@ -134,14 +134,14 @@ map document
    │       minimal raster style
    │     • label boundary = first symbol layer with a text-field
    │
-   └── layers[] ─────────────► deck.gl via MapLibreOverlay (interleaved)
+   └── layers[] ─────────────► deck.gl via MapboxOverlay (interleaved)
          • source  → sources/*.ts  → features[] or a tile getter
          • style   → style/expressions.ts (compile) → style/translate.ts
                      → one deck.gl layer per (map layer × style layer)
          • slot    → beforeId = label boundary
 ```
 
-**Why interleaved rather than overlaid.** `MapLibreOverlay({interleaved: true})`
+**Why interleaved rather than overlaid.** `MapboxOverlay({interleaved: true})`
 puts deck.gl layers inside MapLibre's own layer stack, sharing one WebGL2
 context and one canvas, which makes `beforeId` — and therefore `slot` — work.
 Overlaid mode is supported (`interleaved: false`) and is the right choice if
@@ -161,11 +161,30 @@ pre-filtered view of the data. The upside is that `filter` and the
 geometry-type rules are evaluated in JavaScript exactly as the MapLibre
 specification defines them. The downside is CPU time and no vertex sharing.
 
-**Dependency note.** deck.gl 10 requires loaders.gl **5**, which merged
-packages (`@loaders.gl/mvt` → `@loaders.gl/tiles/mvt`, `@loaders.gl/geotiff` →
-`@loaders.gl/raster/geotiff`). Mixing loaders.gl 4.x in compiles but fails at
-runtime. `@loaders.gl/flatgeobuf` has no 5.x release, so the `flatgeobuf`
-package is used directly.
+**Dependency note.** The loaders.gl side wants **5**, which merged packages
+(`@loaders.gl/mvt` → `@loaders.gl/tiles/mvt`, `@loaders.gl/geotiff` →
+`@loaders.gl/raster/geotiff`); 4.x compiles in but fails at runtime.
+`@loaders.gl/flatgeobuf` has no 5.x release, so the `flatgeobuf` package is
+used directly.
+
+deck.gl itself is pinned to **9.4**, not 10, and the reason is the GPU COG
+path below. Three consequences, all deliberate:
+
+- **loaders.gl 4 vs 5.** deck.gl 9.4 declares a peer dependency on
+  `@loaders.gl/core` ^4.4.3. This project needs 5 for `@loaders.gl/raster`
+  and `@loaders.gl/tiles/mvt`, so `.npmrc` sets `legacy-peer-deps=true` and
+  deck.gl gets its own nested 4.4 for the image loading it does internally —
+  the only loaders.gl API it calls is `load`/`parse`, unchanged across the
+  major.
+- **MapLibre 6.** deck.gl 9's overlay is `MapboxOverlay` from
+  `@deck.gl/mapbox` (deck.gl 10's `@deck.gl/maplibre` and its
+  `MapLibreOverlay` do not exist at 9.4). `MapboxOverlay` reads
+  `map.transform`, which MapLibre 6 removed, so `applyMapDocument` installs a
+  read-only stand-in for it — the canvas height is all the overlay actually
+  needs, because MapLibre hands custom layers the real near and far planes in
+  `renderParameters`.
+- **Moving back to 10** means giving up the GPU COG path until
+  `@developmentseed/deck.gl-raster` supports luma.gl 10.
 
 ---
 
@@ -305,7 +324,7 @@ same applies to the Layer Object's `opacity`.
 | `pmtiles` raster | supported |
 | `xyz` raster and `mvt` | supported, including `servers`, `bounds`, `min`/`max_tile_zoom`; `scheme: tms` approximated by flipping the row |
 | `tilejson` | supported, vector and raster |
-| `cog` | **supported for EPSG:4326 and EPSG:3857 only** — see friction #7 |
+| `cog` | supported, **any CRS**, portrayed on the GPU; a portrayal the shader chain cannot reproduce exactly falls back to the CPU path, which is EPSG:4326/3857 only — see friction #7 |
 | `ogc-tiles` | supported for `WebMercatorQuad` only — see friction #8 |
 | `wms` | approximated — requests synthesised without reading GetCapabilities |
 | `wmts` | **unsupported** — see friction #9 |
@@ -316,6 +335,78 @@ same applies to the Layer Object's `opacity`.
 COG render parameters: `bidx`, `rescale`, `nodata`, `colormap_name`,
 `colormap` and `resampling` are honoured. `expression` and `color_formula` are
 **dropped** — see friction #7.
+
+### Two COG renderers
+
+A `cog` source is drawn by whichever of these can render the document's
+portrayal hints *exactly*. The choice is made once, when the source opens, and
+the reason is always a diagnostic.
+
+**The GPU path (default).** `@developmentseed/deck.gl-geotiff`'s `COGLayer`
+reads the file's own tiles at the overview level the camera asks for, and
+`@developmentseed/deck.gl-raster` warps each one into Web Mercator with an
+adaptive mesh. Portrayal is a chain of fragment-shader modules:
+
+| step | module | from |
+| --- | --- | --- |
+| band selection | `CompositeBands` | `bidx` — one single-channel texture per band, mapped onto RGB |
+| mask | `MaskTexture` | the file's own mask IFD |
+| transparency | `FilterNoDataVal` | `nodata`, or `GDAL_NODATA` |
+| stretch | `LinearRescale` | `rescale` |
+| colour | `Colormap` or `BlackIsZero` | `colormap_name`, or plain grey |
+
+`resampling` is not a step: it chooses the textures' magnification filter
+(`nearest` for `nearest`, linear otherwise).
+
+Values reach the shader through `*unorm` textures, so they arrive divided by
+the dtype's full scale. `rescale` and `nodata` are converted the same way —
+`rescale: [[0, 255]]` on a `uint16` band becomes `rescaleMin/Max` of
+`0 .. 255/65535`. That is the whole reason a rescale change is a uniform
+update and not a re-read.
+
+**The CPU path (fallback).** `cog.ts` — `@loaders.gl/raster` reads a Web
+Mercator window per tile and `colorize()` walks the pixels. It handles things
+the shader chain cannot, and it is what runs when:
+
+- the samples are signed or floating-point (only `*unorm` textures sample
+  through the `sampler2D` the modules inject);
+- `colormap` gives an explicit value → RGBA table, which is an exact integer
+  lookup that a 256-texel ramp would round;
+- no `rescale` is given for non-8-bit data, where the CPU default is a
+  *per-tile* min/max stretch that no uniform can express;
+- there is no WebGL2 context, or the GPU modules fail to load.
+
+Its own limit is unchanged: `GeoTIFFRasterSource` refuses to reproject, so the
+CPU path draws EPSG:4326 and EPSG:3857 only. A UTM COG that needs the CPU path
+for one of the reasons above is still skipped.
+
+`setCogGpuEnabled(false)` forces the CPU path for every `cog` source; the demo
+exposes it as `cngCogGpu(false)` on `window`, which is how the two were
+compared.
+
+### What differs between them
+
+Drawn side by side on an 8-bit EPSG:4326 COG with a `viridis` ramp, the colour
+is identical — same `buildLut` ramp, same rescale arithmetic, same nodata
+transparency — and the geometry is not:
+
+- **Reprojection.** The GPU path meshes and warps, so the result is correct
+  Web Mercator. The CPU path samples a latitude-linear grid and stretches it
+  onto the tile, which it already reports as `approximated`; at world zoom the
+  vertical error is plainly visible.
+- **Interpolation.** The GPU path magnifies with a linear texture filter
+  (nearest when `resampling: "nearest"`), so coastlines are smoother than the
+  CPU path's per-pixel sampling.
+- **Tiling.** `COGLayer` reads native tiles and overviews; the CPU path reads
+  a WebMercatorQuad window per tile. Tile boundaries therefore fall in
+  different places, and `resampling` no longer influences the *downsample*
+  choice on the GPU path, only magnification.
+
+**What the spike did not finish.** `renderTile` rebuilds uniforms on every
+render and never refetches, so the shader chain is ready for a live `rescale`
+edit. The plumbing above it is not: `applyMapDocument` re-resolves the source
+when the document changes, which reopens the COG. Making a `rescale` edit a
+uniform update end to end means diffing the source object, not the document.
 
 ### The `maplibre:` vendor extension
 
@@ -466,12 +557,15 @@ expressible as pixel math, and `colormap_name` should either carry a registry
 of definitions or be demoted below the explicit `colormap` object, which is
 unambiguous.
 
-Also: a COG's CRS is not in the document, and reprojection is not free.
-`@loaders.gl/raster` refuses to reproject at all, so a UTM COG — which is most
-of them — cannot be drawn by this client even though it reads perfectly. The
-document gives a reader no way to know that before fetching 16 KB of header.
-A `proj:code`-style hint on `cog` sources would let a client skip a layer it
-cannot draw without a round trip.
+Also: a COG's CRS is not in the document, and reprojection is not free. The
+GPU path now reprojects any CRS the file declares, so the UTM scenes that are
+most of the world's COGs do draw — but only because this client took on a
+mesh-based reprojector and a worker-based GeoTIFF reader to do it. The CPU
+fallback still refuses, and a client that reasonably decides not to carry that
+machinery is in the same position as before: it must fetch 16 KB of header to
+learn it cannot draw the layer. A `proj:code`-style hint on `cog` sources would
+let any client decide before the round trip, and would also let a document say
+which of its alternates is the already-reprojected one.
 
 **8. `ogc-tiles` says "its JSON carries the URL template" without saying
 where.** (Source Object.) OGC API — Tiles puts the template on a link, but the
@@ -591,9 +685,10 @@ src/
     alternates.ts       delivery choice
     features.ts         geojson / flatgeobuf / geoparquet
     tiles.ts            pmtiles / xyz / tilejson / ogc-tiles / wms / wmts
-    cog.ts              client-side COG
+    cog.ts              client-side COG, CPU colorize (the fallback)
+    cog-gpu.ts          client-side COG on the GPU (the default)
     colormaps.ts        colormap_name ramps
-test/                   152 tests, no WebGL needed
+test/                   202 tests, no WebGL needed
 demo/                   the demo page and its map documents
 ```
 
