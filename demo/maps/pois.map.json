@@ -1,0 +1,114 @@
+{
+  "map_version": "0.1.0",
+  "type": "Map",
+  "id": "overture-pois-paris",
+  "title": "Overture places, Paris",
+  "description": "A vector PMTiles archive drawn entirely by deck.gl. The style exercises `match` on a string property, an `interpolate` over `[\"zoom\"]`, a `filter`, and a text symbol layer — the four constructs that separate a MapLibre renderer from an accessor-based one.",
+  "attribution": "\u00a9 Overture Maps Foundation, via Protomaps sample datasets",
+  "license": "ODbL-1.0",
+  "view": {
+    "center": [2.3412, 48.8566],
+    "zoom": 14
+  },
+  "basemap": {
+    "id": "basemap",
+    "title": "OpenFreeMap Liberty",
+    "source": {
+      "type": "maplibre-style",
+      "href": "https://tiles.openfreemap.org/styles/liberty"
+    }
+  },
+  "layers": [
+    {
+      "id": "places",
+      "title": "Places",
+      "attribution": "\u00a9 Overture Maps Foundation",
+      "bbox": [-180, -85, 180, 85],
+      "source": {
+        "type": "pmtiles",
+        "href": "https://r2-public.protomaps.com/protomaps-sample-datasets/overture-pois.pmtiles",
+        "data_type": "vector",
+        "source_layers": ["pois"]
+      },
+      "style": {
+        "layers": [
+          {
+            "id": "dots",
+            "type": "circle",
+            "source-layer": "pois",
+            "paint": {
+              "circle-color": [
+                "match",
+                ["get", "category_main"],
+                ["restaurant", "french_restaurant", "italian_restaurant", "pizza_restaurant"],
+                "#d9664e",
+                ["cafe", "coffee_shop", "bakery"],
+                "#b8860b",
+                ["bar", "pub", "nightlife"],
+                "#7b4bb3",
+                ["hotel", "accommodation"],
+                "#2f7fb3",
+                "#6b7280"
+              ],
+              "circle-radius": [
+                "interpolate",
+                ["exponential", 1.6],
+                ["zoom"],
+                10,
+                1.5,
+                14,
+                4,
+                18,
+                11
+              ],
+              "circle-stroke-color": "#ffffff",
+              "circle-stroke-width": [
+                "interpolate",
+                ["linear"],
+                ["zoom"],
+                12,
+                0,
+                15,
+                1.2
+              ],
+              "circle-opacity": 0.9
+            }
+          },
+          {
+            "id": "labels",
+            "type": "symbol",
+            "source-layer": "pois",
+            "minzoom": 16,
+            "filter": [">=", ["get", "round(confidence, 2)"], 0.9],
+            "layout": {
+              "text-field": ["get", "category_main"],
+              "text-size": 11,
+              "text-anchor": "top",
+              "text-offset": [0, 0.9],
+              "text-font": ["Noto Sans Regular"]
+            },
+            "paint": {
+              "text-color": "#1f2937",
+              "text-halo-color": "#ffffff",
+              "text-halo-width": 1.5
+            }
+          }
+        ]
+      },
+      "popup": {
+        "attributes": ["category_main", "round(confidence, 2)", "layerName"]
+      },
+      "legend": {
+        "title": "Category",
+        "field": "category_main",
+        "entries": [
+          { "label": "Restaurant", "symbol": { "type": "circle", "color": "#d9664e", "radius": 5, "outline": "#ffffff" } },
+          { "label": "Cafe / bakery", "symbol": { "type": "circle", "color": "#b8860b", "radius": 5, "outline": "#ffffff" } },
+          { "label": "Bar / nightlife", "symbol": { "type": "circle", "color": "#7b4bb3", "radius": 5, "outline": "#ffffff" } },
+          { "label": "Accommodation", "symbol": { "type": "circle", "color": "#2f7fb3", "radius": 5, "outline": "#ffffff" } },
+          { "label": "Other", "symbol": { "type": "circle", "color": "#6b7280", "radius": 5, "outline": "#ffffff" } }
+        ]
+      }
+    }
+  ]
+}

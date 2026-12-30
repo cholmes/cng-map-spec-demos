@@ -1,0 +1,299 @@
+/**
+ * Demo harness.
+ *
+ * Deliberately thin: it loads a map document, hands it to `applyMapDocument`,
+ * and then shows what the library decided — the layer switcher, the legends,
+ * and above all the diagnostics, which are the point of the exercise.
+ */
+
+import { Map as MapLibreMap, setWorkerUrl } from 'maplibre-gl';
+import maplibreWorkerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url';
+import 'maplibre-gl/dist/maplibre-gl.css';
+
+import { applyMapDocument, renderLegend, legendFromStyle } from '../src/index.js';
+import type { CngMap, Diagnostic, Legend, PopupContent } from '../src/index.js';
+
+setWorkerUrl(maplibreWorkerUrl);
+
+interface DemoEntry {
+  id: string;
+  label: string;
+  url: string;
+  note?: string;
+}
+
+const DOCS: DemoEntry[] = [
+  {
+    id: 'pois',
+    label: 'Overture places, Paris (PMTiles vector)',
+    url: './maps/pois.map.json'
+  },
+  {
+    id: 'counties',
+    label: 'US counties (FlatGeobuf, exclusive group)',
+    url: './maps/counties.map.json'
+  },
+  {
+    id: 'cog',
+    label: 'A COG, rendered client-side',
+    url: './maps/cog.map.json'
+  },
+  {
+    id: 'alternates',
+    label: 'Alternates, slots and a raster overlay',
+    url: './maps/alternates.map.json'
+  },
+  {
+    id: 'spec-simple',
+    label: 'Spec example: simple.map.json',
+    url: './maps/spec-simple.map.json',
+    note: 'Verbatim from the spec. Its hrefs are example.com placeholders, so the interesting output is the diagnostics: a skipped layer, not a failed map.'
+  },
+  {
+    id: 'spec-remix',
+    label: 'Spec example: remix.map.json',
+    url: './maps/spec-remix.map.json',
+    note: 'Verbatim from the spec. Exercises extent limits, an exclusive group, COG and GeoParquet layers against placeholder hosts.'
+  },
+  {
+    id: 'spec-maplibre-extension',
+    label: 'Spec example: maplibre-extension.map.json',
+    url: './maps/spec-maplibre-extension.map.json',
+    note: 'Verbatim from the spec. The basemap really is MapLibre here, so terrain, sky and light apply — but deck.gl overlays do not drape over terrain and the globe projection breaks camera registration.'
+  }
+];
+
+const KINDS: Array<Diagnostic['kind']> = ['unsupported', 'dropped', 'approximated', 'info'];
+
+const $ = <T extends HTMLElement>(id: string): T => document.getElementById(id) as T;
+
+const docSelect = $<HTMLSelectElement>('doc-select');
+const modeSelect = $<HTMLSelectElement>('mode-select');
+const descriptionEl = $<HTMLParagraphElement>('doc-description');
+const layersEl = $<HTMLDivElement>('layers');
+const legendEl = $<HTMLDivElement>('legend');
+const legendSection = $<HTMLElement>('legend-section');
+const diagnosticsEl = $<HTMLDivElement>('diagnostics');
+const diagFiltersEl = $<HTMLDivElement>('diag-filters');
+const diagCountsEl = $<HTMLSpanElement>('diag-counts');
+const attributionEl = $<HTMLParagraphElement>('attribution');
+const popupEl = $<HTMLDivElement>('popup');
+const statusEl = $<HTMLDivElement>('status');
+
+for (const d of DOCS) {
+  const option = document.createElement('option');
+  option.value = d.id;
+  option.textContent = d.label;
+  docSelect.append(option);
+}
+
+const map = new MapLibreMap({
+  container: 'map',
+  style: { version: 8, sources: {}, layers: [] },
+  center: [0, 20],
+  zoom: 1.5,
+  attributionControl: { compact: true },
+  // MapLibre asks for a context without antialiasing, which an interleaved
+  // deck.gl then shares. Asking for it here is the alternative to setting
+  // lineAntialiasing on every layer.
+  canvasContextAttributes: { antialias: true }
+});
+
+let current: CngMap | null = null;
+const hidden = new Set<Diagnostic['kind']>();
+/** Serialises loads: switching document and mode fires two changes at once. */
+let pending: Promise<void> = Promise.resolve();
+let generation = 0;
+
+function escapeHtml(s: unknown): string {
+  return String(s ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+}
+
+function renderDiagnostics(diagnostics: Diagnostic[]): void {
+  const counts = KINDS.map((k) => ({
+    kind: k,
+    n: diagnostics.filter((d) => d.kind === k).length
+  }));
+  diagCountsEl.textContent = `${diagnostics.length} total`;
+
+  diagFiltersEl.replaceChildren(
+    ...counts.map(({ kind, n }) => {
+      const b = document.createElement('button');
+      b.className = 'chip';
+      b.textContent = `${kind} ${n}`;
+      b.setAttribute('aria-pressed', String(!hidden.has(kind)));
+      b.onclick = () => {
+        if (hidden.has(kind)) hidden.delete(kind);
+        else hidden.add(kind);
+        renderDiagnostics(diagnostics);
+      };
+      return b;
+    })
+  );
+
+  const shown = diagnostics.filter((d) => !hidden.has(d.kind));
+  diagnosticsEl.innerHTML =
+    shown.length === 0
+      ? '<p class="hint">Nothing to report.</p>'
+      : shown
+          .map(
+            (d) =>
+              `<div class="diag ${d.kind}">
+                 <div class="head"><span>${escapeHtml(d.kind)}</span>
+                 <code>${escapeHtml(d.scope)}</code><code>${escapeHtml(d.construct)}</code></div>
+                 <div class="msg">${escapeHtml(d.message)}</div>
+               </div>`
+          )
+          .join('');
+}
+
+function renderSwitcher(cng: CngMap): void {
+  const { groups, entries } = cng.switcher();
+  const parts: HTMLElement[] = [];
+
+  const row = (entry: (typeof entries)[number]): HTMLElement => {
+    const div = document.createElement('div');
+    div.className = `layer-row${entry.renderable ? '' : ' unrenderable'}`;
+    const input = document.createElement('input');
+    input.type = 'checkbox';
+    input.checked = entry.visible;
+    input.disabled = !entry.renderable;
+    input.id = `chk-${entry.id}`;
+    input.onchange = () => {
+      cng.setLayerVisible(entry.id, input.checked);
+      renderSwitcher(cng);
+      renderLegends(cng);
+    };
+    const label = document.createElement('label');
+    label.htmlFor = input.id;
+    const zoomWindow =
+      entry.layer.minzoom !== undefined || entry.layer.maxzoom !== undefined
+        ? ` · z${entry.layer.minzoom ?? 0}–${entry.layer.maxzoom ?? 24}`
+        : '';
+    label.innerHTML =
+      `${escapeHtml(entry.title)}<span class="meta">${escapeHtml(entry.layer.source.type)}` +
+      `${entry.layer.slot ? ` · ${escapeHtml(entry.layer.slot)}` : ''}${zoomWindow}` +
+      `${entry.renderable ? '' : ' · skipped'}</span>`;
+    div.append(input, label);
+    return div;
+  };
+
+  // Switcher order: groups in `groups` order, then ungrouped layers, top-most
+  // first (the conventional reading of step 5).
+  for (const g of groups) {
+    const members = entries.filter((e) => e.group === g.id);
+    if (members.length === 0) continue;
+    const h = document.createElement('div');
+    h.className = 'group-title';
+    h.innerHTML = `${escapeHtml(g.title ?? g.id)} <span class="mode">${escapeHtml(
+      g.visibility_mode ?? 'independent'
+    )}</span>`;
+    parts.push(h, ...members.reverse().map(row));
+  }
+  const ungrouped = entries.filter((e) => !e.group);
+  parts.push(...ungrouped.reverse().map(row));
+  layersEl.replaceChildren(...parts);
+
+  const attributions = [
+    cng.doc.attribution,
+    ...entries.filter((e) => e.visible && e.renderable).map((e) => e.attribution)
+  ].filter(Boolean);
+  attributionEl.textContent = [...new Set(attributions)].join(' · ');
+}
+
+function renderLegends(cng: CngMap): void {
+  const chunks: string[] = [];
+  // "clients show this first, then the legends of visible layers".
+  if (cng.doc.legend) chunks.push(renderLegend(cng.doc.legend as Legend));
+  for (const entry of cng.switcher().entries) {
+    if (!entry.visible || !entry.renderable) continue;
+    if (entry.layer.legend) chunks.push(renderLegend(entry.layer.legend as Legend));
+  }
+  legendSection.hidden = chunks.length === 0;
+  legendEl.innerHTML = chunks.join('');
+}
+
+function showPopup(popup: PopupContent | null): void {
+  if (!popup) {
+    popupEl.hidden = true;
+    return;
+  }
+  popupEl.hidden = false;
+  popupEl.innerHTML =
+    `<button aria-label="Close">×</button><h3>${escapeHtml(
+      popup.layer.title ?? popup.layer.id
+    )}</h3><table>` +
+    popup.rows
+      .map(
+        ([name, value]) =>
+          `<tr><th>${escapeHtml(name)}</th><td>${
+            value === undefined ? '<em style="opacity:.5">absent</em>' : escapeHtml(value)
+          }</td></tr>`
+      )
+      .join('') +
+    '</table>';
+  popupEl.querySelector('button')!.onclick = () => {
+    popupEl.hidden = true;
+  };
+}
+
+function load(): Promise<void> {
+  const mine = ++generation;
+  pending = pending.then(() => (mine === generation ? loadNow() : undefined));
+  return pending;
+}
+
+async function loadNow(): Promise<void> {
+  const entry = DOCS.find((d) => d.id === docSelect.value) ?? DOCS[0]!;
+  const interleaved = modeSelect.value === 'interleaved';
+  statusEl.textContent = `Loading ${entry.label}…`;
+  popupEl.hidden = true;
+
+  current?.destroy();
+  current = null;
+
+  try {
+    const cng = await applyMapDocument(map, new URL(entry.url, location.href).toString(), {
+      interleaved,
+      onPopup: showPopup,
+      onDiagnostics: renderDiagnostics
+    });
+    current = cng;
+
+    const parts = [cng.doc.description, entry.note].filter(Boolean);
+    descriptionEl.innerHTML = parts.map((p) => escapeHtml(p)).join('<br><br>');
+
+    // Offer a derived legend for any layer that authored none, which is the
+    // cheapest way to see how little a client can infer from a style alone.
+    renderSwitcher(cng);
+    renderLegends(cng);
+    const derived = cng
+      .switcher()
+      .entries.filter((e) => e.visible && e.renderable && !e.layer.legend);
+    if (derived.length > 0) {
+      const extra = derived
+        .map((e) => {
+          const l = legendFromStyle(e.layer, []);
+          return l ? renderLegend(l) : '';
+        })
+        .filter(Boolean)
+        .join('');
+      if (extra) legendEl.insertAdjacentHTML('beforeend', extra);
+    }
+
+    renderDiagnostics(cng.diagnostics);
+    statusEl.textContent = `${entry.label} · ${interleaved ? 'interleaved' : 'overlaid'}`;
+  } catch (err) {
+    statusEl.textContent = 'Failed to load';
+    diagnosticsEl.innerHTML = `<div class="diag unsupported"><div class="msg">${escapeHtml(
+      err instanceof Error ? err.message : String(err)
+    )}</div></div>`;
+  }
+}
+
+docSelect.onchange = () => void load();
+modeSelect.onchange = () => void load();
+
+map.once('load', () => {
+  void load();
+});

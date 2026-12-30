@@ -1,0 +1,53 @@
+{
+  "name": "cng-map-deckgl",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "A deck.gl implementation of the Cloud-Native Map specification: MapLibre GL draws the basemap, deck.gl draws every overlay.",
+  "license": "Apache-2.0",
+  "main": "./dist/cng-map-deckgl.js",
+  "module": "./dist/cng-map-deckgl.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/cng-map-deckgl.js"
+    }
+  },
+  "files": [
+    "dist",
+    "README.md"
+  ],
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc -p tsconfig.build.json && vite build",
+    "build:demo": "vite build --config vite.demo.config.ts",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run --config vitest.config.ts",
+    "test:watch": "vitest --config vitest.config.ts",
+    "check": "npm run typecheck && npm run test && npm run build"
+  },
+  "dependencies": {
+    "@deck.gl/aggregation-layers": "^10.0.0",
+    "@deck.gl/core": "^10.0.0",
+    "@deck.gl/extensions": "^10.0.0",
+    "@deck.gl/geo-layers": "^10.0.0",
+    "@deck.gl/layers": "^10.0.0",
+    "@deck.gl/maplibre": "^10.0.0",
+    "@loaders.gl/core": "^5.0.11",
+    "@loaders.gl/raster": "^5.0.11",
+    "@loaders.gl/tiles": "^5.0.11",
+    "flatgeobuf": "^4.8.0",
+    "hyparquet": "^1.35.3",
+    "hyparquet-compressors": "^1.1.1",
+    "maplibre-gl": "^6.23.1",
+    "pmtiles": "^4.5.0"
+  },
+  "devDependencies": {
+    "@types/geojson": "^7946.0.16",
+    "typescript": "^5.9.3",
+    "vite": "^7.3.1",
+    "vite-plugin-dts": "^4.5.4",
+    "vitest": "^3.2.4"
+  }
+}

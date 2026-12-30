@@ -1,0 +1,198 @@
+{
+  "map_version": "0.1.0",
+  "type": "Map",
+  "id": "flood-analysis-2026-remix",
+  "title": "River flooding, August 2026 (annotated remix)",
+  "description": "Fork of the original flood map with field boundaries added and a different basemap.",
+  "attribution": "Composed by Example Org",
+  "license": "CC-BY-4.0",
+  "created": "2026-12-30T12:00:00Z",
+  "updated": "2026-12-30T15:30:00Z",
+  "view": {
+    "center": [
+      9.75,
+      48.2
+    ],
+    "zoom": 10
+  },
+  "extent": {
+    "bbox": [
+      9.0,
+      47.7,
+      10.5,
+      48.7
+    ],
+    "minzoom": 7,
+    "maxzoom": 16
+  },
+  "projection": "EPSG:3857",
+  "basemap": {
+    "id": "basemap",
+    "title": "Satellite",
+    "source": {
+      "type": "xyz",
+      "href": "https://tiles.example.com/satellite/{z}/{x}/{y}.webp",
+      "format": "webp",
+      "max_tile_zoom": 18
+    },
+    "attribution": "\u00a9 Example Imagery"
+  },
+  "groups": [
+    {
+      "id": "flood",
+      "title": "Flood extent",
+      "visibility_mode": "exclusive"
+    }
+  ],
+  "layers": [
+    {
+      "id": "flood-aug-15",
+      "title": "Flood extent, Aug 15",
+      "group": "flood",
+      "source": {
+        "type": "cog",
+        "href": "https://data.example.com/flood/2026-08-15/extent.tif",
+        "rescale": [
+          [
+            0,
+            1
+          ]
+        ],
+        "colormap_name": "blues",
+        "nodata": 0,
+        "bidx": [
+          1
+        ]
+      },
+      "opacity": 0.7,
+      "provenance": {
+        "href": "https://catalog.example.com/collections/flood-2026/items/2026-08-15",
+        "asset": "extent"
+      },
+      "bbox": [
+        9.0,
+        47.7,
+        10.5,
+        48.7
+      ]
+    },
+    {
+      "id": "flood-aug-22",
+      "title": "Flood extent, Aug 22",
+      "group": "flood",
+      "visible": false,
+      "source": {
+        "type": "cog",
+        "href": "https://data.example.com/flood/2026-08-22/extent.tif",
+        "rescale": [
+          [
+            0,
+            1
+          ]
+        ],
+        "colormap_name": "blues",
+        "nodata": 0,
+        "bidx": [
+          1
+        ]
+      },
+      "opacity": 0.7,
+      "provenance": {
+        "href": "https://catalog.example.com/collections/flood-2026/items/2026-08-22",
+        "asset": "extent"
+      },
+      "bbox": [
+        9.0,
+        47.7,
+        10.5,
+        48.7
+      ]
+    },
+    {
+      "id": "fields",
+      "title": "Field boundaries",
+      "attribution": "\u00a9 Example Cadastre",
+      "source": {
+        "type": "geoparquet",
+        "href": "https://data.example.com/fields/fields.parquet"
+      },
+      "style": {
+        "href": "https://catalog.example.com/collections/fields/styles/outline.json"
+      },
+      "minzoom": 11,
+      "popup": {
+        "attributes": [
+          "crop",
+          "area_ha"
+        ]
+      },
+      "provenance": {
+        "href": "https://catalog.example.com/collections/fields",
+        "asset": "data"
+      },
+      "bbox": [
+        9.0,
+        47.7,
+        10.5,
+        48.7
+      ]
+    }
+  ],
+  "legend": {
+    "title": "Flood depth",
+    "entries": [
+      {
+        "label": "Shallow \u2192 deep",
+        "symbol": {
+          "type": "gradient",
+          "stops": [
+            {
+              "color": "#deebf7",
+              "value": 0
+            },
+            {
+              "color": "#08519c",
+              "value": 1
+            }
+          ]
+        }
+      },
+      {
+        "label": "Field boundary",
+        "symbol": {
+          "type": "line",
+          "color": "#f2c200",
+          "width": 2
+        }
+      }
+    ]
+  },
+  "links": [
+    {
+      "href": "https://maps.example.com/flood-analysis-2026-remix.map.json",
+      "rel": "self",
+      "type": "application/json"
+    },
+    {
+      "href": "https://maps.example.com/flood-analysis-2026.map.json",
+      "rel": "derived_from",
+      "type": "application/json",
+      "title": "River flooding, August 2026"
+    },
+    {
+      "href": "https://catalog.example.com/collections/flood-2026",
+      "rel": "uses",
+      "title": "Flood extents 2026"
+    },
+    {
+      "href": "https://catalog.example.com/collections/fields",
+      "rel": "uses",
+      "title": "Field boundaries"
+    },
+    {
+      "href": "https://maps.example.com/thumbs/flood-analysis-2026-remix.png",
+      "rel": "thumbnail",
+      "type": "image/png"
+    }
+  ]
+}
