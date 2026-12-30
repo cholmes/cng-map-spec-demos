@@ -10,6 +10,7 @@ import {
   blankMap,
   buildRenderPlan,
   forkMap,
+  isSuspectThumbnail,
   layerForLocalFile,
   linkRel,
   localWarning,
@@ -526,7 +527,11 @@ async function refreshThumbnail(): Promise<void> {
   // "editors that save a map SHOULD refresh it"
   if (!session || !engine) return;
   const thumbnail = await engine.captureThumbnail();
-  if (thumbnail) session.doc.thumbnail = thumbnail;
+  if (thumbnail && !isSuspectThumbnail(thumbnail)) session.doc.thumbnail = thumbnail;
+  // A capture that failed never overwrites a picture — but a stored picture
+  // that is itself a failed capture is dropped, so the gallery sketches the
+  // extent instead of showing a blank.
+  else if (isSuspectThumbnail(session.doc.thumbnail)) delete session.doc.thumbnail;
 }
 
 function saveCurrent(): void {
@@ -544,11 +549,13 @@ function saveCurrent(): void {
   if (status) status.textContent = 'saved';
   toast('Saved.');
   // The picture costs a frame and a re-encode, so it is taken after the save
-  // has already landed: a slow thumbnail never delays the save itself.
+  // has already landed: a slow thumbnail never delays the save itself. The
+  // view is rebuilt only once the capture is done — rebuilding first tears the
+  // map's canvas out of the document, and a torn-out canvas photographs blank.
   void refreshThumbnail().then(() => {
-    if (doc.thumbnail) saveMap(doc, retrievedFrom);
+    saveMap(doc, retrievedFrom);
+    if (session?.doc === doc) openMapView();
   });
-  openMapView();
 }
 
 async function forkCurrent(): Promise<void> {

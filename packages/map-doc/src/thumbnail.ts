@@ -22,6 +22,17 @@ export const THUMBNAIL_WIDTH = 320;
 export const THUMBNAIL_HEIGHT = 200;
 export const THUMBNAIL_MAX_BYTES = 60_000;
 
+/**
+ * The shortest data URI a real map picture plausibly encodes to. A capture
+ * taken from a detached or not-yet-rendered canvas is an almost-flat field of
+ * one colour, and flat fields compress to a few hundred bytes; a map with
+ * tiles on it never does. Anything under this is treated as a failed capture.
+ */
+export const THUMBNAIL_MIN_BYTES = 2_000;
+
+/** The smallest canvas worth reading: below this the map cannot be on it. */
+const MIN_SOURCE_SIZE = 32;
+
 const MIME_ORDER = ['image/webp', 'image/jpeg'];
 
 /**
@@ -33,6 +44,7 @@ export function canvasToThumbnail(canvas: HTMLCanvasElement, options: ThumbnailO
   const width = options.width ?? THUMBNAIL_WIDTH;
   const height = options.height ?? Math.round((width * (canvas.height || 2)) / (canvas.width || 3));
   const maxBytes = options.maxBytes ?? THUMBNAIL_MAX_BYTES;
+  if (canvas.width < MIN_SOURCE_SIZE || canvas.height < MIN_SOURCE_SIZE) return undefined;
 
   const scratch = document.createElement('canvas');
   scratch.width = width;
@@ -73,3 +85,11 @@ export function canvasToThumbnail(canvas: HTMLCanvasElement, options: ThumbnailO
 
 /** True when a thumbnail string is a data URI rather than something fetchable. */
 export const isDataThumbnail = (thumbnail: string | undefined): boolean => typeof thumbnail === 'string' && thumbnail.startsWith('data:');
+
+/**
+ * True when a data-URI thumbnail is too small to be a picture of a map: the
+ * mark of a capture taken before the map rendered, or from a torn-down canvas.
+ * A fetchable URL is never suspect — its bytes are not in the string.
+ */
+export const isSuspectThumbnail = (thumbnail: string | undefined): boolean =>
+  isDataThumbnail(thumbnail) && (thumbnail as string).length < THUMBNAIL_MIN_BYTES;

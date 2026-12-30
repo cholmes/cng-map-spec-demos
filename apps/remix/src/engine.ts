@@ -463,13 +463,25 @@ export class MapEngine {
         setTimeout(done, 4000);
       });
     }
-    // One more frame, so anything added since the last idle is in the buffer.
-    this.map.triggerRepaint();
-    await new Promise<void>((resolve) => {
-      this.map.once('render', () => resolve());
-      setTimeout(resolve, 500);
+    // Read inside a render callback, one more frame on: the buffer is full
+    // there by contract, and anything added since the last idle is in it.
+    return new Promise<string | undefined>((resolve) => {
+      let settled = false;
+      const finish = (): void => {
+        if (settled) return;
+        settled = true;
+        const canvas = this.map.getCanvas();
+        // A map whose container was torn down meanwhile has nothing to show.
+        if (!canvas.isConnected) {
+          resolve(undefined);
+          return;
+        }
+        resolve(canvasToThumbnail(canvas, { width: THUMBNAIL_WIDTH, height: THUMBNAIL_HEIGHT, ...options }));
+      };
+      this.map.once('render', finish);
+      setTimeout(finish, 500);
+      this.map.triggerRepaint();
     });
-    return canvasToThumbnail(this.map.getCanvas(), { width: THUMBNAIL_WIDTH, height: THUMBNAIL_HEIGHT, ...options });
   }
 
   /** Which delivery of a layer is actually drawn, once it has been added. */

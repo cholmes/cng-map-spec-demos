@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { absolutizeMap, isDataThumbnail, mapToStacItem, unresolvedReferences, validateMapDocument } from '../src/index.ts';
+import { absolutizeMap, isDataThumbnail, isSuspectThumbnail, mapToStacItem, THUMBNAIL_MIN_BYTES, unresolvedReferences, validateMapDocument } from '../src/index.ts';
 import type { MapDocument } from '../src/index.ts';
 
 const TINY = 'data:image/webp;base64,UklGRhQAAABXRUJQVlA4TAcAAAAvAAAAAA==';
@@ -61,4 +61,14 @@ test('isDataThumbnail tells the two apart', () => {
   assert.equal(isDataThumbnail(TINY), true);
   assert.equal(isDataThumbnail('https://maps.example.com/t.webp'), false);
   assert.equal(isDataThumbnail(undefined), false);
+});
+
+test('a near-blank data URI is suspect; a real one is not', () => {
+  assert.equal(isSuspectThumbnail(TINY), true);
+  assert.equal(isSuspectThumbnail(`data:image/webp;base64,${'A'.repeat(THUMBNAIL_MIN_BYTES)}`), false);
+});
+
+test('a fetchable URL and a missing thumbnail are never suspect', () => {
+  assert.equal(isSuspectThumbnail('https://maps.example.com/t.webp'), false);
+  assert.equal(isSuspectThumbnail(undefined), false);
 });

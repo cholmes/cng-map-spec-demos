@@ -144,7 +144,7 @@ a { color: var(--accent); }
   flex: 1;
 }
 .card-open:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
-.card-thumb { display: block; width: 100%; height: 104px; background: #eef1f4; border-bottom: 1px solid var(--line-soft); }
+.card-thumb { display: block; width: 100%; height: 104px; object-fit: cover; background: #eef1f4; border-bottom: 1px solid var(--line-soft); }
 .card-body { padding: 12px 14px 4px; }
 .card-title { font-size: 15px; margin-bottom: 4px; }
 .card-desc {

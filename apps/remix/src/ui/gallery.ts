@@ -2,7 +2,7 @@
 // what the app opens with — bundled samples and whatever is in this browser,
 // side by side, each one openable and forkable.
 
-import { effectiveBBox, type MapDocument } from '@cng-map-remix/map-doc';
+import { effectiveBBox, isSuspectThumbnail, type MapDocument } from '@cng-map-remix/map-doc';
 import type { GalleryEntry } from '../store.ts';
 import { h } from '../dom.ts';
 
@@ -22,7 +22,9 @@ const SWATCHES = ['#2b6cb0', '#c05621', '#2f855a', '#6b46c1', '#b83280', '#27674
  * absent" — and otherwise the abstract extent sketch below.
  */
 function preview(doc: MapDocument, index: number): Element {
-  if (typeof doc.thumbnail === 'string' && doc.thumbnail !== '') {
+  // A stored picture that is itself a failed capture (an old bug wrote some)
+  // sketches the extent instead: a blank is worse than an abstraction.
+  if (typeof doc.thumbnail === 'string' && doc.thumbnail !== '' && !isSuspectThumbnail(doc.thumbnail)) {
     const img = h('img', {
       class: 'card-thumb',
       src: doc.thumbnail,
