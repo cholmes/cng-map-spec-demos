@@ -1,0 +1,28 @@
+{
+  "name": "@cng-map-remix/remix",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc -p tsconfig.json --noEmit && vite build",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "@cng-map-remix/map-doc": "*",
+    "@cngeo/geocoder-core": "^0.5.0",
+    "@cngeo/maplibre": "^0.5.0",
+    "@cngeo/spec": "^0.5.0",
+    "@cngeo/stac": "^0.5.0",
+    "flatgeobuf": "^4.8.0",
+    "hyparquet": "^1.35.3",
+    "hyparquet-compressors": "^1.1.5",
+    "maplibre-gl": "^5.24.2",
+    "pmtiles": "^4.5.0"
+  },
+  "devDependencies": {
+    "typescript": "^5.9.3",
+    "vite": "^8.4.6"
+  }
+}

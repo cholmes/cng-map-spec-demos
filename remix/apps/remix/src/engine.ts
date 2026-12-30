@@ -1,0 +1,589 @@
+// The map engine: the spec's "Rendering a map document" algorithm, run.
+//
+// Step 1 (basemap + label boundary) builds the MapLibre style. Steps 2–3
+// (overlays, slots, groups) are two LayerManagers — one anchored below the
+// label boundary, one above everything — fed from the render plan. Steps 4–5
+// (camera, limits, UI) are the engine's own.
+//
+// Two LayerManagers rather than one because a manager has exactly one anchor,
+// and the spec has two slots. A sentinel style layer is inserted AT the label
+// boundary so the two stacks can never interleave, even on a basemap with no
+// symbol layer at all (where "below the labels" and "above the labels" would
+// otherwise both mean "on top").
+
+import maplibregl, { type Map as MapLibreMap, type StyleSpecification } from 'maplibre-gl';
+import { Protocol } from 'pmtiles';
+import { LayerManager, type LayerEntry } from '@cngeo/maplibre';
+import {
+  buildRenderPlan,
+  canvasToThumbnail,
+  labelBoundary,
+  layerAsDelivered,
+  THUMBNAIL_HEIGHT,
+  THUMBNAIL_WIDTH,
+  type ThumbnailOptions,
+  type Delivery,
+  type SourceType,
+  mergeGlyphs,
+  mergeSprites,
+  type Layer,
+  type MapDocument,
+  type PlanEntry,
+  type RenderPlan,
+  type SpriteRef,
+  type StyleLayer,
+  type Unknown,
+} from '@cng-map-remix/map-doc';
+import { cngMapRenderer, paletteColor, providePayload, revokePayload, type CngPayload } from './renderer.ts';
+
+export const LABEL_BOUNDARY_ID = 'cngmap-label-boundary';
+const BOUNDARY_SOURCE = 'cngmap-label-boundary-src';
+const FALLBACK_GLYPHS = 'https://tiles.portolan-sdi.org/basemaps/fonts/{fontstack}/{range}.pbf';
+
+/**
+ * Every source type this client can draw. A type missing here is why an
+ * `alternates` entry would be taken instead — and why a layer with no usable
+ * delivery says so rather than failing quietly.
+ */
+const DRAWABLE: readonly SourceType[] = [
+  'pmtiles',
+  'tilejson',
+  'xyz',
+  'ogc-tiles',
+  'cog',
+  'geojson',
+  'geoparquet',
+  'flatgeobuf',
+  'wms',
+  'wmts',
+  'maplibre-style',
+];
+const SUPPORTED_DELIVERY = (type: SourceType): boolean => DRAWABLE.includes(type);
+
+/** maplibre-gl's own type is stricter than the declaration @cngeo needs. */
+const addProtocol = maplibregl.addProtocol as unknown as (name: string, handler: unknown) => void;
+
+let protocolRegistered = false;
+function registerPmtiles(): void {
+  if (protocolRegistered) return;
+  const protocol = new Protocol();
+  maplibregl.addProtocol('pmtiles', protocol.tile);
+  protocolRegistered = true;
+}
+
+/** A cache of fetched stylesheets, shared across layers and reloads. */
+const STYLE_CACHE = new Map<string, Promise<Unknown>>();
+
+export async function fetchStyleDoc(url: string): Promise<Unknown> {
+  let pending = STYLE_CACHE.get(url);
+  if (!pending) {
+    pending = (async () => {
+      const response = await fetch(url);
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      return (await response.json()) as Unknown;
+    })();
+    STYLE_CACHE.set(url, pending);
+  }
+  return pending;
+}
+
+export interface LayerStatus {
+  id: string;
+  status: 'loading' | 'ready' | 'error';
+  message?: string;
+  featureCount?: number;
+  bbox?: [number, number, number, number];
+  /** The style layers the layer actually bound, for the style editor. */
+  styleLayers?: StyleLayer[];
+  /** The delivery drawn, when it is not the canonical source. */
+  delivery?: Delivery;
+}
+
+export interface EngineEvents {
+  onStatus?: (statuses: Map<string, LayerStatus>) => void;
+  onWarnings?: (warnings: string[]) => void;
+  onViewChange?: (view: { center: [number, number]; zoom: number; bearing: number; pitch: number }) => void;
+  onFeatureClick?: (layer: Layer, properties: Record<string, unknown>, lngLat: [number, number]) => void;
+}
+
+let engineSeq = 0;
+
+export class MapEngine {
+  readonly map: MapLibreMap;
+  private readonly seq = ++engineSeq;
+  private readonly payloadKeys = new Set<string>();
+  private below: LayerManager | null = null;
+  private above: LayerManager | null = null;
+  private plan: RenderPlan | null = null;
+  private doc: MapDocument | null = null;
+  private readonly statuses = new Map<string, LayerStatus>();
+  private readonly events: EngineEvents;
+  private styleEpoch = 0;
+  /** Layer ids whose effective visibility the zoom range currently suppresses. */
+  private readonly zoomHidden = new Set<string>();
+  /** Which delivery of each layer is on the map, for the panel to show. */
+  private readonly deliveries = new Map<string, Delivery>();
+
+  constructor(container: HTMLElement, events: EngineEvents = {}) {
+    registerPmtiles();
+    this.events = events;
+    this.map = new maplibregl.Map({
+      container,
+      style: { version: 8, sources: {}, layers: [{ id: 'bg', type: 'background', paint: { 'background-color': '#dfe3e8' } }], glyphs: FALLBACK_GLYPHS },
+      center: [0, 20],
+      zoom: 1,
+      attributionControl: { compact: true },
+      hash: false,
+      // The spec's `thumbnail` wants a picture of the map, and a WebGL canvas
+      // is blank by the time `toDataURL` runs unless the drawing buffer is
+      // kept (MapLibre 5 puts it under canvasContextAttributes). Measured on the bundled samples: no visible frame-rate change,
+      // ~10 MB more GPU memory for a 1500x750 canvas. Worth it for a gallery
+      // whose whole point is recognisable cards.
+      canvasContextAttributes: { preserveDrawingBuffer: true },
+    });
+    this.map.addControl(new maplibregl.NavigationControl({ visualizePitch: true }), 'top-right');
+    this.map.addControl(new maplibregl.ScaleControl({ unit: 'metric' }), 'bottom-left');
+    this.map.on('moveend', () => this.emitView());
+    this.map.on('zoom', () => this.applyZoomRanges());
+    this.map.on('click', (event) => this.handleClick(event.lngLat.lng, event.lngLat.lat, event.point));
+    // A debugging affordance: the live MapLibre map, for the console.
+    (globalThis as unknown as { cngMap?: MapLibreMap }).cngMap = this.map;
+  }
+
+  private emitView(): void {
+    const center = this.map.getCenter();
+    this.events.onViewChange?.({
+      center: [Number(center.lng.toFixed(6)), Number(center.lat.toFixed(6))],
+      zoom: Number(this.map.getZoom().toFixed(2)),
+      bearing: Number(this.map.getBearing().toFixed(1)),
+      pitch: Number(this.map.getPitch().toFixed(1)),
+    });
+  }
+
+  /** Render a document from scratch. */
+  async render(doc: MapDocument): Promise<void> {
+    const epoch = ++this.styleEpoch;
+    this.doc = doc;
+    this.plan = buildRenderPlan(doc);
+    this.statuses.clear();
+    this.zoomHidden.clear();
+    this.deliveries.clear();
+
+    const style = await this.buildStyle(doc, this.plan);
+    if (epoch !== this.styleEpoch) return;
+
+    this.below?.destroy();
+    this.above?.destroy();
+    this.below = null;
+    this.above = null;
+
+    await new Promise<void>((resolve) => {
+      const done = (): void => resolve();
+      this.map.once('styledata', done);
+      this.map.setStyle(style, { diff: false });
+    });
+    if (epoch !== this.styleEpoch) return;
+    this.ensureBoundary();
+
+    this.below = new LayerManager(this.map, { beforeId: LABEL_BOUNDARY_ID, renderers: { geojson: cngMapRenderer }, addProtocol });
+    this.above = new LayerManager(this.map, { beforeId: null, renderers: { geojson: cngMapRenderer }, addProtocol });
+    for (const manager of [this.below, this.above]) {
+      manager.on('change', () => this.syncStatuses());
+      manager.on('error', () => this.syncStatuses());
+    }
+
+    this.applyCamera(this.plan);
+    this.events.onWarnings?.(this.plan.warnings);
+
+    // Bottom to top, inside each slot, so the manager's own order matches.
+    for (const entry of this.plan.below) await this.addEntry(entry, this.below, epoch);
+    for (const entry of this.plan.above) await this.addEntry(entry, this.above, epoch);
+    this.applyZoomRanges();
+  }
+
+  /**
+   * Step 1: resolve the basemap, and decide the document-wide glyphs and
+   * sprites, which MapLibre only lets a client set when the style is created.
+   */
+  private async buildStyle(doc: MapDocument, plan: RenderPlan): Promise<StyleSpecification> {
+    const layerStyles = await Promise.all(
+      plan.entries.map(async (entry) => {
+        const href = entry.layer.style?.href;
+        if (!href || !entry.styleable) return undefined;
+        try {
+          return await fetchStyleDoc(href);
+        } catch {
+          return undefined;
+        }
+      }),
+    );
+
+    let style: StyleSpecification;
+    let basemapGlyphs: string | undefined;
+    let basemapSprite: string | SpriteRef[] | undefined;
+
+    const basemap = doc.basemap;
+    if (basemap?.source.type === 'maplibre-style') {
+      const sheet = (await fetchStyleDoc(basemap.source.href as string)) as Record<string, unknown>;
+      // "load the style whole (its center/zoom/bearing/pitch/terrain/sky/light
+      // are ignored; everything else applies)".
+      const { center: _c, zoom: _z, bearing: _b, pitch: _p, terrain: _t, sky: _s, light: _l, ...rest } = sheet;
+      style = rest as unknown as StyleSpecification;
+      basemapGlyphs = typeof sheet['glyphs'] === 'string' ? (sheet['glyphs'] as string) : undefined;
+      basemapSprite = sheet['sprite'] as string | SpriteRef[] | undefined;
+    } else if (basemap) {
+      style = await this.synthesizeBasemapStyle(basemap);
+    } else {
+      style = { version: 8, sources: {}, layers: [{ id: 'bg', type: 'background', paint: { 'background-color': '#dfe3e8' } }] } as StyleSpecification;
+    }
+
+    const glyphs = mergeGlyphs(basemapGlyphs, layerStyles.map((s) => (typeof s?.['glyphs'] === 'string' ? (s['glyphs'] as string) : undefined)));
+    style.glyphs = glyphs ?? FALLBACK_GLYPHS;
+
+    const layerSprites = plan.entries
+      .map((entry, i) => {
+        const sprite = layerStyles[i]?.['sprite'] as string | SpriteRef[] | undefined;
+        return sprite ? { layerId: entry.layer.id, sprite } : undefined;
+      })
+      .filter((s): s is { layerId: string; sprite: string | SpriteRef[] } => s !== undefined);
+    const sprite = mergeSprites(basemapSprite, layerSprites);
+    if (sprite) style.sprite = sprite as NonNullable<StyleSpecification['sprite']>;
+    else delete style.sprite;
+
+    // Remember which layers need their icon names namespaced.
+    this.spriteOwners = new Set(layerSprites.length > 1 || basemapSprite ? layerSprites.map((s) => s.layerId) : []);
+    this.layerStyleDocs = new Map(plan.entries.map((entry, i) => [entry.layer.id, layerStyles[i]]));
+    return style;
+  }
+
+  private spriteOwners = new Set<string>();
+  private layerStyleDocs = new Map<string, Unknown | undefined>();
+
+  /** A minimal style around a non-`maplibre-style` basemap source. */
+  private async synthesizeBasemapStyle(basemap: Layer): Promise<StyleSpecification> {
+    const { resolveSource, sourceIdFor } = await import('./sources.ts');
+    const sourceId = sourceIdFor(basemap.id);
+    try {
+      const resolved = await resolveSource(basemap, sourceId);
+      if (resolved.shape === 'raster' || resolved.shape === 'vector') {
+        return {
+          version: 8,
+          sources: { [sourceId]: resolved.def as never },
+          layers:
+            resolved.shape === 'raster'
+              ? [{ id: `${basemap.id}:raster`, type: 'raster', source: sourceId, paint: { 'raster-opacity': basemap.opacity ?? 1 } }]
+              : [{ id: 'bg', type: 'background', paint: { 'background-color': '#dfe3e8' } }],
+        } as unknown as StyleSpecification;
+      }
+    } catch (cause) {
+      this.events.onWarnings?.([`The basemap could not be loaded: ${(cause as Error).message}`]);
+    }
+    return { version: 8, sources: {}, layers: [{ id: 'bg', type: 'background', paint: { 'background-color': '#dfe3e8' } }] } as StyleSpecification;
+  }
+
+  /**
+   * Insert the sentinel at the label boundary: the first `symbol` layer whose
+   * layout has a `text-field`, falling back to the first `symbol` layer, else
+   * the end of the basemap's layers.
+   */
+  private ensureBoundary(): void {
+    if (this.map.getLayer(LABEL_BOUNDARY_ID)) return;
+    const layers = (this.map.getStyle().layers ?? []) as unknown as StyleLayer[];
+    const at = labelBoundary(layers);
+    const before = at < layers.length ? layers[at]?.id : undefined;
+    if (!this.map.getSource(BOUNDARY_SOURCE)) {
+      this.map.addSource(BOUNDARY_SOURCE, { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
+    }
+    this.map.addLayer({ id: LABEL_BOUNDARY_ID, type: 'symbol', source: BOUNDARY_SOURCE, layout: { visibility: 'none' } }, before);
+  }
+
+  private async addEntry(entry: PlanEntry, manager: LayerManager, epoch: number): Promise<void> {
+    if (epoch !== this.styleEpoch) return;
+    // "Clients walk the containing source first, then `alternates` in order,
+    // and use the first delivery they support … A client MUST render at most
+    // one delivery per layer." Everything below this line sees one source.
+    const { layer, delivery } = layerAsDelivered(entry.layer, SUPPORTED_DELIVERY);
+    if (!delivery) {
+      this.statuses.set(entry.layer.id, {
+        id: entry.layer.id,
+        status: 'error',
+        message: `this client cannot read a ${entry.layer.source.type} source, and no alternate delivery is offered`,
+      });
+      this.syncStatuses();
+      return;
+    }
+    this.deliveries.set(layer.id, delivery);
+    this.statuses.set(layer.id, { id: layer.id, status: 'loading' });
+    this.syncStatuses();
+
+    const styleDoc = this.layerStyleDocs.get(layer.id);
+    const styleHref = layer.style?.href;
+    if (styleHref && !styleDoc && entry.styleable) {
+      this.statuses.set(layer.id, { id: layer.id, status: 'loading', message: 'the referenced stylesheet could not be loaded; using the inline layers or a default' });
+    }
+
+    const payload: CngPayload = {
+      layer,
+      ...(styleDoc ? { styleDoc } : {}),
+      ...(styleHref ? { styleUrl: styleHref } : {}),
+      color: paletteColor(entry.index),
+      ...(this.spriteOwners.has(layer.id) ? { spriteId: layer.id } : {}),
+      onResolved: (resolved) => {
+        const current = this.statuses.get(layer.id) ?? { id: layer.id, status: 'loading' as const };
+        this.statuses.set(layer.id, { ...current, ...resolved });
+      },
+    };
+
+    try {
+      if (layer.source.type === 'cog') {
+        await manager.add(
+          {
+            spec: 'cng-layer/1.0',
+            id: layer.id,
+            title: layer.title ?? layer.id,
+            kind: 'cog',
+            source: { url: layer.source.href },
+            attribution: layer.attribution ? [{ text: layer.attribution }] : [],
+            ...(entry.layer.bbox?.length === 4 ? { bbox: entry.layer.bbox as [number, number, number, number] } : {}),
+          },
+          { visible: entry.visible, opacity: entry.opacity },
+        );
+      } else {
+        await manager.add(
+          {
+            spec: 'cng-layer/1.0',
+            id: layer.id,
+            title: layer.title ?? layer.id,
+            kind: 'geojson',
+            // `data` is what makes the spec valid to @cngeo/spec with no URL;
+            // the renderer reads `cng` and never looks at it.
+            source: { data: { type: 'FeatureCollection', features: [] }, cng: providePayload(this.payloadKey(layer.id), payload) },
+            attribution: layer.attribution ? [{ text: layer.attribution }] : [],
+          },
+          { visible: entry.visible, opacity: entry.opacity },
+        );
+      }
+    } catch (cause) {
+      const current = this.statuses.get(layer.id);
+      this.statuses.set(layer.id, { ...(current ?? { id: layer.id }), id: layer.id, status: 'error', message: (cause as Error).message });
+      this.syncStatuses();
+    }
+  }
+
+  private syncStatuses(): void {
+    const entries: LayerEntry[] = [...(this.below?.list() ?? []), ...(this.above?.list() ?? [])];
+    for (const entry of entries) {
+      const current = this.statuses.get(entry.id) ?? { id: entry.id, status: entry.status };
+      this.statuses.set(entry.id, {
+        ...current,
+        id: entry.id,
+        status: entry.status,
+        ...(entry.error ? { message: entry.error.message } : entry.note ? { message: entry.note } : {}),
+        ...(() => {
+          const delivery = this.deliveries.get(entry.id);
+          return delivery && !delivery.canonical ? { delivery } : {};
+        })(),
+      });
+    }
+    this.events.onStatus?.(new Map(this.statuses));
+  }
+
+  private applyCamera(plan: RenderPlan): void {
+    if (plan.maxBounds) this.map.setMaxBounds([[plan.maxBounds[0], plan.maxBounds[1]], [plan.maxBounds[2], plan.maxBounds[3]]]);
+    else this.map.setMaxBounds(null);
+    this.map.setMinZoom(plan.minZoom ?? 0);
+    // `extent.maxzoom` is the highest REACHABLE zoom, inclusive, which is what
+    // MapLibre's own `maxZoom` option means.
+    this.map.setMaxZoom(plan.maxZoom ?? 22);
+    if (plan.viewIsDefault && plan.maxBounds) {
+      this.map.fitBounds([[plan.maxBounds[0], plan.maxBounds[1]], [plan.maxBounds[2], plan.maxBounds[3]]], { animate: false, padding: 40 });
+    } else {
+      this.map.jumpTo({ center: plan.view.center, zoom: plan.view.zoom, bearing: plan.view.bearing ?? 0, pitch: plan.view.pitch ?? 0 });
+    }
+  }
+
+  /**
+   * A Layer Object's `minzoom`/`maxzoom` apply to every layer, including the
+   * ones deck.gl draws, which have no zoom range of their own. Style layers get
+   * theirs at merge time; a COG's is enforced here by visibility.
+   */
+  private applyZoomRanges(): void {
+    if (!this.plan) return;
+    const zoom = this.map.getZoom();
+    for (const entry of this.plan.entries) {
+      if (entry.layer.source.type !== 'cog') continue;
+      const below = entry.layer.minzoom !== undefined && zoom < entry.layer.minzoom;
+      const above = entry.layer.maxzoom !== undefined && zoom >= entry.layer.maxzoom;
+      const suppressed = below || above;
+      const wasSuppressed = this.zoomHidden.has(entry.layer.id);
+      if (suppressed === wasSuppressed) continue;
+      if (suppressed) this.zoomHidden.add(entry.layer.id);
+      else this.zoomHidden.delete(entry.layer.id);
+      this.managerFor(entry).setVisible(entry.layer.id, entry.visible && !suppressed);
+    }
+  }
+
+  private managerFor(entry: PlanEntry): LayerManager {
+    const manager = entry.slot === 'above-labels' ? this.above : this.below;
+    if (!manager) throw new Error('the engine has no layer manager yet');
+    return manager;
+  }
+
+  setVisible(id: string, visible: boolean): void {
+    const entry = this.plan?.entries.find((e) => e.layer.id === id);
+    if (!entry) return;
+    entry.visible = visible;
+    this.managerFor(entry).setVisible(id, visible && !this.zoomHidden.has(id));
+  }
+
+  setOpacity(id: string, opacity: number): void {
+    const entry = this.plan?.entries.find((e) => e.layer.id === id);
+    if (!entry) return;
+    entry.opacity = opacity;
+    this.managerFor(entry).setOpacity(id, opacity);
+  }
+
+  /**
+   * The ids of every MapLibre layer a document layer drew, for hit-testing.
+   * The spec's RECOMMENDED namespacing (`<layer.id>:<style-layer.id>`) is what
+   * makes this a prefix test.
+   */
+  /**
+   * A small picture of the map as it is right now, as a data URI.
+   *
+   * `thumbnail` is "an absolute URL, a URL relative to the document, or a
+   * `data:image/...` URI (the only option for a map that has no hosted home)"
+   * — and a map made in this app has no hosted home.
+   */
+  async captureThumbnail(options: ThumbnailOptions = {}): Promise<string | undefined> {
+    if (!this.map.loaded()) {
+      await new Promise<void>((resolve) => {
+        const done = (): void => resolve();
+        this.map.once('idle', done);
+        setTimeout(done, 4000);
+      });
+    }
+    // Read inside a render callback, one more frame on: the buffer is full
+    // there by contract, and anything added since the last idle is in it.
+    return new Promise<string | undefined>((resolve) => {
+      let settled = false;
+      const finish = (): void => {
+        if (settled) return;
+        settled = true;
+        const canvas = this.map.getCanvas();
+        // A map whose container was torn down meanwhile has nothing to show.
+        if (!canvas.isConnected) {
+          resolve(undefined);
+          return;
+        }
+        resolve(canvasToThumbnail(canvas, { width: THUMBNAIL_WIDTH, height: THUMBNAIL_HEIGHT, ...options }));
+      };
+      this.map.once('render', finish);
+      setTimeout(finish, 500);
+      this.map.triggerRepaint();
+    });
+  }
+
+  /** Which delivery of a layer is actually drawn, once it has been added. */
+  deliveryOf(id: string): Delivery | undefined {
+    return this.deliveries.get(id);
+  }
+
+  styleLayerIdsFor(id: string): string[] {
+    const all = (this.map.getStyle().layers ?? []) as { id: string }[];
+    return all.map((l) => l.id).filter((layerId) => layerId.startsWith(`${id}:`));
+  }
+
+  private handleClick(lng: number, lat: number, point: { x: number; y: number }): void {
+    if (!this.plan || !this.events.onFeatureClick) return;
+    // Top-most first: the reader expects the layer they can see.
+    for (const entry of [...this.plan.above, ...this.plan.below].reverse()) {
+      const popup = entry.layer.popup;
+      if (!popup || !entry.visible) continue;
+      const ids = this.styleLayerIdsFor(entry.layer.id).filter((id) => this.map.getLayer(id));
+      if (!ids.length) continue;
+      // A few pixels of slack: a 2 px circle is unclickable on an exact point,
+      // and the spec's `popup` is meant for readers, not for marksmen.
+      const slack = 5;
+      const box = [
+        { x: point.x - slack, y: point.y - slack },
+        { x: point.x + slack, y: point.y + slack },
+      ];
+      const hits = this.map.queryRenderedFeatures(box as never, { layers: ids });
+      const feature = hits[0];
+      if (!feature) continue;
+      this.events.onFeatureClick(entry.layer, (feature.properties ?? {}) as Record<string, unknown>, [lng, lat]);
+      return;
+    }
+  }
+
+  /** Re-render one layer in place, e.g. after a style edit. */
+  async reloadLayer(id: string): Promise<void> {
+    if (!this.plan || !this.doc) return;
+    const entry = this.plan.entries.find((e) => e.layer.id === id);
+    if (!entry) return;
+    const manager = this.managerFor(entry);
+    const position = (entry.slot === 'above-labels' ? this.plan.above : this.plan.below).findIndex((e) => e.layer.id === id);
+    manager.remove(id);
+    const styleHref = entry.layer.style?.href;
+    if (styleHref) {
+      try {
+        this.layerStyleDocs.set(id, await fetchStyleDoc(styleHref));
+      } catch {
+        this.layerStyleDocs.set(id, undefined);
+      }
+    } else {
+      this.layerStyleDocs.set(id, undefined);
+    }
+    const { layer: delivered, delivery } = layerAsDelivered(entry.layer, SUPPORTED_DELIVERY);
+    if (delivery) this.deliveries.set(id, delivery);
+    const payload: CngPayload = {
+      layer: delivered,
+      ...(this.layerStyleDocs.get(id) ? { styleDoc: this.layerStyleDocs.get(id) as Unknown } : {}),
+      ...(styleHref ? { styleUrl: styleHref } : {}),
+      color: paletteColor(entry.index),
+      ...(this.spriteOwners.has(id) ? { spriteId: id } : {}),
+      onResolved: (resolved) => {
+        const current = this.statuses.get(id) ?? { id, status: 'loading' as const };
+        this.statuses.set(id, { ...current, ...resolved });
+      },
+    };
+    try {
+      await manager.add(
+        {
+          spec: 'cng-layer/1.0',
+          id,
+          title: entry.layer.title ?? id,
+          kind: 'geojson',
+          source: { data: { type: 'FeatureCollection', features: [] }, cng: providePayload(this.payloadKey(id), payload) },
+          attribution: entry.layer.attribution ? [{ text: entry.layer.attribution }] : [],
+        },
+        { visible: entry.visible, opacity: entry.opacity, ...(position < 0 ? {} : { index: position }) },
+      );
+    } catch (cause) {
+      this.statuses.set(id, { id, status: 'error', message: (cause as Error).message });
+      this.syncStatuses();
+    }
+  }
+
+  fitLayer(id: string): void {
+    const bbox = this.statuses.get(id)?.bbox ?? (this.plan?.entries.find((e) => e.layer.id === id)?.layer.bbox?.slice(0, 4) as [number, number, number, number] | undefined);
+    if (!bbox) return;
+    this.map.fitBounds([[bbox[0], bbox[1]], [bbox[2], bbox[3]]], { animate: true, padding: 40 });
+  }
+
+  /** A process-wide key for one layer of this engine's document. */
+  private payloadKey(id: string): string {
+    const key = `${this.seq}:${id}`;
+    this.payloadKeys.add(key);
+    return key;
+  }
+
+  destroy(): void {
+    this.below?.destroy();
+    this.above?.destroy();
+    for (const key of this.payloadKeys) revokePayload(key);
+    this.payloadKeys.clear();
+    this.map.remove();
+  }
+}
