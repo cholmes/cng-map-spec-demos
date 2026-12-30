@@ -1,0 +1,126 @@
+{
+  "map_version": "0.1.0",
+  "type": "Map",
+  "id": "gibs-daily-earth",
+  "title": "Yesterday's Earth",
+  "description": "The whole planet as the VIIRS sensors saw it on their most recent pass, over NASA's Blue Marble. Dust plumes, cyclones and snow lines are usually less than a day old.\n\nDemonstrates: `wmts` sources with a `template` (no capabilities fetch needed), a WMTS `dimensions` time value, `xyz` alternates marked `purpose: fallback` (note GIBS serves `{z}/{y}/{x}` — row before column), an exclusive group switching between the SNPP and NOAA-20 satellites, `extent.zoom_range`, and a GeoJSON reference overlay with a tooltip.",
+  "license": "CC0-1.0",
+  "attribution": "Imagery courtesy NASA Global Imagery Browse Services (GIBS), NASA ESDIS",
+  "created": "2026-12-30T00:00:00Z",
+  "updated": "2026-12-30T00:00:00Z",
+  "keywords": ["nasa", "gibs", "wmts", "viirs", "daily imagery"],
+  "view": { "center": [20, 8], "zoom": 2.2 },
+  "extent": { "zoom_range": [0, 9] },
+  "basemap": {
+    "id": "blue-marble",
+    "title": "Blue Marble (shaded relief and bathymetry)",
+    "attribution": "NASA Blue Marble Next Generation, via NASA GIBS",
+    "source": {
+      "type": "wmts",
+      "href": "https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/1.0.0/WMTSCapabilities.xml",
+      "layer": "BlueMarble_ShadedRelief_Bathymetry",
+      "format": "image/jpeg",
+      "tile_matrix_set": "GoogleMapsCompatible_Level8",
+      "template": "https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/BlueMarble_ShadedRelief_Bathymetry/default/GoogleMapsCompatible_Level8/{TileMatrix}/{TileRow}/{TileCol}.jpeg",
+      "alternates": [
+        {
+          "type": "xyz",
+          "href": "https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/BlueMarble_ShadedRelief_Bathymetry/default/GoogleMapsCompatible_Level8/{z}/{y}/{x}.jpeg",
+          "format": "jpeg",
+          "min_tile_zoom": 0,
+          "max_tile_zoom": 8,
+          "purpose": "fallback"
+        }
+      ]
+    }
+  },
+  "groups": [
+    { "id": "daily", "title": "Latest daily imagery", "visibility_mode": "exclusive" }
+  ],
+  "layers": [
+    {
+      "id": "viirs-noaa20",
+      "title": "VIIRS NOAA-20, true colour",
+      "group": "daily",
+      "visible": false,
+      "attribution": "NASA GIBS / VIIRS NOAA-20 Corrected Reflectance",
+      "source": {
+        "type": "wmts",
+        "href": "https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/1.0.0/WMTSCapabilities.xml",
+        "layer": "VIIRS_NOAA20_CorrectedReflectance_TrueColor",
+        "format": "image/jpeg",
+        "tile_matrix_set": "GoogleMapsCompatible_Level9",
+        "dimensions": { "Time": "default" },
+        "template": "https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/VIIRS_NOAA20_CorrectedReflectance_TrueColor/default/{Time}/GoogleMapsCompatible_Level9/{TileMatrix}/{TileRow}/{TileCol}.jpg",
+        "alternates": [
+          {
+            "type": "xyz",
+            "href": "https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/VIIRS_NOAA20_CorrectedReflectance_TrueColor/default/default/GoogleMapsCompatible_Level9/{z}/{y}/{x}.jpg",
+            "format": "jpeg",
+            "min_tile_zoom": 0,
+            "max_tile_zoom": 9,
+            "purpose": "fallback"
+          }
+        ]
+      }
+    },
+    {
+      "id": "viirs-snpp",
+      "title": "VIIRS Suomi NPP, true colour",
+      "group": "daily",
+      "visible": true,
+      "attribution": "NASA GIBS / VIIRS SNPP Corrected Reflectance",
+      "source": {
+        "type": "wmts",
+        "href": "https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/1.0.0/WMTSCapabilities.xml",
+        "layer": "VIIRS_SNPP_CorrectedReflectance_TrueColor",
+        "format": "image/jpeg",
+        "tile_matrix_set": "GoogleMapsCompatible_Level9",
+        "dimensions": { "Time": "default" },
+        "template": "https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/VIIRS_SNPP_CorrectedReflectance_TrueColor/default/{Time}/GoogleMapsCompatible_Level9/{TileMatrix}/{TileRow}/{TileCol}.jpg",
+        "alternates": [
+          {
+            "type": "xyz",
+            "href": "https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/VIIRS_SNPP_CorrectedReflectance_TrueColor/default/default/GoogleMapsCompatible_Level9/{z}/{y}/{x}.jpg",
+            "format": "jpeg",
+            "min_tile_zoom": 0,
+            "max_tile_zoom": 9,
+            "purpose": "fallback"
+          }
+        ]
+      }
+    },
+    {
+      "id": "countries",
+      "title": "Country outlines",
+      "attribution": "Made with Natural Earth",
+      "slot": "above-labels",
+      "opacity": 0.9,
+      "source": {
+        "type": "geojson",
+        "href": "https://raw.githubusercontent.com/nvkelso/natural-earth-vector/master/geojson/ne_110m_admin_0_countries.geojson"
+      },
+      "style": {
+        "layers": [
+          {
+            "id": "outline",
+            "type": "line",
+            "paint": {
+              "line-color": "#ffffff",
+              "line-opacity": 0.45,
+              "line-width": ["interpolate", ["linear"], ["zoom"], 1, 0.4, 6, 1.2]
+            }
+          }
+        ]
+      },
+      "tooltip": { "attributes": ["NAME"] },
+      "bbox": [-180, -90, 180, 83.65]
+    }
+  ],
+  "legend": {
+    "entries": [
+      { "label": "VIIRS corrected reflectance, most recent day", "symbol": { "type": "fill", "color": "#6d8aa0" } },
+      { "label": "Country outline", "symbol": { "type": "line", "color": "#ffffff", "width": 1 } }
+    ]
+  }
+}

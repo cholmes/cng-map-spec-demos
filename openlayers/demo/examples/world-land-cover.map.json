@@ -1,0 +1,72 @@
+{
+  "map_version": "0.1.0",
+  "type": "Map",
+  "id": "world-land-cover",
+  "title": "The world's land cover",
+  "description": "ESA WorldCover 2021: eleven land-cover classes mapped globally at 10 m from Sentinel-1 and Sentinel-2. This document reads the pre-colorized global overview COG straight from object storage; a tile service rendering the full-resolution classes is listed as a `rendered` alternate for clients that prefer tiles.\n\nDemonstrates: a global `cog` overview with `resampling: nearest` (categorical data must not blend), an alternate with `purpose: \"rendered\"`, an authored categorical legend in the product's official colors, `extent.zoom_range` matched to the overview's resolution, and `interaction.scroll_zoom: false` — the embed-friendly poster pattern, where the wheel scrolls the page and the map moves only by drag.",
+  "license": "CC-BY-4.0",
+  "attribution": "© ESA WorldCover project 2021. Contains modified Copernicus Sentinel data (2021) processed by the ESA WorldCover consortium.",
+  "created": "2026-12-30T00:00:00Z",
+  "updated": "2026-12-30T00:00:00Z",
+  "keywords": ["land cover", "esa", "worldcover", "cog", "global"],
+  "view": { "center": [15, 12], "zoom": 2.1 },
+  "extent": { "zoom_range": [0, 8] },
+  "interaction": { "scroll_zoom": false },
+  "basemap": {
+    "id": "basemap",
+    "title": "Portolan Dark",
+    "source": { "type": "maplibre-style", "href": "https://tiles.portolan-sdi.org/basemaps/styles/portolan-dark.json" },
+    "attribution": "© OpenStreetMap contributors, Protomaps"
+  },
+  "layers": [
+    {
+      "id": "worldcover",
+      "title": "ESA WorldCover 2021 (10 m)",
+      "attribution": "© ESA WorldCover project 2021 / Contains modified Copernicus Sentinel data (2021) processed by the ESA WorldCover consortium",
+      "opacity": 0.92,
+      "source": {
+        "type": "cog",
+        "href": "https://data.source.coop/portolan-mirrors/esa-worldcover/worldcover-2021-v200/overview.tif",
+        "size": 44665044,
+        "resampling": "nearest",
+        "alternates": [
+          {
+            "type": "tilejson",
+            "href": "https://tiles.portolan-sdi.org/raster/esa-worldcover/worldcover-2021-v200/mosaic/map/classes/tilejson.json",
+            "data_type": "raster",
+            "purpose": "rendered"
+          }
+        ]
+      },
+      "legend": {
+        "title": "Land cover class",
+        "entries": [
+          { "label": "Tree cover", "symbol": { "type": "fill", "color": "#006400" } },
+          { "label": "Shrubland", "symbol": { "type": "fill", "color": "#FFBB22" } },
+          { "label": "Grassland", "symbol": { "type": "fill", "color": "#FFFF4C" } },
+          { "label": "Cropland", "symbol": { "type": "fill", "color": "#F096FF" } },
+          { "label": "Built-up", "symbol": { "type": "fill", "color": "#FA0000" } },
+          { "label": "Bare / sparse vegetation", "symbol": { "type": "fill", "color": "#B4B4B4" } },
+          { "label": "Snow and ice", "symbol": { "type": "fill", "color": "#F0F0F0" } },
+          { "label": "Permanent water bodies", "symbol": { "type": "fill", "color": "#0064C8" } },
+          { "label": "Herbaceous wetland", "symbol": { "type": "fill", "color": "#0096A0" } },
+          { "label": "Mangroves", "symbol": { "type": "fill", "color": "#00CF75" } },
+          { "label": "Moss and lichen", "symbol": { "type": "fill", "color": "#FAE6A0" } }
+        ]
+      },
+      "provenance": {
+        "href": "https://data.source.coop/portolan-mirrors/esa-worldcover/worldcover-2021-v200/collection.json",
+        "type": "application/json"
+      },
+      "bbox": [-180, -60, 180, 84]
+    }
+  ],
+  "links": [
+    {
+      "href": "https://data.source.coop/portolan-mirrors/esa-worldcover/worldcover-2021-v200/collection.json",
+      "rel": "uses",
+      "type": "application/json",
+      "title": "ESA WorldCover 2021 v200 (Portolan mirror)"
+    }
+  ]
+}
