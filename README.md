@@ -69,15 +69,16 @@ console.table(cng.diagnostics);
 
 ### Demo documents
 
-The demo's selector has two groups. **Spec examples** is the canonical example
-corpus, vendored verbatim from `cng-map-spec/examples/` by
+The demo's selector has three groups, vendored by
 `node scripts/sync-examples.mjs` (set `CNG_MAP_SPEC_DIR` if the spec repo is
 not a sibling checkout) — edit those documents in the spec repo and re-run the
-sync, never in `demo/maps/`. Two of them do not render by design and say so in
-their selector labels: `remix.map.json` is a teaching document whose hosts are
-`example.com` placeholders (the output is diagnostics, not a failed map), and
-`source-alternates.map.json` has a deliberately 404ing primary source whose
-raster alternate renders instead.
+sync, never in `demo/maps/`. **Spec samples** is `cng-map-spec/samples/`, the
+corpus whose every URL is real and link-checked in the spec's CI (one sample,
+`source-alternates.map.json`, has a deliberately 404ing primary source whose
+raster alternate renders instead — documented in its description). **Teaching
+documents (placeholder URLs)** is `cng-map-spec/examples/`: `remix.map.json`'s
+hosts are `example.com` placeholders, nothing renders by design, and the
+output is diagnostics, not a failed map.
 
 **deck.gl-specific** documents are this repo's own, exercising behaviours the
 corpus does not cover:

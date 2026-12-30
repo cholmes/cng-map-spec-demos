@@ -35,10 +35,12 @@ interface DemoEntry {
   note?: string;
 }
 
-// The 'Spec examples' entries are vendored from the cng-map-spec repo's
-// canonical examples/ directory by scripts/sync-examples.mjs — edit the
-// documents there, not in demo/maps/. 'deck.gl-specific' documents are this
-// repo's own, exercising behaviours the corpus does not cover.
+// The spec-repo entries are vendored by scripts/sync-examples.mjs — edit the
+// documents there, not in demo/maps/. 'Spec samples' come from its samples/
+// directory (every URL real and link-checked); 'Teaching documents' from its
+// examples/ directory (deliberate placeholder URLs). 'deck.gl-specific'
+// documents are this repo's own, exercising behaviours the corpus does not
+// cover.
 const DOCS: DemoEntry[] = [
   {
     id: 'pois',
@@ -61,84 +63,84 @@ const DOCS: DemoEntry[] = [
   },
   {
     id: 'simple',
-    group: 'Spec examples',
+    group: 'Spec samples',
     label: 'simple.map.json (All The Places cafes)',
     url: './maps/simple.map.json'
   },
   {
-    id: 'remix',
-    group: 'Spec examples',
-    label: 'remix.map.json (teaching doc, placeholder URLs)',
-    url: './maps/remix.map.json',
-    note: 'Verbatim from the spec, with illustrative example.com hosts: nothing renders by design, and the interesting output is the diagnostics — skipped layers, not a failed map.'
-  },
-  {
     id: 'maplibre-extension',
-    group: 'Spec examples',
+    group: 'Spec samples',
     label: 'maplibre-extension.map.json (maplibre: fields)',
     url: './maps/maplibre-extension.map.json',
     note: 'The basemap really is MapLibre here, so terrain, sky and light apply — but deck.gl overlays do not drape over terrain and the globe projection breaks camera registration.'
   },
   {
     id: 'store-locators',
-    group: 'Spec examples',
+    group: 'Spec samples',
     label: 'Store locators (PMTiles + hosted style + provenance)',
     url: './maps/store-locators.map.json'
   },
   {
     id: 'us-counties',
-    group: 'Spec examples',
+    group: 'Spec samples',
     label: 'US counties (FlatGeobuf, inline style)',
     url: './maps/us-counties.map.json'
   },
   {
     id: 'sentinel-2-cog',
-    group: 'Spec examples',
+    group: 'Spec samples',
     label: 'Sentinel-2 COG (true colour, nodata)',
     url: './maps/sentinel-2-cog.map.json'
   },
   {
     id: 'italy-orthophotos',
-    group: 'Spec examples',
+    group: 'Spec samples',
     label: 'Italy orthophotos (exclusive group, tilejson)',
     url: './maps/italy-orthophotos.map.json'
   },
   {
     id: 'cog-rescale',
-    group: 'Spec examples',
+    group: 'Spec samples',
     label: 'COG, client-side (bidx/rescale/resampling)',
     url: './maps/cog-rescale.map.json'
   },
   {
     id: 'ogc-api-tiles',
-    group: 'Spec examples',
+    group: 'Spec samples',
     label: 'OGC API - Tiles, vector (ldproxy Zoomstack)',
     url: './maps/ogc-api-tiles.map.json'
   },
   {
     id: 'wms-wmts',
-    group: 'Spec examples',
+    group: 'Spec samples',
     label: 'WMS + WMTS (exclusive group, slot)',
     url: './maps/wms-wmts.map.json'
   },
   {
     id: 'vector-files',
-    group: 'Spec examples',
+    group: 'Spec samples',
     label: 'FlatGeobuf + GeoParquet',
     url: './maps/vector-files.map.json'
   },
   {
     id: 'nz-buildings-pmtiles',
-    group: 'Spec examples',
+    group: 'Spec samples',
     label: 'PMTiles vector (288MB archive, range requests)',
     url: './maps/nz-buildings-pmtiles.map.json'
   },
   {
     id: 'source-alternates',
-    group: 'Spec examples',
+    group: 'Spec samples',
     label: 'Alternate deliveries (deliberate 404 primary falls back)',
     url: './maps/source-alternates.map.json',
     note: 'The primary PMTiles source 404s on purpose; the OSM raster alternate renders, and the failure shows up in the diagnostics rather than as a broken map.'
+  },
+  {
+    id: 'remix',
+    group: 'Teaching documents (placeholder URLs)',
+    label: 'remix.map.json (nothing renders by design)',
+    url: './maps/remix.map.json',
+    note: 'Verbatim from the spec, with illustrative example.com hosts: nothing renders by design, and the interesting output is the diagnostics — skipped layers, not a failed map.'
   }
 ];
 
@@ -405,6 +407,15 @@ async function loadNow(): Promise<void> {
     statusEl.textContent = `${entry.label} · ${interleaved ? 'interleaved' : 'overlaid'}`;
     sheetTitle.textContent = cng.doc.title ?? entry.label;
   } catch (err) {
+    // Clear everything the previous document rendered: leaving the old
+    // description/switcher/legend up under the newly selected entry's name
+    // is the stale-description bug.
+    descriptionEl.innerHTML = entry.note ? escapeHtml(entry.note) : '';
+    layersEl.replaceChildren();
+    legendEl.innerHTML = '';
+    legendSection.hidden = true;
+    attributionEl.textContent = '';
+    sheetTitle.textContent = entry.label;
     statusEl.textContent = 'Failed to load';
     diagnosticsEl.innerHTML = `<div class="diag unsupported"><div class="msg">${escapeHtml(
       err instanceof Error ? err.message : String(err)
