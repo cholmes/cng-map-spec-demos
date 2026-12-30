@@ -472,7 +472,10 @@ export class MapEngine {
     // `extent.zoom_range[1]` is the highest REACHABLE zoom, inclusive, which
     // is what MapLibre's own `maxZoom` option means.
     this.map.setMaxZoom(plan.maxZoom ?? 22);
-    if (plan.viewIsDefault && plan.maxBounds) {
+    if (plan.fitBbox) {
+      // An authored `view.bbox` wins over `center`/`zoom`: fit it exactly.
+      this.map.fitBounds([[plan.fitBbox[0], plan.fitBbox[1]], [plan.fitBbox[2], plan.fitBbox[3]]], { animate: false, padding: 40 });
+    } else if (plan.viewIsDefault && plan.maxBounds) {
       this.map.fitBounds([[plan.maxBounds[0], plan.maxBounds[1]], [plan.maxBounds[2], plan.maxBounds[3]]], { animate: false, padding: 40 });
     } else {
       this.map.jumpTo({ center: plan.view.center, zoom: plan.view.zoom, bearing: plan.view.bearing ?? 0, pitch: plan.view.pitch ?? 0 });

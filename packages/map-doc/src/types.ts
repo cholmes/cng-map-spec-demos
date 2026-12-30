@@ -272,10 +272,12 @@ export interface Group {
 }
 
 export interface View {
-  center: [number, number];
-  zoom: number;
+  center?: [number, number];
+  zoom?: number;
   bearing?: number;
   pitch?: number;
+  /** When present, wins over `center`/`zoom`: the client fits this box. */
+  bbox?: number[];
 }
 
 export interface Extent {

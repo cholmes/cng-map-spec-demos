@@ -9,7 +9,7 @@
 import { styleApplies } from './validate.ts';
 import { effectiveBBox, flatten } from './document.ts';
 import { extentZoomRange } from './normalize.ts';
-import type { Group, Layer, MapDocument, Slot, View } from './types.ts';
+import type { Group, Layer, MapDocument, Slot } from './types.ts';
 import { overlays } from './validate.ts';
 
 export interface PlanEntry {
@@ -46,7 +46,9 @@ export interface RenderPlan {
   above: PlanEntry[];
   /** Every entry in document order, for the panel. */
   entries: PlanEntry[];
-  view: View;
+  view: ResolvedView;
+  /** An authored `view.bbox` to fit precisely, when the document gave one. */
+  fitBbox?: [number, number, number, number];
   /** Whether `view` was authored or defaulted. */
   viewIsDefault: boolean;
   maxBounds?: [number, number, number, number];
@@ -57,19 +59,31 @@ export interface RenderPlan {
   warnings: string[];
 }
 
-const WORLD_VIEW: View = { center: [0, 20], zoom: 1 };
+/** A `View` with `center` and `zoom` resolved: what the plan hands the map. */
+export interface ResolvedView {
+  center: [number, number];
+  zoom: number;
+  bearing?: number;
+  pitch?: number;
+}
 
-/** The default `view`: fit `extent.bbox`, else the union of layer bboxes, else the world. */
-export function defaultView(doc: MapDocument): { view: View; isDefault: true } {
-  const box = effectiveBBox(doc);
-  if (!box) return { view: { ...WORLD_VIEW }, isDefault: true };
+const WORLD_VIEW: ResolvedView = { center: [0, 20], zoom: 1 };
+
+/** A rough center/zoom for a box; a client with a map object refines it by
+ * calling fitBounds (via the plan's `fitBbox`). This keeps the plan pure. */
+function viewFromBbox(box: [number, number, number, number]): ResolvedView {
   const lon = (box[0] + box[2]) / 2;
   const lat = (box[1] + box[3]) / 2;
-  // A rough zoom from the box width; a client with a map object refines it by
-  // calling fitBounds, which is what the app does. This keeps the plan pure.
   const span = Math.max(Math.abs(box[2] - box[0]), 0.0001);
   const zoom = Math.max(0, Math.min(18, Math.log2(360 / span)));
-  return { view: { center: [lon, lat], zoom: Number(zoom.toFixed(2)) }, isDefault: true };
+  return { center: [lon, lat], zoom: Number(zoom.toFixed(2)) };
+}
+
+/** The default `view`: fit `extent.bbox`, else the union of layer bboxes, else the world. */
+export function defaultView(doc: MapDocument): { view: ResolvedView; isDefault: true } {
+  const box = effectiveBBox(doc);
+  if (!box) return { view: { ...WORLD_VIEW }, isDefault: true };
+  return { view: viewFromBbox(box), isDefault: true };
 }
 
 /**
@@ -119,7 +133,20 @@ export function buildRenderPlan(doc: MapDocument): RenderPlan {
     }
   }
 
-  const view = doc.view ?? defaultView(doc).view;
+  // `view.bbox` wins over `center`/`zoom`; a view with neither falls back to
+  // the default (extent.bbox, else layer bboxes, else the world).
+  const viewBbox = flatten(doc.view?.bbox);
+  const authored = doc.view;
+  const view: ResolvedView = viewBbox
+    ? viewFromBbox(viewBbox)
+    : authored?.center !== undefined && authored.zoom !== undefined
+      ? {
+          center: authored.center,
+          zoom: authored.zoom,
+          ...(authored.bearing !== undefined ? { bearing: authored.bearing } : {}),
+          ...(authored.pitch !== undefined ? { pitch: authored.pitch } : {}),
+        }
+      : defaultView(doc).view;
 
   // Switcher order: groups in `groups` order, then ungrouped layers in
   // `layers` order, top-most first within each.
@@ -144,7 +171,9 @@ export function buildRenderPlan(doc: MapDocument): RenderPlan {
     above: entries.filter((e) => e.slot === 'above-labels'),
     entries,
     view,
-    viewIsDefault: doc.view === undefined,
+    ...(viewBbox ? { fitBbox: viewBbox } : {}),
+    viewIsDefault:
+      viewBbox === undefined && (authored?.center === undefined || authored.zoom === undefined),
     ...(maxBounds ? { maxBounds } : {}),
     ...(zoomRange.min !== undefined ? { minZoom: zoomRange.min } : {}),
     ...(zoomRange.max !== undefined ? { maxZoom: zoomRange.max } : {}),
