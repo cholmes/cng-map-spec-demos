@@ -72,7 +72,10 @@ export type { Delivery } from './delivery.ts';
 export { chooseDelivery, deliveries, layerAsDelivered, withAlternate } from './delivery.ts';
 
 export type { ThumbnailOptions } from './thumbnail.ts';
-export { canvasToThumbnail, isDataThumbnail, isSuspectThumbnail, THUMBNAIL_HEIGHT, THUMBNAIL_MAX_BYTES, THUMBNAIL_MIN_BYTES, THUMBNAIL_WIDTH } from './thumbnail.ts';
+export { canvasToThumbnail, extractDataThumbnail, isDataThumbnail, isSuspectThumbnail, THUMBNAIL_HEIGHT, THUMBNAIL_MAX_BYTES, THUMBNAIL_MIN_BYTES, THUMBNAIL_WIDTH, withoutDataThumbnail } from './thumbnail.ts';
+
+export type { ThumbnailStore } from './thumbnail-store.ts';
+export { localStorageThumbnailStore, memoryThumbnailStore, openThumbnailStore } from './thumbnail-store.ts';
 
 export type { BindingOptions, BindingResult, MergedStyle, MergeOptions, ResolvedStyle, SpriteRef } from './style.ts';
 export {
