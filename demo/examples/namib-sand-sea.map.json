@@ -1,0 +1,106 @@
+{
+  "map_version": "0.1.0",
+  "type": "Map",
+  "id": "namib-sand-sea",
+  "title": "The Namib Sand Sea, three ways",
+  "description": "One cloud-free Sentinel-2 scene over the Namib Sand Sea and the Sossusvlei pan, read straight from object storage by range request. Switch between the published true colour, the near-infrared band (vegetation along the Tsauchab river lights up), and the raw red band stretched client-side.\n\nDemonstrates: `cog` sources with the required render core (`bidx`, `rescale`, `nodata`, `resampling`) plus a `colormap_name` hint, `source.crs` (the scene is UTM 33S), an exclusive group, `extent` with `zoom_range`, and `provenance` + `uses` links into the live Element 84 Earth Search STAC item.",
+  "license": "CC0-1.0",
+  "attribution": "Contains modified Copernicus Sentinel data 2026, processed by Element 84",
+  "created": "2026-12-30T00:00:00Z",
+  "updated": "2026-12-30T00:00:00Z",
+  "keywords": ["sentinel-2", "cog", "namibia", "desert", "stac"],
+  "view": { "center": [15.37, -24.83], "zoom": 10.5 },
+  "extent": { "bbox": [14.6, -25.8, 16.2, -24.0], "zoom_range": [8, 15] },
+  "basemap": {
+    "id": "basemap",
+    "title": "CARTO Dark Matter",
+    "source": { "type": "maplibre-style", "href": "https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json" },
+    "attribution": "© OpenStreetMap contributors © CARTO"
+  },
+  "groups": [
+    { "id": "bands", "title": "Scene rendering", "visibility_mode": "exclusive" }
+  ],
+  "layers": [
+    {
+      "id": "red-band",
+      "title": "Red band (B04), stretched",
+      "group": "bands",
+      "visible": false,
+      "attribution": "Copernicus Sentinel-2 L2A via Earth Search (Element 84)",
+      "source": {
+        "type": "cog",
+        "href": "https://sentinel-cogs.s3.us-west-2.amazonaws.com/sentinel-s2-l2a-cogs/33/J/WN/2026/12/S2A_33JWN_20261221_1_L2A/B04.tif",
+        "crs": "EPSG:32733",
+        "size": 130338845,
+        "bidx": [1],
+        "rescale": [[0, 4000]],
+        "nodata": 0,
+        "resampling": "bilinear",
+        "colormap_name": "magma"
+      },
+      "provenance": {
+        "href": "https://earth-search.aws.element84.com/v1/collections/sentinel-2-l2a/items/S2A_33JWN_20261221_1_L2A",
+        "type": "application/geo+json",
+        "asset": "red"
+      },
+      "bbox": [14.999811, -25.405045, 15.791187, -24.41137]
+    },
+    {
+      "id": "nir-band",
+      "title": "Near infrared (B08), stretched",
+      "group": "bands",
+      "visible": false,
+      "attribution": "Copernicus Sentinel-2 L2A via Earth Search (Element 84)",
+      "source": {
+        "type": "cog",
+        "href": "https://sentinel-cogs.s3.us-west-2.amazonaws.com/sentinel-s2-l2a-cogs/33/J/WN/2026/12/S2A_33JWN_20261221_1_L2A/B08.tif",
+        "crs": "EPSG:32733",
+        "bidx": [1],
+        "rescale": [[0, 5000]],
+        "nodata": 0,
+        "resampling": "bilinear"
+      },
+      "provenance": {
+        "href": "https://earth-search.aws.element84.com/v1/collections/sentinel-2-l2a/items/S2A_33JWN_20261221_1_L2A",
+        "type": "application/geo+json",
+        "asset": "nir"
+      },
+      "bbox": [14.999811, -25.405045, 15.791187, -24.41137]
+    },
+    {
+      "id": "true-colour",
+      "title": "True colour (TCI)",
+      "group": "bands",
+      "visible": true,
+      "attribution": "Copernicus Sentinel-2 L2A via Earth Search (Element 84)",
+      "source": {
+        "type": "cog",
+        "href": "https://sentinel-cogs.s3.us-west-2.amazonaws.com/sentinel-s2-l2a-cogs/33/J/WN/2026/12/S2A_33JWN_20261221_1_L2A/TCI.tif",
+        "crs": "EPSG:32733",
+        "size": 136232507,
+        "nodata": 0,
+        "resampling": "bilinear"
+      },
+      "provenance": {
+        "href": "https://earth-search.aws.element84.com/v1/collections/sentinel-2-l2a/items/S2A_33JWN_20261221_1_L2A",
+        "type": "application/geo+json",
+        "asset": "visual"
+      },
+      "bbox": [14.999811, -25.405045, 15.791187, -24.41137]
+    }
+  ],
+  "legend": {
+    "title": "Scene",
+    "entries": [
+      { "label": "Sentinel-2A, 2026-12-21, 0% cloud", "symbol": { "type": "fill", "color": "#b5651d" } }
+    ]
+  },
+  "links": [
+    {
+      "href": "https://earth-search.aws.element84.com/v1/collections/sentinel-2-l2a/items/S2A_33JWN_20261221_1_L2A",
+      "rel": "uses",
+      "type": "application/geo+json",
+      "title": "Earth Search STAC item for this scene"
+    }
+  ]
+}

@@ -1,0 +1,184 @@
+{
+  "map_version": "0.1.0",
+  "type": "Map",
+  "id": "ring-of-fire",
+  "title": "Living on the Ring of Fire",
+  "description": "A century of M5+ earthquakes from the USGS ComCat catalog over the GEM global active-fault traces: the quakes land where the faults are, and the subduction margins light up. Forked from the live 'A month of earthquakes' sample — same circle grammar, a hundred years deeper.\n\nDemonstrates: `derived_from` lineage to another map document, the data-filters extension (a `range` filter on `year` that clients push down or apply after fetch), two PMTiles archives read by range request with tile-service alternates (`faster`) and a `geoparquet` fallback, `match` + `step` + zoom-`interpolate` styling, and legends with `field` + `values` on both layers.",
+  "license": "CC-BY-SA-4.0",
+  "created": "2026-12-30T00:00:00Z",
+  "updated": "2026-12-30T00:00:00Z",
+  "keywords": ["earthquakes", "faults", "tectonics", "pmtiles", "filters"],
+  "extensions": [
+    "https://raw.githubusercontent.com/cholmes/cng-map-spec/main/extensions/filters/schema.json"
+  ],
+  "view": { "center": [155, 5], "zoom": 2.4 },
+  "basemap": {
+    "id": "basemap",
+    "title": "Portolan Dark",
+    "source": { "type": "maplibre-style", "href": "https://tiles.portolan-sdi.org/basemaps/styles/portolan-dark.json" },
+    "attribution": "© OpenStreetMap contributors, Protomaps"
+  },
+  "layers": [
+    {
+      "id": "faults",
+      "title": "Active faults, by slip type",
+      "attribution": "GEM Global Active Faults Database, Styron and Pagani (2020), GEM Foundation (CC-BY-SA 4.0)",
+      "source": {
+        "type": "pmtiles",
+        "href": "https://data.source.coop/portolan-mirrors/gem-active-faults/active-faults-harmonized/active-faults-harmonized.pmtiles",
+        "data_type": "vector",
+        "source_layers": ["active-faults-harmonized"],
+        "size": 20271775,
+        "alternates": [
+          {
+            "type": "tilejson",
+            "href": "https://tiles.portolan-sdi.org/vector/gem-active-faults/active-faults-harmonized/tilejson.json",
+            "data_type": "vector",
+            "purpose": "faster"
+          },
+          {
+            "type": "geoparquet",
+            "href": "https://data.source.coop/portolan-mirrors/gem-active-faults/active-faults-harmonized/active-faults-harmonized.parquet",
+            "size": 2808903,
+            "purpose": "fallback"
+          }
+        ]
+      },
+      "style": {
+        "layers": [
+          {
+            "id": "fault-lines",
+            "type": "line",
+            "source-layer": "active-faults-harmonized",
+            "paint": {
+              "line-color": [
+                "match", ["get", "slip_type"],
+                ["Normal", "Normal-Dextral", "Normal-Sinistral", "Normal-Strike-Slip", "Spreading_Ridge"], "#ee6677",
+                ["Reverse", "Subduction_Thrust", "Reverse-Strike-Slip", "Anticline", "Blind_Thrust"], "#ccbb44",
+                ["Dextral", "Dextral_Transform", "Dextral-Reverse", "Dextral-Normal", "Sinistral", "Sinistral_Transform", "Sinistral-Reverse", "Sinistral-Normal", "Strike-Slip"], "#66ccee",
+                "#8c8c8c"
+              ],
+              "line-width": ["interpolate", ["linear"], ["zoom"], 2, 0.7, 8, 2],
+              "line-opacity": 0.85
+            }
+          }
+        ]
+      },
+      "tooltip": { "attributes": ["name"] },
+      "popup": { "attributes": ["name", "slip_type", "net_slip_rate_most_likely", "catalog_name"] },
+      "legend": {
+        "title": "Fault slip type",
+        "field": "slip_type",
+        "entries": [
+          { "label": "Normal / spreading", "values": ["Normal", "Spreading_Ridge"], "symbol": { "type": "line", "color": "#ee6677", "width": 2 } },
+          { "label": "Reverse / thrust", "values": ["Reverse", "Subduction_Thrust"], "symbol": { "type": "line", "color": "#ccbb44", "width": 2 } },
+          { "label": "Strike-slip", "values": ["Dextral", "Sinistral", "Strike-Slip"], "symbol": { "type": "line", "color": "#66ccee", "width": 2 } },
+          { "label": "Other / unreported", "symbol": { "type": "line", "color": "#8c8c8c", "width": 2 } }
+        ]
+      },
+      "provenance": {
+        "href": "https://data.source.coop/portolan-mirrors/gem-active-faults/active-faults-harmonized/collection.json",
+        "type": "application/json"
+      },
+      "bbox": [-180, -66, 180, 85]
+    },
+    {
+      "id": "quakes",
+      "title": "Earthquakes M5+, 1926–2026",
+      "attribution": "U.S. Geological Survey (USGS) Earthquake Hazards Program; Portolan Mirrors",
+      "source": {
+        "type": "pmtiles",
+        "href": "https://data.source.coop/portolan-mirrors/usgs-comcat/events/events.pmtiles",
+        "data_type": "vector",
+        "source_layers": ["events"],
+        "size": 221186260,
+        "alternates": [
+          {
+            "type": "tilejson",
+            "href": "https://tiles.portolan-sdi.org/vector/usgs-comcat/events/tilejson.json",
+            "data_type": "vector",
+            "purpose": "faster"
+          }
+        ]
+      },
+      "style": {
+        "layers": [
+          {
+            "id": "quake-circles",
+            "type": "circle",
+            "source-layer": "events",
+            "filter": [">=", ["get", "mag"], 5],
+            "paint": {
+              "circle-radius": [
+                "interpolate", ["linear"], ["get", "mag"],
+                5, 1.5,
+                6.5, 5,
+                8, 14,
+                9.5, 26
+              ],
+              "circle-color": [
+                "step", ["get", "mag"],
+                "#fee08b",
+                6, "#fdae61",
+                7, "#f46d43",
+                8, "#d73027"
+              ],
+              "circle-opacity": 0.5,
+              "circle-stroke-color": "#fff7e0",
+              "circle-stroke-width": 0.4,
+              "circle-stroke-opacity": 0.5
+            }
+          }
+        ]
+      },
+      "tooltip": { "attributes": ["place"] },
+      "popup": { "attributes": ["place", "mag", "magType", "depth", "year"] },
+      "highlight": true,
+      "legend": {
+        "title": "Magnitude",
+        "field": "mag",
+        "entries": [
+          { "label": "5 – 6", "values": [[5, 6]], "symbol": { "type": "circle", "color": "#fee08b", "radius": 3, "opacity": 0.8 } },
+          { "label": "6 – 7", "values": [[6, 7]], "symbol": { "type": "circle", "color": "#fdae61", "radius": 6, "opacity": 0.8 } },
+          { "label": "7 – 8", "values": [[7, 8]], "symbol": { "type": "circle", "color": "#f46d43", "radius": 10, "opacity": 0.8 } },
+          { "label": "8 +", "values": [[8, 10]], "symbol": { "type": "circle", "color": "#d73027", "radius": 14, "opacity": 0.8 } }
+        ]
+      },
+      "provenance": {
+        "href": "https://data.source.coop/portolan-mirrors/usgs-comcat/events/collection.json",
+        "type": "application/json"
+      },
+      "bbox": [-180, -78, 180, 87]
+    }
+  ],
+  "filters:filters": [
+    {
+      "id": "era",
+      "field": "year",
+      "type": "range",
+      "value": [1926, 2026],
+      "domain": [1900, 2026],
+      "applies_to": ["quakes"]
+    }
+  ],
+  "links": [
+    {
+      "href": "https://raw.githubusercontent.com/cholmes/cng-map-spec/main/samples/earthquakes-live.map.json",
+      "rel": "derived_from",
+      "type": "application/json",
+      "title": "A month of earthquakes, live"
+    },
+    {
+      "href": "https://data.source.coop/portolan-mirrors/usgs-comcat/events/collection.json",
+      "rel": "uses",
+      "type": "application/json",
+      "title": "USGS ComCat events (Portolan mirror)"
+    },
+    {
+      "href": "https://data.source.coop/portolan-mirrors/gem-active-faults/active-faults-harmonized/collection.json",
+      "rel": "uses",
+      "type": "application/json",
+      "title": "GEM Global Active Faults (Portolan mirror)"
+    }
+  ]
+}
