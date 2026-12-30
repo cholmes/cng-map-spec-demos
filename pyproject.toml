@@ -1,0 +1,93 @@
+[project]
+name = "qgis-cng-map"
+version = "0.1.0"
+description = "QGIS plugin that opens and exports Cloud-Native Map documents"
+readme = "README.md"
+requires-python = ">=3.11"
+license = "Apache-2.0"
+keywords = ["qgis", "maplibre", "cloud-native", "geospatial", "map"]
+# The plugin runs inside QGIS, which supplies qgis, PyQt and osgeo. None of
+# them install from PyPI, so the plugin declares no runtime dependencies. The
+# stdlib-only core (qgis_cng_map.core) is what the uv environment tests.
+dependencies = []
+
+[dependency-groups]
+dev = [
+    "import-linter>=2.13",
+    # The export tests validate against the spec's own JSON Schema.
+    "jsonschema>=4.20",
+    "mypy>=1.19",
+    "pytest>=8.0",
+    "ruff>=0.16",
+]
+
+[tool.uv]
+# A QGIS plugin ships as a zip of the package directory, never as a wheel.
+package = false
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]
+addopts = "--tb=short --strict-markers"
+markers = [
+    "qgis: Needs PyQGIS. Skipped where qgis cannot be imported.",
+]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "N", "UP", "B", "A", "BLE", "C4", "SIM", "ARG", "PTH", "RUF", "D"]
+ignore = [
+    "D107", # Google style documents constructor arguments in the class docstring
+    "E501", # the formatter controls line length
+]
+
+[tool.ruff.lint.per-file-ignores]
+# Qt names its overridable methods in camelCase, and QGIS calls initGui and
+# unload on the plugin object by those names.
+"qgis_cng_map/plugin.py" = ["N802"]
+"qgis_cng_map/gui/*.py" = ["N802"]
+"tests/*.py" = ["D"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["qgis_cng_map"]
+required-imports = ["from __future__ import annotations"]
+
+[tool.ruff.lint.pydocstyle]
+convention = "google"
+
+[tool.mypy]
+python_version = "3.11"
+files = ["qgis_cng_map", "tests"]
+explicit_package_bases = true
+
+[[tool.mypy.overrides]]
+module = ["qgis.*", "osgeo.*", "PyQt5.*", "PyQt6.*"]
+ignore_missing_imports = true
+
+[tool.importlinter]
+root_packages = ["qgis_cng_map"]
+include_external_packages = true
+
+[[tool.importlinter.contracts]]
+id = "core-is-stdlib-only"
+name = "The core must not import QGIS, Qt or GDAL"
+type = "forbidden"
+source_modules = ["qgis_cng_map.core"]
+forbidden_modules = ["qgis", "osgeo", "PyQt5", "PyQt6"]
+
+[[tool.importlinter.contracts]]
+id = "core-below-qgis-layers"
+name = "The core must not import the QGIS-facing layers"
+type = "forbidden"
+source_modules = ["qgis_cng_map.core"]
+forbidden_modules = ["qgis_cng_map.gui", "qgis_cng_map.qgis_io", "qgis_cng_map.plugin"]
+
+[[tool.importlinter.contracts]]
+id = "io-below-gui"
+name = "QGIS I/O must not import the GUI"
+type = "forbidden"
+source_modules = ["qgis_cng_map.qgis_io"]
+forbidden_modules = ["qgis_cng_map.gui"]
