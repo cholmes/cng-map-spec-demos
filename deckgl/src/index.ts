@@ -35,6 +35,7 @@ export { parseColor } from './style/color.js';
 export {
   translateStyleLayer,
   materialize,
+  attributeTriggers,
   activeAtZoom,
   DROPPED_PROPERTIES,
   GEOMETRY_FOR_TYPE
@@ -50,7 +51,12 @@ export {
   unionLayerBboxes,
   viewForBbox
 } from './document.js';
-export { bindSourceLayer, layerActiveAtZoom, firstPosition } from './layers.js';
+export {
+  bindSourceLayer,
+  cachedSelectFeatures,
+  layerActiveAtZoom,
+  firstPosition
+} from './layers.js';
 export { selectFeatures, chooseDelivery, supportability, COG_PARAMETERS } from './sources/index.js';
 export { legendFromStyle, renderLegend, renderLegendSymbol } from './legend.js';
 
@@ -76,8 +82,11 @@ export interface ApplyOptions {
   /** Called with a popup's content when a feature is picked. */
   onPopup?: (popup: PopupContent | null) => void;
   /**
-   * Zoom quantisation for rebuilding zoom-dependent layers. Smaller is
-   * smoother and more expensive. Default `0.25`.
+   * Zoom quantisation for the *attribute-affecting* half of zoom dependence:
+   * per-feature zoom ramps and zoom-dependent `filter`s. Smaller is smoother
+   * and more expensive. Default `0.25`. Zoom ramps that do not vary per
+   * feature are deck.gl constants and ignore this — they follow the camera
+   * continuously at no cost.
    */
   zoomStep?: number;
 }
@@ -261,18 +270,33 @@ export async function applyMapDocument(
     options.onPopup?.(formatPopup(info, layer));
   };
 
+  /*
+   * Rebuilding is split in two, because the two halves cost three orders of
+   * magnitude apart:
+   *
+   * - *constant* props (a zoom ramp that does not vary per feature, e.g. a
+   *   `line-width` interpolate over `["zoom"]`) are deck.gl uniforms. Binding
+   *   them to the live zoom on every `move` costs a handful of microseconds
+   *   and makes the ramp follow the camera smoothly, as MapLibre does.
+   * - *per-feature* props and zoom-dependent `filter`s drive GPU attributes,
+   *   and regenerating those means walking every feature again. Those are
+   *   bound to `attributeZoom`, the quantised zoom, so they are rebuilt once
+   *   per `zoomStep` bucket.
+   *
+   * On top of that, `data` and `extensions` keep their identity between
+   * rebuilds (see `src/layers.ts`), so a rebuild that changes neither leaves
+   * deck.gl's attributes — including polygon tessellation — untouched.
+   */
   let lastZoom = Number.NaN;
-  const anyZoomDependent = (): boolean =>
-    prepared.some((p) => p.visible && p.styleLayers.some((t) => t.zoomDependent));
 
   const rebuild = (force = false): void => {
     const zoom = map.getZoom();
-    const quantised = Math.round(zoom / zoomStep) * zoomStep;
-    if (!force && quantised === lastZoom) return;
-    lastZoom = quantised;
+    if (!force && zoom === lastZoom) return;
+    lastZoom = zoom;
     overlay.setProps({
       layers: buildDeckLayers(prepared, {
         zoom,
+        attributeZoom: Math.round(zoom / zoomStep) * zoomStep,
         interleaved,
         labelBoundaryLayerId: basemap.labelBoundaryLayerId,
         onClick,
@@ -284,26 +308,23 @@ export async function applyMapDocument(
   map.addControl(overlay);
   rebuild(true);
 
-  const onMove = (): void => {
-    if (anyZoomDependent()) rebuild();
-    else {
-      // Even without zoom-dependent paint, style-layer and Layer zoom windows
-      // change which layers exist, so track integer-ish crossings cheaply.
-      const z = map.getZoom();
-      if (Math.floor(z * 4) !== Math.floor(lastZoom * 4)) rebuild(true);
-    }
-  };
+  const onMove = (): void => rebuild();
   map.on('move', onMove);
 
-  if (anyZoomDependent()) {
+  const anyAttributeZoomDependent = prepared.some((p) =>
+    p.styleLayers.some((t) => t.attributeZoomDependent)
+  );
+  if (anyAttributeZoomDependent) {
     diagnostics.push({
       scope: 'map',
       kind: 'approximated',
       construct: 'zoom expressions',
       message:
-        `zoom-dependent paint is re-evaluated at ${zoomStep}-zoom steps rather than ` +
-        'continuously. MapLibre interpolates every frame on the GPU; here each step rebuilds ' +
-        'the affected deck.gl layers on the CPU, so wide ramps visibly stair-step while zooming.'
+        `a style property here is zoom-dependent *and* feature-dependent (or a filter reads ` +
+        `["zoom"]), so it must become a deck.gl accessor feeding a GPU attribute. Those are ` +
+        `re-evaluated at ${zoomStep}-zoom steps rather than continuously, so they visibly ` +
+        'stair-step while zooming. Zoom ramps that do not vary per feature are deck.gl ' +
+        'constants and do follow the camera every frame.'
     });
   }
   emit();

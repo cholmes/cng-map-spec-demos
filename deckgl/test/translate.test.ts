@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   activeAtZoom,
+  attributeTriggers,
   DROPPED_PROPERTIES,
   GEOMETRY_FOR_TYPE,
   materialize,
@@ -370,5 +371,76 @@ describe('the dropped-property table', () => {
     for (const [key, reason] of Object.entries(DROPPED_PROPERTIES)) {
       expect(reason.length, key).toBeGreaterThan(10);
     }
+  });
+});
+
+describe('separating the cheap zoom from the expensive one', () => {
+  const zoomRamp = (lo: number, hi: number) => [
+    'interpolate',
+    ['linear'],
+    ['zoom'],
+    4,
+    lo,
+    10,
+    hi
+  ];
+
+  it('a zoom ramp that does not vary per feature stays a constant', () => {
+    const t = T({ id: 'l', type: 'line', paint: { 'line-width': zoomRamp(0.3, 1.4) } });
+    expect(t.zoomDependent).toBe(true);
+    // This is the whole point: a constant costs a uniform, not an attribute.
+    expect(t.attributeZoomDependent).toBe(false);
+    expect(attributeTriggers(t, 7)).toBeUndefined();
+    expect(materialize(t, 7).getLineWidth).toBeCloseTo(0.85);
+  });
+
+  it('a zoom ramp over a feature property is attribute-zoom-dependent', () => {
+    const t = T({
+      id: 'f',
+      type: 'fill',
+      paint: {
+        'fill-color': '#ff0000',
+        'fill-opacity': ['interpolate', ['linear'], ['zoom'], 4, 0, 10, ['get', 'o']]
+      }
+    });
+    expect(t.attributeZoomDependent).toBe(true);
+    expect(attributeTriggers(t, 7.25)).toEqual({ getFillColor: 7.25 });
+  });
+
+  it('a zoom-dependent filter is attribute-zoom-dependent too', () => {
+    const t = T({ id: 'f', type: 'fill', filter: ['>', ['zoom'], 8] });
+    expect(t.filterZoomDependent).toBe(true);
+    expect(t.attributeZoomDependent).toBe(true);
+  });
+
+  it('a plain feature-dependent prop never gets an update trigger', () => {
+    const t = T({ id: 'f', type: 'fill', paint: { 'fill-color': ['get', 'c'] } });
+    expect(t.zoomDependent).toBe(false);
+    expect(t.attributeZoomDependent).toBe(false);
+    expect(attributeTriggers(t, 7)).toBeUndefined();
+  });
+
+  it('binds constants to the live zoom and accessors to the quantised zoom', () => {
+    const t = T({
+      id: 'c',
+      type: 'circle',
+      paint: {
+        'circle-radius': zoomRamp(1, 7),
+        'circle-color': ['interpolate', ['linear'], ['zoom'], 4, '#000000', 10, ['get', 'c']]
+      }
+    });
+    const props = materialize(t, 7.1, 7.25);
+    // Constant: follows the camera continuously.
+    expect(props.getPointRadius).toBeCloseTo(4.1);
+    // Accessor: evaluated at the quantised zoom, which is what the
+    // updateTriggers entry is keyed on, so the two can never disagree.
+    const at7_25 = (props.getFillColor as (f: unknown) => number[])(
+      feature({ c: '#ffffff' })
+    );
+    expect(at7_25).toEqual(
+      (materialize(t, 7.25, 7.25).getFillColor as (f: unknown) => number[])(
+        feature({ c: '#ffffff' })
+      )
+    );
   });
 });

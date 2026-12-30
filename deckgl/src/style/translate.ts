@@ -82,6 +82,15 @@ export interface TranslatedStyleLayer {
   visible: boolean;
   /** Any prop depends on `["zoom"]`, so deck layers must be rebuilt on move. */
   zoomDependent: boolean;
+  /** The `filter` reads `["zoom"]`, so the selected feature set changes with zoom. */
+  filterZoomDependent: boolean;
+  /**
+   * Some prop is zoom-dependent *and* feature-dependent, so it must be a
+   * deck.gl accessor re-bound (and its GPU attribute regenerated) whenever the
+   * zoom bucket changes. This — not plain zoom dependence — is the expensive
+   * case, and the reason attribute-affecting zoom is quantised.
+   */
+  attributeZoomDependent: boolean;
   /** Static props that never change. */
   staticProps: Record<string, unknown>;
   /** Props whose value is a `PropValue`; resolved by `materialize`. */
@@ -96,15 +105,52 @@ export interface TranslatedStyleLayer {
 /**
  * Collapse the camera dependency: bind `zoom`, and emit each dynamic prop as
  * a deck.gl constant (when it does not vary per feature) or an accessor.
+ *
+ * Two zooms, deliberately:
+ *
+ * - a prop that does not vary per feature becomes a deck.gl *constant*, which
+ *   costs a uniform write and nothing else, so it is bound to the live
+ *   `zoom` and follows the camera every frame;
+ * - a prop that varies per feature becomes an *accessor*, whose output lands
+ *   in a GPU attribute that must be regenerated for every feature when it
+ *   changes. Those are bound to `attributeZoom` — the quantised zoom — and
+ *   `updateTriggers` (see `attributeTriggers`) is keyed on the same value, so
+ *   the attribute is rebuilt once per zoom bucket instead of once per frame.
  */
-export function materialize(t: TranslatedStyleLayer, zoom: number): Record<string, unknown> {
+export function materialize(
+  t: TranslatedStyleLayer,
+  zoom: number,
+  attributeZoom: number = zoom
+): Record<string, unknown> {
   const out: Record<string, unknown> = { ...t.staticProps, ...t.extensionProps };
   for (const [name, pv] of Object.entries(t.dynamicProps)) {
     out[name] = pv.featureDependent
-      ? (f: FeatureLike) => pv.eval(f, zoom)
+      ? (f: FeatureLike) => pv.eval(f, attributeZoom)
       : pv.eval(null, zoom);
   }
   return out;
+}
+
+/**
+ * `updateTriggers` for exactly the accessors whose value moves with zoom.
+ *
+ * deck.gl never re-runs an accessor because the function identity changed — it
+ * re-runs it when `data` changes or when the matching `updateTriggers` entry
+ * changes. With a stable `data` array (which is what keeps polygon
+ * tessellation off the zoom path) these triggers are the only thing that
+ * refreshes zoom-and-feature-dependent paint, and they are deliberately keyed
+ * on the quantised zoom so one attribute upload covers a whole bucket.
+ */
+export function attributeTriggers(
+  t: TranslatedStyleLayer,
+  attributeZoom: number
+): Record<string, unknown> | undefined {
+  let triggers: Record<string, unknown> | undefined;
+  for (const [name, pv] of Object.entries(t.dynamicProps)) {
+    if (!pv.zoomDependent || !pv.featureDependent) continue;
+    (triggers ??= {})[name] = attributeZoom;
+  }
+  return triggers;
 }
 
 /** Is this style layer drawn at `zoom`? (minzoom inclusive, maxzoom exclusive.) */
@@ -579,6 +625,9 @@ export function translateStyleLayer(
 
   const zoomDependent =
     filterZoomDependent || Object.values(dynamicProps).some((p) => p.zoomDependent);
+  const attributeZoomDependent =
+    filterZoomDependent ||
+    Object.values(dynamicProps).some((p) => p.zoomDependent && p.featureDependent);
 
   return {
     ...base,
@@ -587,7 +636,9 @@ export function translateStyleLayer(
     dynamicProps,
     needs,
     extensionProps,
-    zoomDependent
+    zoomDependent,
+    filterZoomDependent,
+    attributeZoomDependent
   };
 }
 
