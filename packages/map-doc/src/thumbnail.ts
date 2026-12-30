@@ -1,11 +1,14 @@
 // Map thumbnails.
 //
-// The spec: `thumbnail` is "an absolute URL, a URL relative to the document,
-// or a `data:image/...` URI (the only option for a map that has no hosted
-// home). Data URIs SHOULD stay small (tens of kB)."
+// The spec: `thumbnail` "SHOULD be a URL to a small image"; a data URI "is
+// permitted for a fully self-contained document but SHOULD be at most 8 kB;
+// clients MAY strip or regenerate a data-URI thumbnail, and SHOULD NOT
+// include one in a document meant to be shared as text".
 //
-// A map made in a browser has no hosted home, so a data URI is the only option
-// this client ever has. Everything here exists to keep it inside "tens of kB".
+// This client never writes a data URI into a document: captures go into the
+// app's own thumbnail store (see thumbnail-store.ts) keyed by map id, and a
+// data URI found in a document is migrated there or stripped. A `thumbnail`
+// that is a URL passes through untouched.
 
 export interface ThumbnailOptions {
   /** Target width in CSS pixels. Height follows the source's aspect ratio. */
@@ -93,3 +96,30 @@ export const isDataThumbnail = (thumbnail: string | undefined): boolean => typeo
  */
 export const isSuspectThumbnail = (thumbnail: string | undefined): boolean =>
   isDataThumbnail(thumbnail) && (thumbnail as string).length < THUMBNAIL_MIN_BYTES;
+
+/**
+ * The document without a data-URI thumbnail: what leaves this client as text
+ * (a download, a packed link, a STAC asset). A URL thumbnail is kept — its
+ * bytes are not in the string.
+ */
+export function withoutDataThumbnail<T extends { thumbnail?: string }>(doc: T): T {
+  if (!isDataThumbnail(doc.thumbnail)) return doc;
+  const out = { ...doc };
+  delete out.thumbnail;
+  return out;
+}
+
+/**
+ * Pull a data-URI thumbnail out of a document, for migrating maps saved when
+ * the picture lived inline. The document loses the field; `extracted` is the
+ * picture to keep in the thumbnail store — absent when the data URI is a
+ * suspect (failed) capture, which is dropped, not migrated. A URL thumbnail
+ * is left in place and nothing is extracted.
+ */
+export function extractDataThumbnail<T extends { thumbnail?: string }>(doc: T): { doc: T; extracted?: string } {
+  if (!isDataThumbnail(doc.thumbnail)) return { doc };
+  const extracted = isSuspectThumbnail(doc.thumbnail) ? undefined : doc.thumbnail;
+  const out = { ...doc };
+  delete out.thumbnail;
+  return { doc: out, ...(extracted ? { extracted } : {}) };
+}

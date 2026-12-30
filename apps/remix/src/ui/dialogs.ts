@@ -9,9 +9,9 @@ import {
   type MapDocument,
 } from '@cng-map-remix/map-doc';
 import { candidatesFor, collectionsFrom, withRasterPreset, type CandidateLayer, type CatalogCollection } from '../catalog.ts';
-import { download, mapUrlLink, packToHash } from '../share.ts';
+import { download, mapUrlLink, packToHash, sidecarName } from '../share.ts';
 import { dialog, h, richText, toast } from '../dom.ts';
-import { settings } from '../store.ts';
+import { previewOf, settings } from '../store.ts';
 
 // --- add from a catalog ----------------------------------------------------
 
@@ -169,6 +169,10 @@ export async function openShareDialog(doc: MapDocument, retrievedFrom?: string):
   const handle = dialog('Share this map', { wide: true });
   const packed = await packToHash(doc, retrievedFrom);
   const selfHref = (Array.isArray(doc.links) ? doc.links : []).find((l) => l.rel === 'self')?.href ?? retrievedFrom;
+  // The stored capture rides along as a sidecar file — unless the document
+  // already names a hosted thumbnail URL, which wins.
+  const hasUrlThumbnail = typeof doc.thumbnail === 'string' && doc.thumbnail !== '' && !doc.thumbnail.startsWith('data:');
+  const preview = hasUrlThumbnail ? undefined : await previewOf(String(doc.id ?? ''));
 
   handle.body.append(
     h('div', {}, packed.warning ? h('p', { class: 'warn-text', text: packed.warning }) : false),
@@ -177,9 +181,10 @@ export async function openShareDialog(doc: MapDocument, retrievedFrom?: string):
       ? copyRow('Link to the hosted document', mapUrlLink(selfHref).url, 'Shorter. Tracks the publisher’s copy.')
       : h('p', { class: 'muted', text: 'No `self` link, so no hosted-document link. Download the map, host it, and the ?map= form becomes available.' }),
     h('footer', { class: 'dialog-actions' },
-      h('button', { class: 'button', text: 'Download .map.json', on: { click: () => {
-        const warning = download(doc, retrievedFrom);
+      h('button', { class: 'button', text: 'Download .map.json', title: preview ? `Includes the preview as a sidecar: ${sidecarName(doc)}` : undefined, on: { click: () => {
+        const warning = download(doc, retrievedFrom, preview);
         if (warning) toast(warning, 'warn', 10000);
+        if (preview) toast(`Preview: ${sidecarName(doc)}`, 'info', 6000);
       } } }),
       h('button', { class: 'button', text: 'STAC Item for a maps catalog', on: { click: () => { handle.close(); openStacDialog(doc, retrievedFrom); } } }),
       h('button', { class: 'button button-primary', text: 'Done', on: { click: () => handle.close() } }),

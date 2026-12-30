@@ -31,7 +31,7 @@ import { createBasemapPicker } from './ui/basemap-picker.ts';
 import { openAddLayerDialog } from './ui/add-layer.ts';
 import { renderGallery } from './ui/gallery.ts';
 import { openCatalogDialog, openLineageDialog, openMetadataDialog, openShareDialog, openUrlDialog } from './ui/dialogs.ts';
-import { deleteMap, fetchMap, gallery, isSample, loadMap, saveMap } from './store.ts';
+import { deleteMap, fetchMap, gallery, isSample, loadMap, migrateThumbnails, saveMap, thumbnails } from './store.ts';
 import { readRoute, setRoute, unpackFromHash } from './share.ts';
 import { byId, clear, h, richText, section, toast } from './dom.ts';
 import { fetchStyleDoc } from './engine.ts';
@@ -523,15 +523,16 @@ function openDoc(doc: MapDocument, retrievedFrom: string | undefined, fromSample
   openMapView();
 }
 
-async function refreshThumbnail(): Promise<void> {
-  // "editors that save a map SHOULD refresh it"
-  if (!session || !engine) return;
-  const thumbnail = await engine.captureThumbnail();
-  if (thumbnail && !isSuspectThumbnail(thumbnail)) session.doc.thumbnail = thumbnail;
-  // A capture that failed never overwrites a picture — but a stored picture
-  // that is itself a failed capture is dropped, so the gallery sketches the
-  // extent instead of showing a blank.
-  else if (isSuspectThumbnail(session.doc.thumbnail)) delete session.doc.thumbnail;
+/**
+ * Capture the map and keep it in the thumbnail store under `id`. The document
+ * itself is never touched: previews are the app's, not the document's. A
+ * failed capture (blank canvas) stores nothing, so an earlier good picture
+ * survives.
+ */
+async function refreshThumbnail(id: string): Promise<void> {
+  if (!engine) return;
+  const captured = await engine.captureThumbnail();
+  if (captured && !isSuspectThumbnail(captured)) await thumbnails.put(id, captured);
 }
 
 function saveCurrent(): void {
@@ -552,8 +553,7 @@ function saveCurrent(): void {
   // has already landed: a slow thumbnail never delays the save itself. The
   // view is rebuilt only once the capture is done — rebuilding first tears the
   // map's canvas out of the document, and a torn-out canvas photographs blank.
-  void refreshThumbnail().then(() => {
-    saveMap(doc, retrievedFrom);
+  void refreshThumbnail(doc.id as string).then(() => {
     if (session?.doc === doc) openMapView();
   });
 }
@@ -561,10 +561,12 @@ function saveCurrent(): void {
 async function forkCurrent(): Promise<void> {
   if (!session) return;
   // A fork is a new map and deserves its own picture: the view the forker is
-  // looking at, not the one the publisher chose.
-  await refreshThumbnail();
+  // looking at, not the one the publisher chose. Captured before the fork is
+  // opened (which rebuilds the view) and stored under the fork's id.
+  const captured = engine ? await engine.captureThumbnail() : undefined;
   const forked = forkMap(session.doc, { ...(session.retrievedFrom ? { retrievedFrom: session.retrievedFrom } : {}) });
   saveMap(forked);
+  if (captured && !isSuspectThumbnail(captured)) void thumbnails.put(forked.id as string, captured);
   const recorded = Boolean(linkRel(forked, 'derived_from'));
   openDoc(forked, undefined, false);
   setRoute({ storedId: forked.id as string }, true);
@@ -632,7 +634,12 @@ function showGallery(): void {
   });
 }
 
+// Old saves carried the capture inside the document; move those into the
+// thumbnail store once, before anything reads or re-saves them.
+const migrated = migrateThumbnails().catch(() => undefined);
+
 async function boot(): Promise<void> {
+  await migrated;
   const route = readRoute();
   if (route.mapUrl) {
     showGallery();

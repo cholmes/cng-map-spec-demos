@@ -2,8 +2,8 @@
 // what the app opens with — bundled samples and whatever is in this browser,
 // side by side, each one openable and forkable.
 
-import { effectiveBBox, isSuspectThumbnail, type MapDocument } from '@cng-map-remix/map-doc';
-import type { GalleryEntry } from '../store.ts';
+import { effectiveBBox, isDataThumbnail, type MapDocument } from '@cng-map-remix/map-doc';
+import { previewOf, type GalleryEntry } from '../store.ts';
 import { h } from '../dom.ts';
 
 export interface GalleryCallbacks {
@@ -17,27 +17,36 @@ export interface GalleryCallbacks {
 const SWATCHES = ['#2b6cb0', '#c05621', '#2f855a', '#6b46c1', '#b83280', '#276749'];
 
 /**
- * The card's picture: the document's own `thumbnail` when it has one —
- * "Clients SHOULD show it when present and MAY render their own preview when
- * absent" — and otherwise the abstract extent sketch below.
+ * The card's picture, in order: the document's own `thumbnail` URL when it
+ * has one — "Clients SHOULD show it when present" — else the app's stored
+ * capture for this map id, else the abstract extent sketch below. Documents
+ * no longer carry data-URI thumbnails (those were migrated into the store),
+ * so a data URI found here is ignored rather than shown.
  */
-function preview(doc: MapDocument, index: number): Element {
-  // A stored picture that is itself a failed capture (an old bug wrote some)
-  // sketches the extent instead: a blank is worse than an abstraction.
-  if (typeof doc.thumbnail === 'string' && doc.thumbnail !== '' && !isSuspectThumbnail(doc.thumbnail)) {
-    const img = h('img', {
-      class: 'card-thumb',
-      src: doc.thumbnail,
-      alt: '',
-      loading: 'lazy',
-      decoding: 'async',
-    });
-    // A hosted thumbnail can 404 or go stale; fall back rather than show a
-    // broken image in a gallery.
-    img.addEventListener('error', () => img.replaceWith(thumbnail(doc, index)), { once: true });
+function preview(entry: GalleryEntry, index: number): Element {
+  const doc = entry.doc;
+  const picture = (src: string, onError: (img: HTMLImageElement) => void): HTMLImageElement => {
+    const img = h('img', { class: 'card-thumb', src, alt: '', loading: 'lazy', decoding: 'async' }) as HTMLImageElement;
+    img.addEventListener('error', () => onError(img), { once: true });
     return img;
+  };
+  const fromStore = (swap: (el: Element) => void, miss: Element): void => {
+    void previewOf(entry.id).then((stored) => {
+      if (stored) swap(picture(stored, (img) => img.replaceWith(miss)));
+    });
+  };
+  if (typeof doc.thumbnail === 'string' && doc.thumbnail !== '' && !isDataThumbnail(doc.thumbnail)) {
+    // A hosted thumbnail can 404 or go stale; fall back to the stored
+    // capture, then the sketch, rather than show a broken image.
+    return picture(doc.thumbnail, (broken) => {
+      const sketch = thumbnail(doc, index);
+      broken.replaceWith(sketch);
+      fromStore((el) => sketch.replaceWith(el), thumbnail(doc, index));
+    });
   }
-  return thumbnail(doc, index);
+  const sketch = thumbnail(doc, index);
+  fromStore((el) => sketch.replaceWith(el), thumbnail(doc, index));
+  return sketch;
 }
 
 /** A tiny abstract map-shaped thumbnail from the document's own extent. */
@@ -89,7 +98,7 @@ export function renderGallery(host: HTMLElement, entries: GalleryEntry[], callba
       ...entries.map((entry, index) =>
         h('article', { class: 'card' },
           h('button', { class: 'card-open', type: 'button', 'aria-label': `Open ${entry.title}`, on: { click: () => callbacks.onOpen(entry.id) } },
-            preview(entry.doc, index),
+            preview(entry, index),
             h('div', { class: 'card-body' },
               h('h2', { class: 'card-title', text: entry.title }),
               h('p', { class: 'card-desc', text: (entry.description ?? '').split('\n')[0] ?? '' }),

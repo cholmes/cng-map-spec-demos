@@ -48,8 +48,8 @@ const KNOWN_SOURCE_FIELDS: Record<SourceType, string[]> = {
   'maplibre-style': [],
 };
 
-/** Past this, a data-URI thumbnail stops being "tens of kilobytes". */
-export const THUMBNAIL_WARN_BYTES = 120_000;
+/** The spec: a data-URI thumbnail "SHOULD be at most 8 kB". */
+export const THUMBNAIL_WARN_BYTES = 8_000;
 
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 const isNumber = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
@@ -290,7 +290,7 @@ export function validateMapDocument(doc: unknown): ValidationResult {
       } else if (thumbnail.length > THUMBNAIL_WARN_BYTES) {
         warnings.push({
           path: 'thumbnail',
-          message: `this data URI is ${Math.round(thumbnail.length / 1024)} kB; the spec says a thumbnail SHOULD stay in the tens of kilobytes`,
+          message: `this data URI is ${Math.round(thumbnail.length / 1024)} kB; the spec says a data-URI thumbnail SHOULD be at most 8 kB`,
         });
       }
     }

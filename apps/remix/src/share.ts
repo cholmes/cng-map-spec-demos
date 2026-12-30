@@ -4,7 +4,7 @@
 // document packed into a link) has no base: such documents MUST use absolute
 // references, and editors MUST absolutize when exporting or sharing them."
 
-import { absolutizeMap, localWarning, MAP_SUFFIX, withoutLocalLayers, type MapDocument } from '@cng-map-remix/map-doc';
+import { absolutizeMap, localWarning, MAP_SUFFIX, withoutDataThumbnail, withoutLocalLayers, type MapDocument } from '@cng-map-remix/map-doc';
 
 export interface ShareResult {
   url: string;
@@ -13,23 +13,55 @@ export interface ShareResult {
   warning?: string;
 }
 
-/** The document as it leaves this client: absolute, local layers resolved. */
+/**
+ * The document as it leaves this client: absolute, local layers resolved, and
+ * never carrying a data-URI thumbnail — "clients ... SHOULD NOT include one
+ * in a document meant to be shared as text". A URL thumbnail passes through.
+ */
 export function exportable(doc: MapDocument, retrievedFrom?: string): { doc: MapDocument; warning?: string } {
   const absolute = absolutizeMap(doc, retrievedFrom);
   const all = [...(absolute.basemap ? [absolute.basemap] : []), ...(absolute.layers ?? [])];
   const warning = localWarning(all);
-  return { doc: withoutLocalLayers(absolute), ...(warning ? { warning } : {}) };
+  return { doc: withoutDataThumbnail(withoutLocalLayers(absolute)), ...(warning ? { warning } : {}) };
 }
 
-export function download(doc: MapDocument, retrievedFrom?: string): string | undefined {
-  const { doc: out, warning } = exportable(doc, retrievedFrom);
-  const blob = new Blob([JSON.stringify(out, null, 2)], { type: 'application/json' });
+function saveBlob(blob: Blob, filename: string): void {
   const url = URL.createObjectURL(blob);
   const anchor = document.createElement('a');
   anchor.href = url;
-  anchor.download = `${String(out.id ?? 'map')}${MAP_SUFFIX}`;
+  anchor.download = filename;
   anchor.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+function dataUriToBlob(uri: string): Blob | undefined {
+  const comma = uri.indexOf(',');
+  if (!uri.startsWith('data:') || comma < 0) return undefined;
+  const header = uri.slice(5, comma);
+  const type = header.split(';')[0] || 'application/octet-stream';
+  try {
+    const bytes = header.includes('base64') ? Uint8Array.from(atob(uri.slice(comma + 1)), (c) => c.charCodeAt(0)) : new TextEncoder().encode(decodeURIComponent(uri.slice(comma + 1)));
+    return new Blob([bytes as BlobPart], { type });
+  } catch {
+    return undefined;
+  }
+}
+
+/** The sidecar filename the spec's convention names: `<id>.thumbnail.webp`. */
+export const sidecarName = (doc: MapDocument): string => `${String(doc.id ?? 'map')}.thumbnail.webp`;
+
+/**
+ * Download the document, and — when a stored preview is passed — the preview
+ * beside it as `<id>.thumbnail.webp`, with the downloaded copy's `thumbnail`
+ * set to that relative filename (the spec's sidecar convention). The in-app
+ * document is not touched.
+ */
+export function download(doc: MapDocument, retrievedFrom?: string, preview?: string): string | undefined {
+  const { doc: out, warning } = exportable(doc, retrievedFrom);
+  const sidecar = preview ? dataUriToBlob(preview) : undefined;
+  if (sidecar) out.thumbnail = sidecarName(out);
+  saveBlob(new Blob([JSON.stringify(out, null, 2)], { type: 'application/json' }), `${String(out.id ?? 'map')}${MAP_SUFFIX}`);
+  if (sidecar) saveBlob(sidecar, sidecarName(out));
   return warning;
 }
 

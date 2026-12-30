@@ -6,7 +6,6 @@
 // would make the document unshareable, which is the whole point of the format.
 
 import type { MapDocument } from '@cng-map-remix/map-doc';
-import { SAMPLE_THUMBNAILS } from './sample-thumbnails.ts';
 
 const STAMP = '2026-12-30T00:00:00Z';
 
@@ -208,12 +207,5 @@ export const SAMPLES: MapDocument[] = [
     ],
   },
 ];
-
-// Attached rather than inlined above, so a regenerated picture is a one-file
-// diff and the sample documents stay readable.
-for (const sample of SAMPLES) {
-  const picture = SAMPLE_THUMBNAILS[sample.id as string];
-  if (picture) sample.thumbnail = picture;
-}
 
 export const SAMPLE_IDS = new Set(SAMPLES.map((s) => s.id as string));

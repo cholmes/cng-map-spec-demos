@@ -4,8 +4,23 @@
 // the same kind of thing — a map document with an id. A sample opened and
 // edited is saved as a copy, never over the sample.
 
-import { absolutizeMap, parseMapDocument, type MapDocument } from '@cng-map-remix/map-doc';
+import { absolutizeMap, extractDataThumbnail, isDataThumbnail, isSuspectThumbnail, openThumbnailStore, parseMapDocument, type MapDocument } from '@cng-map-remix/map-doc';
 import { SAMPLES, SAMPLE_IDS } from './samples.ts';
+import { SAMPLE_THUMBNAILS } from './sample-thumbnails.ts';
+
+/**
+ * Captured previews, keyed by map id. They live here, in the app's own
+ * storage, never in the document: a data-URI thumbnail bloats the document,
+ * ruins diffs, and pushes a packed #doc= link past safe URL lengths.
+ */
+export const thumbnails = openThumbnailStore();
+
+/** The stored preview for a map id, falling back to the bundled sample shots. */
+export const previewOf = (id: string): Promise<string | undefined> =>
+  thumbnails
+    .get(id)
+    .then((stored) => stored ?? SAMPLE_THUMBNAILS[id])
+    .catch(() => SAMPLE_THUMBNAILS[id]);
 
 const KEY = 'cng-map-remix/maps/v1';
 const BASEMAP_KEY = 'cng-map-remix/custom-basemaps/v1';
@@ -50,6 +65,13 @@ export function saveMap(doc: MapDocument, retrievedFrom?: string): StoredMap {
   const id = (doc.id as string) || `map-${Math.random().toString(36).slice(2, 10)}`;
   doc.id = id;
   doc.updated = new Date().toISOString();
+  // Documents never keep a data-URI thumbnail: a real one moves into the
+  // thumbnail store (migrating maps saved when the picture lived inline), a
+  // suspect one — a failed capture — is dropped. A URL thumbnail stays.
+  if (isDataThumbnail(doc.thumbnail)) {
+    if (!isSuspectThumbnail(doc.thumbnail)) void thumbnails.put(id, doc.thumbnail as string);
+    delete doc.thumbnail;
+  }
   const maps = readAll().filter((m) => m.id !== id);
   const entry: StoredMap = { id, doc, savedAt: doc.updated, ...(retrievedFrom ? { retrievedFrom } : {}) };
   maps.unshift(entry);
@@ -59,6 +81,26 @@ export function saveMap(doc: MapDocument, retrievedFrom?: string): StoredMap {
 
 export function deleteMap(id: string): void {
   writeAll(readAll().filter((m) => m.id !== id));
+  void thumbnails.remove(id);
+}
+
+/**
+ * One-time migration of maps saved when the capture lived in the document:
+ * each data-URI thumbnail moves into the thumbnail store (suspect ones are
+ * dropped, not migrated) and the field comes off the document. Idempotent —
+ * after the first run there is nothing left to move.
+ */
+export async function migrateThumbnails(): Promise<void> {
+  const maps = readAll();
+  let changed = false;
+  for (const stored of maps) {
+    const { doc, extracted } = extractDataThumbnail(stored.doc);
+    if (doc === stored.doc) continue;
+    if (extracted) await thumbnails.put(stored.id, extracted);
+    stored.doc = doc;
+    changed = true;
+  }
+  if (changed) writeAll(maps);
 }
 
 export function loadMap(id: string): StoredMap | undefined {
