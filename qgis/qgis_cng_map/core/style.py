@@ -1,0 +1,493 @@
+"""Convert MapLibre style layers to a renderer the QGIS symbology can build.
+
+The conversion is an honest subset. ``circle``, ``line`` and ``fill`` layers
+with constant paint values become a single symbol; a ``match`` or ``step``
+expression over one property becomes a categorised or graduated renderer;
+anything else falls back to a constant and is written to the report.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from typing import Any
+
+# MapLibre layer types this module can draw in QGIS.
+DRAWABLE = ("circle", "line", "fill", "fill-extrusion", "symbol", "background", "raster", "heatmap")
+# The geometry a QGIS symbol of each MapLibre layer type draws.
+GEOMETRY = {
+    "circle": "point",
+    "symbol": "point",
+    "line": "line",
+    "fill": "fill",
+    "fill-extrusion": "fill",
+}
+# The reserved source name of a Layer Style, per the spec's profile.
+DATA_SOURCE = "data"
+DEFAULT_COLOR = "#3388ff"
+DEFAULT_RADIUS = 5.0
+DEFAULT_WIDTH = 1.0
+
+
+@dataclass(frozen=True)
+class Symbol:
+    """One QGIS symbol: a point, a line, or a fill."""
+
+    geometry: str
+    color: str = DEFAULT_COLOR
+    size: float = DEFAULT_RADIUS
+    outline_color: str | None = None
+    outline_width: float = 0.0
+    dash: tuple[float, ...] = ()
+    opacity: float = 1.0
+
+
+@dataclass(frozen=True)
+class Category:
+    """One value of a categorised renderer."""
+
+    value: Any
+    symbol: Symbol
+    label: str
+
+
+@dataclass(frozen=True)
+class Range:
+    """One class of a graduated renderer. ``None`` is an open end."""
+
+    lower: float | None
+    upper: float | None
+    symbol: Symbol
+    label: str
+
+
+@dataclass(frozen=True)
+class Renderer:
+    """What QGIS should draw: one symbol, categories, or graduated classes."""
+
+    kind: str
+    symbol: Symbol
+    attribute: str | None = None
+    categories: tuple[Category, ...] = ()
+    ranges: tuple[Range, ...] = ()
+
+
+@dataclass
+class Conversion:
+    """The result of converting one layer's style."""
+
+    renderer: Renderer | None = None
+    label_field: str | None = None
+    subset: str | None = None
+    notes: list[str] = field(default_factory=list)
+    kept: list[str] = field(default_factory=list)
+    dropped: list[str] = field(default_factory=list)
+
+
+def merge(
+    reference: list[dict[str, Any]], inline: tuple[dict[str, Any], ...]
+) -> list[dict[str, Any]]:
+    """Patch referenced style layers with inline ones, per the spec's rule.
+
+    An inline layer whose id matches a referenced layer replaces it in place;
+    any other inline layer applies after the referenced ones.
+    """
+    by_id = {str(layer.get("id")): index for index, layer in enumerate(reference)}
+    merged = list(reference)
+    for layer in inline:
+        index = by_id.get(str(layer.get("id")))
+        if index is None:
+            merged.append(layer)
+        else:
+            merged[index] = layer
+    return merged
+
+
+def applicable(
+    layers: list[dict[str, Any]],
+    source_layers: tuple[str, ...] = (),
+    *,
+    tiled: bool = False,
+) -> list[dict[str, Any]]:
+    """Return the style layers that draw a source, per the spec's binding rules.
+
+    For a tiled source only layers whose ``source-layer`` is in
+    ``source_layers`` apply; an empty ``source_layers`` means the archive's
+    layer names are unknown, so every layer applies. For a single set of
+    features ``source-layer`` is ignored.
+    """
+    found = [layer for layer in layers if isinstance(layer, dict)]
+    if tiled and source_layers:
+        found = [
+            layer
+            for layer in found
+            if layer.get("source-layer") in source_layers or "source-layer" not in layer
+        ]
+    return [layer for layer in found if layer.get("type") in DRAWABLE]
+
+
+def convert(layers: list[dict[str, Any]], *, geometry_hint: str | None = None) -> Conversion:
+    """Convert style layers to one QGIS renderer, and report what was lost.
+
+    QGIS draws one renderer per layer, so the first drawable style layer wins
+    and the rest are reported as dropped.
+    """
+    result = Conversion()
+    drawable = [layer for layer in layers if layer.get("type") in GEOMETRY and _visible(layer)]
+    hidden = [layer for layer in layers if not _visible(layer)]
+    for layer in hidden:
+        result.dropped.append(f"{_name(layer)}: visibility is none")
+    for layer in layers:
+        if layer.get("type") in {"background", "raster", "heatmap"}:
+            result.dropped.append(
+                f"{_name(layer)}: {layer.get('type')} layers have no QGIS vector equivalent"
+            )
+    if not drawable:
+        result.notes.append("No circle, line or fill style layer applies; QGIS draws its default.")
+        return result
+    chosen = drawable[0]
+    if geometry_hint is not None:
+        matching = [
+            layer for layer in drawable if GEOMETRY.get(str(layer.get("type"))) == geometry_hint
+        ]
+        if matching:
+            chosen = matching[0]
+    for layer in drawable:
+        if layer is not chosen:
+            result.dropped.append(
+                f"{_name(layer)}: QGIS draws one renderer per layer, so only "
+                f"{_name(chosen)} is applied"
+            )
+    result.kept.append(f"{_name(chosen)} ({chosen.get('type')})")
+    result.renderer = _renderer(chosen, result)
+    _labels(chosen, result)
+    _filter(chosen, result)
+    return result
+
+
+def _visible(layer: dict[str, Any]) -> bool:
+    layout = layer.get("layout")
+    if isinstance(layout, dict):
+        return layout.get("visibility") != "none"
+    return True
+
+
+def _name(layer: dict[str, Any]) -> str:
+    return str(layer.get("id") or layer.get("type") or "style layer")
+
+
+def _renderer(layer: dict[str, Any], result: Conversion) -> Renderer:
+    """Build the renderer of one style layer, recording each lossy step."""
+    kind = str(layer.get("type"))
+    paint = layer.get("paint") if isinstance(layer.get("paint"), dict) else {}
+    geometry = GEOMETRY.get(kind, "point")
+    colour_key = {"circle": "circle-color", "line": "line-color"}.get(kind, "fill-color")
+    driven = _data_driven(paint.get(colour_key))
+    # A colour the renderer turns into classes is not a loss, so the base
+    # symbol is read without it.
+    readable = (
+        {key: value for key, value in paint.items() if key != colour_key} if driven else paint
+    )
+    base = _base_symbol(kind, geometry, readable, result)
+    if driven is None:
+        return Renderer(kind="single", symbol=base)
+    attribute, stops, default, mode = driven
+    if mode == "match":
+        categories = tuple(
+            Category(value=value, symbol=_recolour(base, str(colour)), label=str(value))
+            for value, colour in stops
+        )
+        result.kept.append(f"match on {attribute!r} as {len(categories)} categories")
+        return Renderer(
+            kind="categorized",
+            symbol=_recolour(base, default or base.color),
+            attribute=attribute,
+            categories=categories,
+        )
+    ranges = _ranges(base, stops, default)
+    result.kept.append(f"step on {attribute!r} as {len(ranges)} graduated classes")
+    return Renderer(
+        kind="graduated",
+        symbol=_recolour(base, default or base.color),
+        attribute=attribute,
+        ranges=ranges,
+    )
+
+
+def _ranges(base: Symbol, stops: list[tuple[Any, Any]], default: str | None) -> tuple[Range, ...]:
+    """Turn the stops of a ``step`` expression into graduated classes."""
+    ranges: list[Range] = []
+    lower: float | None = None
+    colour = default or base.color
+    for value, stop_colour in stops:
+        upper = float(value) if isinstance(value, int | float) else None
+        ranges.append(
+            Range(
+                lower=lower,
+                upper=upper,
+                symbol=_recolour(base, str(colour)),
+                label=_range_label(lower, upper),
+            )
+        )
+        lower, colour = upper, stop_colour
+    ranges.append(
+        Range(
+            lower=lower,
+            upper=None,
+            symbol=_recolour(base, str(colour)),
+            label=_range_label(lower, None),
+        )
+    )
+    return tuple(ranges)
+
+
+def _range_label(lower: float | None, upper: float | None) -> str:
+    if lower is None:
+        return f"< {upper:g}" if upper is not None else "all"
+    if upper is None:
+        return f">= {lower:g}"
+    return f"{lower:g} to {upper:g}"
+
+
+def _recolour(symbol: Symbol, colour: str) -> Symbol:
+    return Symbol(
+        geometry=symbol.geometry,
+        color=colour,
+        size=symbol.size,
+        outline_color=symbol.outline_color,
+        outline_width=symbol.outline_width,
+        dash=symbol.dash,
+        opacity=symbol.opacity,
+    )
+
+
+def _base_symbol(kind: str, geometry: str, paint: dict[str, Any], result: Conversion) -> Symbol:
+    """Read the constant part of a layer's paint properties."""
+    if kind == "circle":
+        return Symbol(
+            geometry=geometry,
+            color=_colour(paint.get("circle-color"), DEFAULT_COLOR, "circle-color", result),
+            size=_length(paint.get("circle-radius"), DEFAULT_RADIUS, "circle-radius", result),
+            outline_color=_optional_colour(paint.get("circle-stroke-color"), result),
+            outline_width=_length(
+                paint.get("circle-stroke-width"), 0.0, "circle-stroke-width", result
+            ),
+            opacity=_length(paint.get("circle-opacity"), 1.0, "circle-opacity", result),
+        )
+    if kind == "line":
+        dash = paint.get("line-dasharray")
+        return Symbol(
+            geometry=geometry,
+            color=_colour(paint.get("line-color"), "#000000", "line-color", result),
+            size=_length(paint.get("line-width"), DEFAULT_WIDTH, "line-width", result),
+            dash=tuple(
+                float(value)
+                for value in (dash if isinstance(dash, list) else [])
+                if isinstance(value, int | float)
+            ),
+            opacity=_length(paint.get("line-opacity"), 1.0, "line-opacity", result),
+        )
+    if kind == "symbol":
+        return Symbol(geometry=geometry, color=DEFAULT_COLOR, size=DEFAULT_RADIUS)
+    return Symbol(
+        geometry=geometry,
+        color=_colour(paint.get("fill-color"), DEFAULT_COLOR, "fill-color", result),
+        outline_color=_optional_colour(paint.get("fill-outline-color"), result),
+        outline_width=0.26,
+        opacity=_length(paint.get("fill-opacity"), 1.0, "fill-opacity", result),
+    )
+
+
+def _colour(value: object, default: str, name: str, result: Conversion) -> str:
+    """Return a constant colour, falling back to ``default`` with a note."""
+    if isinstance(value, str):
+        return value
+    if value is None:
+        return default
+    literal = _constant(value)
+    if isinstance(literal, str):
+        return literal
+    result.notes.append(
+        f"{name} is a {_expression_kind(value)} expression; QGIS draws the constant {default}."
+    )
+    return default
+
+
+def _optional_colour(value: object, result: Conversion) -> str | None:
+    if value is None:
+        return None
+    if isinstance(value, str):
+        return value
+    literal = _constant(value)
+    if isinstance(literal, str):
+        return literal
+    result.notes.append(f"An outline colour is a {_expression_kind(value)} expression; dropped.")
+    return None
+
+
+def _length(value: object, default: float, name: str, result: Conversion) -> float:
+    """Return a constant number, falling back to ``default`` with a note."""
+    if isinstance(value, int | float) and not isinstance(value, bool):
+        return float(value)
+    if value is None:
+        return default
+    literal = _constant(value)
+    if isinstance(literal, int | float) and not isinstance(literal, bool):
+        return float(literal)
+    fallback = _first_stop_number(value)
+    if fallback is not None:
+        result.notes.append(
+            f"{name} is a {_expression_kind(value)} expression; QGIS draws its first stop "
+            f"({fallback:g})."
+        )
+        return fallback
+    result.notes.append(
+        f"{name} is a {_expression_kind(value)} expression; QGIS draws the constant {default:g}."
+    )
+    return default
+
+
+def _expression_kind(value: object) -> str:
+    if isinstance(value, list) and value and isinstance(value[0], str):
+        return str(value[0])
+    return "non-constant"
+
+
+def _constant(value: object) -> Any:
+    """Return the value of a ``["literal", x]`` expression, else None."""
+    if isinstance(value, list) and len(value) == 2 and value[0] == "literal":
+        return value[1]
+    return None
+
+
+def _first_stop_number(value: object) -> float | None:
+    """Return the first output of an interpolate or step expression, if it is a number."""
+    if not isinstance(value, list) or not value:
+        return None
+    if value[0] == "step" and len(value) > 2:
+        # ["step", input, base, stop, output, ...]: the base is the output
+        # below the first stop.
+        outputs = [value[2], *value[4::2]]
+    elif value[0] == "interpolate" and len(value) > 4:
+        # ["interpolate", interpolation, input, stop, output, ...]
+        outputs = list(value[4::2])
+    else:
+        return None
+    for item in outputs:
+        if isinstance(item, int | float) and not isinstance(item, bool):
+            return float(item)
+    return None
+
+
+def _data_driven(value: object) -> tuple[str, list[tuple[Any, Any]], str | None, str] | None:
+    """Return (attribute, stops, default, mode) of a match or step over one property."""
+    if not isinstance(value, list) or len(value) < 4:
+        return None
+    mode = value[0]
+    if mode not in {"match", "step"}:
+        return None
+    attribute = _property_name(value[1])
+    if attribute is None:
+        return None
+    if mode == "match":
+        body, default = value[2:-1], value[-1]
+        if len(body) % 2:
+            return None
+        stops = [(body[index], body[index + 1]) for index in range(0, len(body), 2)]
+        flat: list[tuple[Any, Any]] = []
+        for key, output in stops:
+            keys = key if isinstance(key, list) else [key]
+            flat.extend((item, output) for item in keys)
+        return attribute, flat, _as_colour(default), "match"
+    base, body = value[2], value[3:]
+    if len(body) % 2:
+        return None
+    stops = [(body[index], body[index + 1]) for index in range(0, len(body), 2)]
+    return attribute, stops, _as_colour(base), "step"
+
+
+def _as_colour(value: object) -> str | None:
+    return value if isinstance(value, str) else None
+
+
+def _property_name(value: object) -> str | None:
+    """Return the property a ``["get", name]`` expression reads."""
+    if isinstance(value, list) and len(value) == 2 and value[0] == "get":
+        return str(value[1]) if isinstance(value[1], str) else None
+    return None
+
+
+def _labels(layer: dict[str, Any], result: Conversion) -> None:
+    """Record the field a symbol layer labels with."""
+    layout = layer.get("layout") if isinstance(layer.get("layout"), dict) else {}
+    field_name = _property_name(layout.get("text-field"))
+    if field_name is None and isinstance(layout.get("text-field"), str):
+        text = str(layout["text-field"]).strip()
+        if text.startswith("{") and text.endswith("}"):
+            field_name = text[1:-1]
+    if field_name is not None:
+        result.label_field = field_name
+        result.kept.append(f"labels from {field_name!r}")
+
+
+def _filter(layer: dict[str, Any], result: Conversion) -> None:
+    """Convert a style layer's filter to a QGIS expression where it is direct."""
+    raw = layer.get("filter")
+    if raw is None:
+        return
+    expression = filter_expression(raw)
+    if expression is None:
+        result.notes.append("The style layer's filter has no QGIS equivalent; every feature draws.")
+        return
+    result.subset = expression
+    result.kept.append(f"filter as {expression}")
+
+
+_COMPARISONS = {"==": "=", "!=": "<>", "<": "<", ">": ">", "<=": "<=", ">=": ">="}
+
+
+def filter_expression(value: object) -> str | None:
+    """Return the QGIS expression of a MapLibre filter, or None when it has none."""
+    if not isinstance(value, list) or not value:
+        return None
+    head = value[0]
+    if head in _COMPARISONS and len(value) == 3:
+        left, right = _operand(value[1]), _operand(value[2])
+        if left is None or right is None:
+            return None
+        return f"{left} {_COMPARISONS[head]} {right}"
+    if head in {"all", "any"} and len(value) > 1:
+        parts = [filter_expression(item) for item in value[1:]]
+        if any(part is None for part in parts):
+            return None
+        joiner = " AND " if head == "all" else " OR "
+        return "(" + joiner.join(str(part) for part in parts) + ")"
+    if head == "!" and len(value) == 2:
+        inner = filter_expression(value[1])
+        return f"NOT ({inner})" if inner else None
+    if head == "in" and len(value) > 2:
+        left = _operand(value[1])
+        items = [_operand(item) for item in value[2:]]
+        if left is None or any(item is None for item in items):
+            return None
+        return f"{left} IN ({', '.join(str(item) for item in items)})"
+    if head in {"has", "!has"} and len(value) == 2 and isinstance(value[1], str):
+        quoted = _quote_field(value[1])
+        return f"{quoted} IS NOT NULL" if head == "has" else f"{quoted} IS NULL"
+    return None
+
+
+def _operand(value: object) -> str | None:
+    name = _property_name(value)
+    if name is not None:
+        return _quote_field(name)
+    if isinstance(value, str):
+        return "'" + value.replace("'", "''") + "'"
+    if isinstance(value, bool):
+        return "true" if value else "false"
+    if isinstance(value, int | float):
+        return f"{value:g}"
+    return None
+
+
+def _quote_field(name: str) -> str:
+    return '"' + name.replace('"', '""') + '"'

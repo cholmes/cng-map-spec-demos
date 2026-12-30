@@ -1,0 +1,19 @@
+[general]
+name=Cloud-Native Map
+qgisMinimumVersion=3.34
+qgisMaximumVersion=4.99
+supportsQt6=True
+description=Open a Cloud-Native Map document (.map.json) as QGIS project state, and export a project back to one.
+about=Reads a Cloud-Native Map document from a URL or a file and builds the project it describes: layers bottom to top, groups (exclusive groups become mutually exclusive in the layer tree), zoom limits as scale ranges, the opening view, and the navigation extent as the project's full extent. XYZ, WMS, WMTS, COG, GeoJSON, FlatGeobuf and GeoParquet sources map to native QGIS layers; TileJSON and OGC API - Tiles are read and rebuilt as XYZ layers; a MapLibre style basemap is drawn as one vector tile layer per tiled source with QGIS's own MapBox GL converter. Inline and referenced MapLibre styles convert to QGIS symbology for the simple cases, and every layer gets a conversion report that names what was lost. Export writes the project, or one group of it, back as a map document, leaving out layers that read local files.
+version=0.1.0
+author=Cloud-Native Map contributors
+email=noreply@example.com
+repository=https://github.com/cholmes/qgis-cng-map
+tracker=https://github.com/cholmes/qgis-cng-map/issues
+homepage=https://github.com/cholmes/qgis-cng-map
+category=Web
+icon=icon.svg
+tags=map,maplibre,cloud-native,pmtiles,cog,geoparquet,stac,xyz,wmts
+experimental=True
+deprecated=False
+hasProcessingProvider=no

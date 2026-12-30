@@ -1,0 +1,921 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://cholmes.github.io/cng-map-spec/v0.1.0/schema.json",
+  "title": "Cloud-Native Map",
+  "type": "object",
+  "required": [
+    "map_version",
+    "type",
+    "title"
+  ],
+  "properties": {
+    "map_version": {
+      "type": "string",
+      "pattern": "^0\\.1\\.\\d+$"
+    },
+    "type": {
+      "const": "Map"
+    },
+    "id": {
+      "type": "string"
+    },
+    "title": {
+      "type": "string",
+      "minLength": 1
+    },
+    "description": {
+      "type": "string"
+    },
+    "attribution": {
+      "type": "string"
+    },
+    "license": {
+      "type": "string"
+    },
+    "created": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "updated": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "keywords": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "view": {
+      "$ref": "#/$defs/view"
+    },
+    "extent": {
+      "$ref": "#/$defs/extent"
+    },
+    "projection": {
+      "type": "string"
+    },
+    "basemap": {
+      "$ref": "#/$defs/layer"
+    },
+    "layers": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/layer"
+      }
+    },
+    "groups": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/group"
+      }
+    },
+    "legend": {
+      "$ref": "#/$defs/legend"
+    },
+    "links": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/link"
+      }
+    },
+    "extensions": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "format": "uri"
+      }
+    },
+    "thumbnail": {
+      "type": "string"
+    }
+  },
+  "$defs": {
+    "bbox": {
+      "type": "array",
+      "oneOf": [
+        {
+          "minItems": 4,
+          "maxItems": 4
+        },
+        {
+          "minItems": 6,
+          "maxItems": 6
+        }
+      ],
+      "items": {
+        "type": "number"
+      }
+    },
+    "view": {
+      "type": "object",
+      "required": [
+        "center",
+        "zoom"
+      ],
+      "properties": {
+        "center": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 2,
+          "items": {
+            "type": "number"
+          }
+        },
+        "zoom": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 24
+        },
+        "bearing": {
+          "type": "number"
+        },
+        "pitch": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 85
+        }
+      }
+    },
+    "extent": {
+      "type": "object",
+      "properties": {
+        "bbox": {
+          "$ref": "#/$defs/bbox"
+        },
+        "minzoom": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 24
+        },
+        "maxzoom": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 24
+        }
+      }
+    },
+    "layer": {
+      "type": "object",
+      "required": [
+        "id",
+        "source"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "title": {
+          "type": "string"
+        },
+        "description": {
+          "type": "string"
+        },
+        "attribution": {
+          "type": "string"
+        },
+        "bbox": {
+          "$ref": "#/$defs/bbox"
+        },
+        "source": {
+          "$ref": "#/$defs/source"
+        },
+        "provenance": {
+          "$ref": "#/$defs/provenance"
+        },
+        "style": {
+          "$ref": "#/$defs/style"
+        },
+        "opacity": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "visible": {
+          "type": "boolean"
+        },
+        "minzoom": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 24
+        },
+        "maxzoom": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 24
+        },
+        "slot": {
+          "enum": [
+            "below-labels",
+            "above-labels"
+          ]
+        },
+        "group": {
+          "type": "string"
+        },
+        "popup": {
+          "$ref": "#/$defs/popup"
+        },
+        "legend": {
+          "$ref": "#/$defs/legend"
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "source": {
+                "properties": {
+                  "type": {
+                    "enum": [
+                      "wms",
+                      "wmts",
+                      "maplibre-style",
+                      "cog"
+                    ]
+                  }
+                },
+                "required": [
+                  "type"
+                ]
+              }
+            },
+            "required": [
+              "source"
+            ]
+          },
+          "then": {
+            "not": {
+              "required": [
+                "style"
+              ]
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "source": {
+                "properties": {
+                  "type": {
+                    "const": "xyz"
+                  },
+                  "format": {
+                    "enum": [
+                      "png",
+                      "jpeg",
+                      "webp"
+                    ]
+                  }
+                },
+                "required": [
+                  "type"
+                ]
+              }
+            },
+            "required": [
+              "source"
+            ]
+          },
+          "then": {
+            "not": {
+              "required": [
+                "style"
+              ]
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "source": {
+                "properties": {
+                  "type": {
+                    "enum": [
+                      "pmtiles",
+                      "tilejson",
+                      "ogc-tiles"
+                    ]
+                  },
+                  "data_type": {
+                    "const": "raster"
+                  }
+                },
+                "required": [
+                  "type",
+                  "data_type"
+                ]
+              }
+            },
+            "required": [
+              "source"
+            ]
+          },
+          "then": {
+            "not": {
+              "required": [
+                "style"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "source": {
+      "type": "object",
+      "required": [
+        "type"
+      ],
+      "properties": {
+        "type": {
+          "enum": [
+            "pmtiles",
+            "tilejson",
+            "xyz",
+            "ogc-tiles",
+            "cog",
+            "geojson",
+            "geoparquet",
+            "flatgeobuf",
+            "wms",
+            "wmts",
+            "maplibre-style"
+          ]
+        },
+        "href": {
+          "type": "string"
+        },
+        "alternates": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/source",
+            "not": {
+              "required": [
+                "alternates"
+              ]
+            }
+          }
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "const": "geojson"
+              }
+            }
+          },
+          "then": {
+            "anyOf": [
+              {
+                "required": [
+                  "href"
+                ]
+              },
+              {
+                "required": [
+                  "data"
+                ]
+              }
+            ],
+            "properties": {
+              "data": {
+                "type": "object"
+              }
+            }
+          },
+          "else": {
+            "required": [
+              "href"
+            ]
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "enum": [
+                  "pmtiles",
+                  "tilejson",
+                  "ogc-tiles"
+                ]
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "data_type": {
+                "enum": [
+                  "vector",
+                  "raster"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "const": "pmtiles"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "source_layers": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "const": "xyz"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "format": {
+                "enum": [
+                  "png",
+                  "jpeg",
+                  "webp",
+                  "mvt"
+                ]
+              },
+              "min_tile_zoom": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 24
+              },
+              "max_tile_zoom": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 24
+              },
+              "bounds": {
+                "type": "array",
+                "minItems": 4,
+                "maxItems": 4,
+                "items": {
+                  "type": "number"
+                }
+              },
+              "scheme": {
+                "enum": [
+                  "xyz",
+                  "tms"
+                ]
+              },
+              "servers": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "const": "wms"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "layers"
+            ],
+            "properties": {
+              "layers": {
+                "type": "array",
+                "minItems": 1,
+                "items": {
+                  "type": "string"
+                }
+              },
+              "styles": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "format": {
+                "type": "string"
+              },
+              "transparent": {
+                "type": "boolean"
+              },
+              "dimensions": {
+                "type": "object"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "const": "wmts"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "layer"
+            ],
+            "properties": {
+              "layer": {
+                "type": "string"
+              },
+              "style": {
+                "type": "string"
+              },
+              "tile_matrix_set": {
+                "type": "string"
+              },
+              "dimensions": {
+                "type": "object"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "const": "ogc-tiles"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "tile_matrix_set": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      ]
+    },
+    "provenance": {
+      "type": "object",
+      "required": [
+        "href"
+      ],
+      "properties": {
+        "href": {
+          "type": "string"
+        },
+        "type": {
+          "type": "string"
+        },
+        "asset": {
+          "type": "string"
+        }
+      }
+    },
+    "style": {
+      "type": "object",
+      "anyOf": [
+        {
+          "required": [
+            "href"
+          ]
+        },
+        {
+          "required": [
+            "layers"
+          ]
+        }
+      ],
+      "properties": {
+        "href": {
+          "type": "string"
+        },
+        "layers": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object"
+          }
+        }
+      }
+    },
+    "group": {
+      "type": "object",
+      "required": [
+        "id"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "title": {
+          "type": "string"
+        },
+        "visibility_mode": {
+          "enum": [
+            "independent",
+            "exclusive"
+          ]
+        }
+      }
+    },
+    "legend": {
+      "type": "object",
+      "required": [
+        "entries"
+      ],
+      "properties": {
+        "title": {
+          "type": "string"
+        },
+        "entries": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "required": [
+              "label",
+              "symbol"
+            ],
+            "properties": {
+              "label": {
+                "type": "string"
+              },
+              "symbol": {
+                "$ref": "#/$defs/symbol"
+              }
+            }
+          }
+        },
+        "field": {
+          "type": "string"
+        }
+      }
+    },
+    "symbol": {
+      "type": "object",
+      "required": [
+        "type"
+      ],
+      "properties": {
+        "type": {
+          "enum": [
+            "fill",
+            "line",
+            "circle",
+            "gradient",
+            "image"
+          ]
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "const": "fill"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "color"
+            ],
+            "properties": {
+              "color": {
+                "type": "string"
+              },
+              "outline": {
+                "type": "string"
+              },
+              "opacity": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1
+              },
+              "outline_width": {
+                "type": "number"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "const": "line"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "color"
+            ],
+            "properties": {
+              "color": {
+                "type": "string"
+              },
+              "width": {
+                "type": "number"
+              },
+              "dash": {
+                "type": "array",
+                "items": {
+                  "type": "number"
+                }
+              },
+              "opacity": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "const": "circle"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "color"
+            ],
+            "properties": {
+              "color": {
+                "type": "string"
+              },
+              "radius": {
+                "type": "number"
+              },
+              "outline": {
+                "type": "string"
+              },
+              "opacity": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1
+              },
+              "outline_width": {
+                "type": "number"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "const": "gradient"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "stops"
+            ],
+            "properties": {
+              "stops": {
+                "type": "array",
+                "minItems": 2,
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "color"
+                  ],
+                  "properties": {
+                    "color": {
+                      "type": "string"
+                    },
+                    "value": {
+                      "type": [
+                        "number",
+                        "string"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "const": "image"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "href"
+            ],
+            "properties": {
+              "href": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      ]
+    },
+    "popup": {
+      "type": "object",
+      "required": [
+        "attributes"
+      ],
+      "properties": {
+        "attributes": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string"
+          }
+        },
+        "trigger": {
+          "enum": [
+            "click",
+            "hover"
+          ]
+        }
+      }
+    },
+    "link": {
+      "type": "object",
+      "required": [
+        "href",
+        "rel"
+      ],
+      "properties": {
+        "href": {
+          "type": "string"
+        },
+        "rel": {
+          "type": "string"
+        },
+        "type": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        }
+      }
+    }
+  }
+}

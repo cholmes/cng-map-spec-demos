@@ -1,0 +1,258 @@
+"""Turn a map document into the order, visibility and scales QGIS needs.
+
+Everything here is arithmetic on the document: the layer order, the
+exclusive-group rule, and the zoom-to-scale conversion. ``qgis_io.project``
+executes the plan.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+
+from qgis_cng_map.core.document import Group, Layer, MapDocument, Source, bbox_2d
+from qgis_cng_map.core.zoom import scale_range
+
+# What QGIS does with each source type. A type absent from this table is
+# unknown to this plugin and its layer is skipped.
+SUPPORT = {
+    "xyz": "XYZ tile layer (raster), or a vector tile layer when format is mvt",
+    "wms": "WMS raster layer",
+    "wmts": "WMTS raster layer",
+    "cog": "GDAL raster layer over /vsicurl",
+    "geojson": "OGR vector layer",
+    "flatgeobuf": "OGR vector layer over /vsicurl",
+    "geoparquet": "OGR vector layer over /vsicurl (needs the Parquet driver)",
+    "tilejson": "XYZ layer built from the TileJSON tile template",
+    "ogc-tiles": "XYZ layer built from the tileset's item template",
+    "pmtiles": "GDAL PMTiles layer (raster), or OGR features (vector)",
+    "maplibre-style": "one vector tile layer per tiled source, style converted",
+}
+
+# How well QGIS serves one delivery. The spec lets a client pick a later
+# supported alternate that serves it better, which is what DEGRADED is for.
+NATIVE = 0
+DEGRADED = 1
+UNSUPPORTED = 2
+# Where the delivery QGIS drew came from.
+_DEGRADED_NOTE = "The canonical delivery is degraded in QGIS: "
+CANONICAL = "canonical"
+ALTERNATE = "alternate"
+DISCOVERED = "discovered"
+
+
+def quality(source: Source) -> tuple[int, str]:
+    """Return how well QGIS can draw one delivery, and why.
+
+    A vector PMTiles archive is degraded, not unsupported: QGIS has no
+    PMTiles vector tile provider, so GDAL hands back plain features at one
+    zoom. An XYZ delivery of the same tiles draws natively.
+    """
+    if source.type not in SUPPORT:
+        return UNSUPPORTED, f"QGIS has no reader for a {source.type!r} source"
+    if source.type == "pmtiles" and str(source.get("data_type") or "") != "raster":
+        return DEGRADED, (
+            "QGIS has no PMTiles vector tile provider, so GDAL reads the archive as plain "
+            "features at one zoom"
+        )
+    if source.type == "xyz" and source.get("scheme") == "tms":
+        return DEGRADED, "QGIS reads XYZ only, so TMS tiles come out flipped"
+    return NATIVE, SUPPORT[source.type]
+
+
+def choose(source: Source) -> tuple[Source, int, int, str]:
+    """Return the delivery to draw, its index, its quality, and why.
+
+    Index 0 is the canonical source. The walk takes the first delivery QGIS
+    draws natively; with none, the first it can draw at all; with none of
+    those, the canonical source, which the caller then skips.
+    """
+    graded = [(index, item, *quality(item)) for index, item in enumerate(source.deliveries)]
+    for wanted in (NATIVE, DEGRADED):
+        for index, item, rank, reason in graded:
+            if rank == wanted:
+                return item, index, rank, reason
+    return source, 0, UNSUPPORTED, graded[0][3]
+
+
+@dataclass
+class Entry:
+    """One layer to build, with the QGIS values it needs."""
+
+    layer: Layer
+    basemap: bool = False
+    visible: bool = True
+    group: Group | None = None
+    min_scale: float | None = None
+    max_scale: float | None = None
+    supported: bool = True
+    # The delivery QGIS draws: the canonical source, one of its alternates, or
+    # one found in a tile service index.
+    source: Source | None = None
+    delivery: int = 0
+    delivery_kind: str = CANONICAL
+    discovered: Source | None = None
+    notes: list[str] = field(default_factory=list)
+
+    @property
+    def bbox(self) -> tuple[float, float, float, float] | None:
+        """Return the layer's own extent in WGS 84."""
+        return bbox_2d(self.layer.bbox)
+
+    @property
+    def drawn(self) -> Source:
+        """Return the source QGIS reads, which may be an alternate."""
+        return self.source if self.source is not None else self.layer.source
+
+
+@dataclass
+class Plan:
+    """A whole document, ready to build: entries run bottom to top."""
+
+    document: MapDocument
+    entries: list[Entry] = field(default_factory=list)
+    latitude: float = 0.0
+    notes: list[str] = field(default_factory=list)
+
+    @property
+    def extent_bbox(self) -> tuple[float, float, float, float] | None:
+        """Return the document's navigation extent, or the union of layer extents."""
+        if self.document.extent is not None:
+            wide = bbox_2d(self.document.extent.bbox)
+            if wide is not None:
+                return wide
+        boxes = [entry.bbox for entry in self.entries if entry.bbox is not None]
+        if not boxes:
+            return None
+        return (
+            min(box[0] for box in boxes),
+            min(box[1] for box in boxes),
+            max(box[2] for box in boxes),
+            max(box[3] for box in boxes),
+        )
+
+
+def reference_latitude(document: MapDocument) -> float:
+    """Return the latitude at which zooms convert to scales.
+
+    The spec's conversion is evaluated at ``view.center``, else at the centre
+    of the extent, else at the equator.
+    """
+    if document.view is not None:
+        return document.view.center[1]
+    if document.extent is not None:
+        box = bbox_2d(document.extent.bbox)
+        if box is not None:
+            return (box[1] + box[3]) / 2.0
+    boxes = [bbox_2d(layer.bbox) for layer in document.layers]
+    present = [box for box in boxes if box is not None]
+    if present:
+        return sum((box[1] + box[3]) / 2.0 for box in present) / len(present)
+    return 0.0
+
+
+def build(document: MapDocument) -> Plan:
+    """Return the plan for a document: entries bottom to top, basemap first."""
+    latitude = reference_latitude(document)
+    plan = Plan(document=document, latitude=latitude)
+    if document.projection != "EPSG:3857":
+        plan.notes.append(
+            f"The document asks for {document.projection}. QGIS uses it as the project CRS, "
+            "but every zoom stays a WebMercatorQuad zoom, so the scale limits are unchanged."
+        )
+    if document.basemap is not None:
+        plan.entries.append(_entry(document.basemap, document, latitude, basemap=True))
+    visible = _exclusive_visibility(document)
+    for layer in document.layers:
+        entry = _entry(layer, document, latitude)
+        entry.visible = visible[layer.id]
+        plan.entries.append(entry)
+    if any(layer.slot == "above-labels" for layer in document.layers):
+        plan.notes.append(
+            "Some layers ask for the above-labels slot. QGIS has no basemap label boundary, "
+            "so every overlay draws above the whole basemap."
+        )
+    return plan
+
+
+def _entry(layer: Layer, document: MapDocument, latitude: float, *, basemap: bool = False) -> Entry:
+    group = document.group_of(layer) if not basemap else None
+    minzoom = None if basemap else layer.minzoom
+    maxzoom = None if basemap else layer.maxzoom
+    out, into = scale_range(minzoom, maxzoom, latitude)
+    drawn, index, rank, reason = choose(layer.source)
+    entry = Entry(
+        layer=layer,
+        basemap=basemap,
+        visible=layer.visible,
+        group=group,
+        min_scale=out,
+        max_scale=into,
+        supported=rank != UNSUPPORTED,
+        source=drawn,
+        delivery=index,
+        delivery_kind=ALTERNATE if index else CANONICAL,
+    )
+    if not entry.supported:
+        skipped = f"Source type {layer.source.type!r} is not one this plugin reads"
+        if layer.source.alternates:
+            others = ", ".join(item.type for item in layer.source.alternates)
+            skipped += f", and neither is any of its alternates ({others})"
+        entry.notes.append(f"{skipped}; the layer is skipped.")
+    elif index > 0:
+        entry.notes.append(
+            f"Drew alternate delivery {index} ({drawn.type}: {drawn.href}) rather than the "
+            f"canonical {layer.source.type} source, because {reason}. The document still names "
+            "the canonical source."
+        )
+    elif rank == DEGRADED:
+        entry.notes.append(
+            f"{_DEGRADED_NOTE}{reason}. No alternate delivery in the document reads better."
+        )
+    if layer.group is not None and group is None:
+        entry.notes.append(
+            f"Group {layer.group!r} matches no Group Object, so the layer is ungrouped."
+        )
+    if basemap and (layer.minzoom is not None or layer.maxzoom is not None):
+        entry.notes.append("minzoom and maxzoom are ignored on the basemap, per the spec.")
+    return entry
+
+
+def _exclusive_visibility(document: MapDocument) -> dict[str, bool]:
+    """Return each layer's opening visibility after the exclusive-group rule.
+
+    In an exclusive group the last visible member in ``layers`` order wins.
+    """
+    visible = {layer.id: layer.visible for layer in document.layers}
+    for group in document.groups:
+        if not group.exclusive:
+            continue
+        members = [layer for layer in document.layers if layer.group == group.id]
+        shown = [layer for layer in members if layer.visible]
+        for layer in shown[:-1]:
+            visible[layer.id] = False
+    return visible
+
+
+def with_discovery(entry: Entry, source: Source, label: str) -> bool:
+    """Use a discovered delivery when it reads better than the chosen one.
+
+    Discovered deliveries rank after the document's own, so this only
+    replaces a delivery QGIS draws worse. Returns whether it was used.
+    """
+    rank, reason = quality(source)
+    chosen, _reason = quality(entry.drawn)
+    if rank >= chosen or rank == UNSUPPORTED:
+        return False
+    entry.source = source
+    entry.discovered = source
+    entry.delivery_kind = DISCOVERED
+    entry.supported = True
+    # The note about the delivery that was about to be drawn is now stale.
+    entry.notes = [note for note in entry.notes if not note.startswith(_DEGRADED_NOTE)]
+    entry.notes.append(
+        f"Drew a delivery discovered out of band ({label}: {source.href}), which QGIS draws "
+        f"natively, because the document's own best delivery is worse here: {_reason}. The "
+        "document still names the canonical source, and an export writes the discovered "
+        "delivery into alternates."
+    )
+    return True

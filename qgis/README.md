@@ -1,0 +1,145 @@
+# Cloud-Native Map for QGIS
+
+A QGIS plugin that opens a
+[Cloud-Native Map](https://github.com/cholmes/cng-map-spec) document
+(`.map.json`) as QGIS project state, and writes a QGIS project back out as
+one. It is a conformance experiment as much as a tool: every step that loses
+something is written to a per-layer report, so the gap between the document
+and what QGIS can hold is visible rather than silent.
+
+## Install
+
+Copy or symlink `qgis_cng_map/` into your QGIS plugin folder, then enable
+**Cloud-Native Map** in the plugin manager.
+
+```bash
+ln -s "$PWD/qgis_cng_map" \
+  "$HOME/Library/Application Support/QGIS/QGIS3/profiles/default/python/plugins/qgis_cng_map"
+```
+
+`Web ▸ Cloud-Native Map ▸ Open Map Document…` opens the window: paste a URL,
+or pick a file. `Export Map Document…` writes the current project out.
+
+## What opens
+
+| Source `type`    | QGIS layer | Notes |
+| ---------------- | ---------- | ----- |
+| `xyz`            | XYZ raster layer, or a vector tile layer when `format` is `mvt` | `scheme: tms` and `servers` are not supported |
+| `wms`            | WMS raster layer | `dimensions` and `transparent` are ignored |
+| `wmts`           | WMTS raster layer | QGIS needs a GetCapabilities URL; the plugin derives one from `href` |
+| `cog`            | GDAL raster over `/vsicurl` | `bidx`, `rescale`, `nodata` and `colormap_name` are applied |
+| `geojson`        | OGR vector layer, including inline `data` | |
+| `flatgeobuf`     | OGR vector layer over `/vsicurl` | |
+| `geoparquet`     | OGR vector layer over `/vsicurl` | needs a GDAL with the Parquet driver; the plugin says so when it is missing |
+| `tilejson`       | XYZ layer built from the TileJSON `tiles` template | |
+| `ogc-tiles`      | XYZ layer built from the tileset's `item` link | WebMercatorQuad-like tile matrix sets only; QGIS has no OGC API — Tiles provider |
+| `pmtiles`        | raster: GDAL's PMTiles driver. vector: OGR features | QGIS has no PMTiles vector **tile** provider, so a vector archive loses tiled drawing |
+| `maplibre-style` | one vector tile or raster layer per tiled source, styled with `QgsMapBoxGlStyleConverter` | works against OpenFreeMap Liberty and the Portolan basemap styles |
+
+An unknown source type skips its layer and reports it; the rest of the map
+still opens, as the spec requires.
+
+## Alternate deliveries
+
+A source may list `alternates`: other deliveries of the same data, in the
+author's order of preference. The plugin grades every delivery — native,
+degraded, or unsupported — and draws the first native one, which is how a
+vector PMTiles archive with an `xyz` (`format: mvt`) alternate gets proper
+tiled rendering instead of GDAL's non-tiled fallback. It draws exactly one
+delivery, and the report names which, whenever it is not the canonical
+source. What counts as degraded in QGIS:
+
+- `pmtiles` whose `data_type` is not `raster` (no PMTiles vector tile
+  provider), and
+- `xyz` with `scheme: tms` (QGIS reads XYZ only, so TMS tiles come out
+  flipped).
+
+**Discovery.** When no delivery in the document reads well, the plugin asks
+`tiles.portolan-sdi.org` whether it serves the same archive, which the spec
+sanctions as out-of-band discovery. The service's `/lookup/{prefix}.json`
+shard — the first two hex characters of the SHA-256 of the URL as the
+publisher wrote it — joins an archive URL to the tileset IDs it serves; a hit
+becomes an `xyz` `.mvt` delivery (or a raster preset's `.png` route), with
+the zoom range read from the tileset's TileJSON. One small request per URL
+spelling, cached for the session, and every failure is swallowed: a map loads
+the same with the service unreachable. A discovered delivery is reported as
+discovered, and an export writes it into `alternates`, so the next client
+skips the lookup. Pass `service=False` to `open_document` to switch the
+lookup off.
+
+GeoParquet is left alone: it counts as native even though a remote file is
+read whole, because tiles of the same data are not the same features.
+
+## What the document's other fields become
+
+| Map document | QGIS | What is lost |
+| ------------ | ---- | ------------ |
+| `layers` order | layer tree, bottom entry first | nothing |
+| `groups` | layer tree group | `visibility_mode: exclusive` becomes a mutually exclusive group; a group whose members are not contiguous in `layers` cannot keep both its render order and its switcher order |
+| `visible` | the node's checkbox | nothing; the exclusive-group rule (last visible member wins) is applied first |
+| `minzoom` / `maxzoom` | scale-based visibility | the conversion is `scale = 156543.03392 × cos(lat) / 2^zoom / 0.00028`, evaluated once at `view.center` latitude. QGIS compares scales, so the boundary drifts as the canvas moves north or south, and the spec's half-open bounds (`>= minzoom`, `< maxzoom`) cannot be expressed |
+| `opacity` | layer opacity | the spec multiplies named paint properties; QGIS multiplies the whole layer |
+| `view` | canvas centre and scale | `pitch` has no 2D equivalent; `bearing` becomes canvas rotation |
+| `extent.bbox` | the project's preset full extent | nothing |
+| `extent.minzoom` / `maxzoom` | — | QGIS has no navigation limit; the report says so |
+| `slot` | — | QGIS has no basemap label boundary, so every overlay draws above the whole basemap |
+| `popup` | a map tip | the user turns map tips on in the View menu; `trigger` is always hover |
+| `legend` | — | QGIS builds its legend from symbology; an authored legend has nowhere to go |
+| `attribution` | layer attribution | nothing |
+| `provenance` | — | not kept |
+| `thumbnail` | a project entry | nothing renders it; the export writes it back unchanged, data URI and all |
+| `source.alternates` | the delivery QGIS draws best | the entries not drawn are kept and written back; a discovered delivery is added on export |
+| `projection` | the project CRS | zoom fields stay WebMercatorQuad zooms whatever the projection |
+
+## Style conversion, honestly
+
+QGIS draws **one renderer per layer**, and a MapLibre style is a list of
+layers. For a **vector tile** layer the plugin hands the whole list to QGIS's
+own `QgsMapBoxGlStyleConverter`, which keeps far more. For a **file** layer
+(GeoJSON, FlatGeobuf, GeoParquet) the plugin converts the first drawable
+style layer itself:
+
+| MapLibre | QGIS |
+| -------- | ---- |
+| `circle` with constant paint | simple marker, sized in pixels (`circle-radius` is a radius, a QGIS marker size is a width) |
+| `line` with constant paint | simple line, `line-dasharray` as a custom dash |
+| `fill` with constant paint | simple fill with its outline |
+| `["match", ["get", p], …]` on the colour | categorised renderer, the match default as the fallback class |
+| `["step", ["get", p], …]` on the colour | graduated renderer |
+| `["interpolate", …]` | the first output, with a note |
+| any other expression | a constant, with a note |
+| `filter` (`==`, `!=`, `<`, `>`, `<=`, `>=`, `in`, `has`, `all`, `any`, `!`) | the layer's subset string |
+| `text-field` | simple labelling on that field |
+| the other style layers | dropped, each named in the report |
+
+## Export
+
+`Export Map Document…` writes the project (or, with a group selected, that
+group) as a document. A layer the plugin itself opened carries its Source
+Object in a custom property, so it round-trips with every type-specific
+field. Other layers are read from their QGIS URI: XYZ, WMS, WMTS, and
+`/vsicurl` COG, GeoJSON, FlatGeobuf and GeoParquet paths are recognised.
+
+A layer that reads a **local file** is left out with a warning, per the
+spec's known-gaps rule. Simple symbology becomes inline MapLibre style
+layers; anything else is written without a style and named in the notes.
+
+## Development
+
+```bash
+uv sync
+uv run pytest            # the stdlib core: documents, zooms, styles, export
+ruff check . && ruff format --check .
+scripts/qgis-python.sh scripts/smoke_qgis.py          # inside QGIS, no window
+scripts/qgis-python.sh scripts/smoke_qgis.py --network
+```
+
+`qgis_cng_map/core` holds the document, zoom, style and export logic and
+imports neither `qgis`, `PyQt` nor `osgeo`; import-linter enforces that, so
+the test suite runs outside QGIS. `qgis_io` holds the QGIS-facing code and
+`gui` the one window. The smoke script builds a document over files it writes
+with GDAL (GeoJSON, FlatGeobuf, GeoParquet, PMTiles, COG), opens it into a
+real `QgsProject`, prints the report, and exports it back.
+
+`scripts/qgis-python.sh` finds the QGIS app bundle on macOS; set
+`QGIS_PYTHON` to a Python that already has PyQGIS elsewhere.
