@@ -15,1976 +15,6 @@ export const SAMPLES: MapDocument[] = [
   {
     "map_version": "0.1.0",
     "type": "Map",
-    "id": "sample-store-locators",
-    "title": "Every store locator on Earth",
-    "description": "A weekly All The Places run as vector tiles, drawn with the publisher's stylesheet: one colour per category. Click a point for its attributes.\n\nA PMTiles archive, a `style.href`, and a `provenance` pointer at the STAC collection.",
-    "license": "CC0-1.0",
-    "attribution": "Composed from the Portolan mirror of All The Places",
-    "created": "2026-12-30T00:00:00Z",
-    "updated": "2026-12-30T00:00:00Z",
-    "keywords": [
-      "points of interest",
-      "retail",
-      "pmtiles"
-    ],
-    "view": {
-      "center": [
-        -96,
-        38.5
-      ],
-      "zoom": 3.6
-    },
-    "basemap": {
-      "id": "basemap",
-      "title": "Portolan Light",
-      "source": {
-        "type": "maplibre-style",
-        "href": "https://tiles.portolan-sdi.org/basemaps/styles/portolan-light.json"
-      },
-      "attribution": "© OpenStreetMap contributors · Protomaps"
-    },
-    "layers": [
-      {
-        "id": "places",
-        "title": "Brand locations",
-        "description": "Branded locations scraped from store locators.",
-        "attribution": "All The Places (alltheplaces.xyz), CC0 1.0",
-        "source": {
-          "type": "pmtiles",
-          "href": "https://data.source.coop/portolan-mirrors/all-the-places/places/places.pmtiles",
-          "data_type": "vector",
-          "source_layers": [
-            "places"
-          ]
-        },
-        "style": {
-          "href": "https://data.source.coop/portolan-mirrors/all-the-places/places/styles/theme.json"
-        },
-        "provenance": {
-          "href": "https://data.source.coop/portolan-mirrors/all-the-places/places/collection.json",
-          "type": "application/json",
-          "asset": "pmtiles"
-        },
-        "popup": {
-          "attributes": [
-            "name",
-            "brand",
-            "theme",
-            "shop",
-            "amenity",
-            "addr_city",
-            "addr_country"
-          ]
-        },
-        "bbox": [
-          -180,
-          -87.48,
-          180,
-          90
-        ],
-        "legend": {
-          "title": "Category",
-          "entries": [
-            {
-              "label": "Food and drink",
-              "symbol": {
-                "type": "circle",
-                "color": "#e4572e",
-                "radius": 5
-              }
-            },
-            {
-              "label": "Fuel and charging",
-              "symbol": {
-                "type": "circle",
-                "color": "#7b2d26",
-                "radius": 5
-              }
-            },
-            {
-              "label": "Banks, ATMs, money",
-              "symbol": {
-                "type": "circle",
-                "color": "#2e86ab",
-                "radius": 5
-              }
-            },
-            {
-              "label": "Health and pharmacy",
-              "symbol": {
-                "type": "circle",
-                "color": "#3bb273",
-                "radius": 5
-              }
-            },
-            {
-              "label": "Everything else",
-              "symbol": {
-                "type": "circle",
-                "color": "#9e9e9e",
-                "radius": 5
-              }
-            }
-          ]
-        }
-      }
-    ],
-    "links": [
-      {
-        "href": "https://data.source.coop/portolan-mirrors/all-the-places/places/collection.json",
-        "rel": "uses",
-        "type": "application/json",
-        "title": "All The Places: brand locations"
-      }
-    ]
-  },
-  {
-    "map_version": "0.1.0",
-    "type": "Map",
-    "id": "sample-us-counties",
-    "title": "US counties, straight from a file",
-    "description": "A FlatGeobuf file read in the browser and drawn with an inline style. No tiles, no server, no catalog.\n\n`slot: above-labels` puts the boundaries over the basemap place names.",
-    "license": "CC-BY-4.0",
-    "created": "2026-12-30T00:00:00Z",
-    "updated": "2026-12-30T00:00:00Z",
-    "keywords": [
-      "boundaries",
-      "flatgeobuf"
-    ],
-    "view": {
-      "center": [
-        -98.5,
-        39.5
-      ],
-      "zoom": 3.4
-    },
-    "basemap": {
-      "id": "basemap",
-      "title": "Portolan Paper",
-      "source": {
-        "type": "maplibre-style",
-        "href": "https://tiles.portolan-sdi.org/basemaps/styles/portolan-paper.json"
-      },
-      "attribution": "© OpenStreetMap contributors · Protomaps"
-    },
-    "layers": [
-      {
-        "id": "counties",
-        "title": "Counties",
-        "attribution": "US Census Bureau via flatgeobuf.org",
-        "slot": "above-labels",
-        "opacity": 0.85,
-        "source": {
-          "type": "flatgeobuf",
-          "href": "https://flatgeobuf.org/test/data/UScounties.fgb"
-        },
-        "style": {
-          "layers": [
-            {
-              "id": "outline",
-              "type": "line",
-              "paint": {
-                "line-color": "#1b3b6f",
-                "line-width": [
-                  "interpolate",
-                  [
-                    "linear"
-                  ],
-                  [
-                    "zoom"
-                  ],
-                  3,
-                  0.4,
-                  8,
-                  1.4
-                ]
-              }
-            },
-            {
-              "id": "label-halo",
-              "type": "fill",
-              "paint": {
-                "fill-color": "#1b3b6f",
-                "fill-opacity": 0.06
-              }
-            }
-          ]
-        },
-        "popup": {
-          "attributes": [
-            "NAME",
-            "STATE_NAME",
-            "FIPS"
-          ]
-        },
-        "bbox": [
-          -179.15,
-          17.91,
-          179.78,
-          71.39
-        ],
-        "legend": {
-          "entries": [
-            {
-              "label": "County boundary",
-              "symbol": {
-                "type": "line",
-                "color": "#1b3b6f",
-                "width": 1.4
-              }
-            }
-          ]
-        }
-      }
-    ]
-  },
-  {
-    "map_version": "0.1.0",
-    "type": "Map",
-    "id": "sample-sentinel-cog",
-    "title": "A Sentinel-2 scene, read by range request",
-    "description": "A Cloud-Optimized GeoTIFF in UTM zone 36N, reprojected on the fly straight from object storage. No tiler.\n\nThe scene is the display-ready true-colour image: a `cog` source's `rescale` and `colormap_name` are portrayal hints, and a client that draws the file itself cannot apply them.",
-    "license": "CC-BY-4.0",
-    "created": "2026-12-30T00:00:00Z",
-    "updated": "2026-12-30T00:00:00Z",
-    "keywords": [
-      "imagery",
-      "cog",
-      "sentinel-2"
-    ],
-    "view": {
-      "center": [
-        33.52,
-        16.69
-      ],
-      "zoom": 9
-    },
-    "basemap": {
-      "id": "basemap",
-      "title": "Portolan Dark",
-      "source": {
-        "type": "maplibre-style",
-        "href": "https://tiles.portolan-sdi.org/basemaps/styles/portolan-dark.json"
-      },
-      "attribution": "© OpenStreetMap contributors · Protomaps"
-    },
-    "layers": [
-      {
-        "id": "tci",
-        "title": "Sentinel-2 L2A, true colour",
-        "attribution": "Contains modified Copernicus Sentinel data 2020",
-        "opacity": 0.95,
-        "source": {
-          "type": "cog",
-          "href": "https://sentinel-cogs.s3.us-west-2.amazonaws.com/sentinel-s2-l2a-cogs/36/Q/WD/2020/7/S2A_36QWD_20200701_0_L2A/TCI.tif",
-          "nodata": 0
-        },
-        "bbox": [
-          32.9997,
-          16.1899,
-          34.0323,
-          17.185
-        ],
-        "legend": {
-          "title": "Sentinel-2, 1 July 2020",
-          "entries": [
-            {
-              "label": "True colour (bands 4-3-2)",
-              "symbol": {
-                "type": "fill",
-                "color": "#5b6b4a",
-                "outline": "#2f3b26"
-              }
-            }
-          ]
-        }
-      }
-    ],
-    "links": [
-      {
-        "href": "https://registry.opendata.aws/sentinel-2-l2a-cogs/",
-        "rel": "uses",
-        "type": "text/html",
-        "title": "Sentinel-2 Cloud-Optimized GeoTIFFs"
-      }
-    ]
-  },
-  {
-    "map_version": "0.1.0",
-    "type": "Map",
-    "id": "sample-italy-ortho",
-    "title": "Italy from the air, two ways",
-    "description": "An exclusive group: the AGEA orthophoto mosaic against OpenStreetMap raster tiles. One at a time.\n\nThe mosaic is a Zarr store, which no browser reads; tiles.portolan-sdi.org serves it as raster tiles. Address points come from ANNCSU with a hosted style.",
-    "license": "CC-BY-4.0",
-    "created": "2026-12-30T00:00:00Z",
-    "updated": "2026-12-30T00:00:00Z",
-    "keywords": [
-      "imagery",
-      "italy",
-      "addresses"
-    ],
-    "view": {
-      "center": [
-        12.4964,
-        41.9028
-      ],
-      "zoom": 12
-    },
-    "extent": {
-      "bbox": [
-        6.6,
-        35.4,
-        18.8,
-        47.2
-      ],
-      "zoom_range": [
-        4,
-        18
-      ]
-    },
-    "basemap": {
-      "id": "basemap",
-      "title": "Portolan Light",
-      "source": {
-        "type": "maplibre-style",
-        "href": "https://tiles.portolan-sdi.org/basemaps/styles/portolan-light.json"
-      },
-      "attribution": "© OpenStreetMap contributors · Protomaps"
-    },
-    "groups": [
-      {
-        "id": "imagery",
-        "title": "Imagery",
-        "visibility_mode": "exclusive"
-      }
-    ],
-    "layers": [
-      {
-        "id": "osm-raster",
-        "title": "OpenStreetMap tiles",
-        "group": "imagery",
-        "visible": false,
-        "attribution": "© OpenStreetMap contributors",
-        "source": {
-          "type": "xyz",
-          "href": "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
-          "format": "png",
-          "min_tile_zoom": 0,
-          "max_tile_zoom": 19
-        }
-      },
-      {
-        "id": "agea-ortho",
-        "title": "AGEA orthophotos, 2022–2024",
-        "group": "imagery",
-        "attribution": "AGEA · served by tiles.portolan-sdi.org",
-        "opacity": 1,
-        "source": {
-          "type": "tilejson",
-          "href": "https://tiles.portolan-sdi.org/raster/agea-it-aerial-ortho/orthophoto-mosaic/natural/tilejson.json",
-          "data_type": "raster"
-        },
-        "provenance": {
-          "href": "https://data.source.coop/portolan-mirrors/agea-it-aerial-ortho/catalog.json",
-          "type": "application/json"
-        },
-        "bbox": [
-          6.58,
-          35.42,
-          18.62,
-          47.08
-        ]
-      },
-      {
-        "id": "addresses",
-        "title": "ANNCSU address points",
-        "slot": "above-labels",
-        "attribution": "Agenzia delle Entrate; Istat; anncsu-open; Geobeyond",
-        "minzoom": 12,
-        "source": {
-          "type": "tilejson",
-          "href": "https://tiles.portolan-sdi.org/vector/anncsu/indirizzi/tilejson.json",
-          "data_type": "vector"
-        },
-        "style": {
-          "href": "https://tiles.portolan-sdi.org/styles/anncsu/indirizzi/style-indirizzi.json"
-        },
-        "popup": {
-          "attributes": [
-            "ODONIMO",
-            "CIVICO",
-            "ESPONENTE",
-            "NOME_COMUNE",
-            "CODICE_ISTAT"
-          ]
-        },
-        "bbox": [
-          6.7,
-          35.5,
-          18.66,
-          47.08
-        ],
-        "legend": {
-          "entries": [
-            {
-              "label": "Address",
-              "symbol": {
-                "type": "circle",
-                "color": "#0066cc",
-                "radius": 4
-              }
-            }
-          ]
-        }
-      }
-    ],
-    "links": [
-      {
-        "href": "https://data.source.coop/portolan-mirrors/agea-it-aerial-ortho/catalog.json",
-        "rel": "uses",
-        "type": "application/json",
-        "title": "AGEA orthophotos"
-      }
-    ]
-  },
-  {
-    "map_version": "0.1.0",
-    "type": "Map",
-    "id": "sample-earthquakes-live",
-    "title": "A month of earthquakes, live",
-    "description": "Every M2.5+ earthquake of the last 30 days, straight from the USGS real-time GeoJSON feed — the document never changes, the map does. Circle size grows with magnitude, colour steps through the alert palette, and the big ones ring the Pacific.\n\nDemonstrates: a live `geojson` feed as a source, core-profile data-driven styling (`interpolate`-linear for size, `step` for colour), tooltip + popup + `highlight`, and an authored legend whose entries carry `field` and `values` ranges.",
-    "license": "CC0-1.0",
-    "created": "2026-12-30T00:00:00Z",
-    "updated": "2026-12-30T00:00:00Z",
-    "keywords": [
-      "earthquakes",
-      "usgs",
-      "live",
-      "geojson"
-    ],
-    "view": {
-      "center": [
-        -150,
-        5
-      ],
-      "zoom": 1.8
-    },
-    "basemap": {
-      "id": "basemap",
-      "title": "CARTO Dark Matter",
-      "source": {
-        "type": "maplibre-style",
-        "href": "https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json"
-      },
-      "attribution": "© OpenStreetMap contributors © CARTO"
-    },
-    "layers": [
-      {
-        "id": "quakes",
-        "title": "Earthquakes, last 30 days (M2.5+)",
-        "attribution": "USGS Earthquake Hazards Program",
-        "source": {
-          "type": "geojson",
-          "href": "https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/2.5_month.geojson",
-          "size": 3500000
-        },
-        "style": {
-          "layers": [
-            {
-              "id": "quake-circles",
-              "type": "circle",
-              "paint": {
-                "circle-radius": [
-                  "interpolate",
-                  [
-                    "linear"
-                  ],
-                  [
-                    "get",
-                    "mag"
-                  ],
-                  2.5,
-                  2,
-                  4.5,
-                  6,
-                  6,
-                  14,
-                  7.5,
-                  28
-                ],
-                "circle-color": [
-                  "step",
-                  [
-                    "get",
-                    "mag"
-                  ],
-                  "#fee08b",
-                  4,
-                  "#fdae61",
-                  5,
-                  "#f46d43",
-                  6,
-                  "#d73027"
-                ],
-                "circle-opacity": 0.55,
-                "circle-stroke-color": [
-                  "step",
-                  [
-                    "get",
-                    "mag"
-                  ],
-                  "#fee08b",
-                  4,
-                  "#fdae61",
-                  5,
-                  "#f46d43",
-                  6,
-                  "#d73027"
-                ],
-                "circle-stroke-width": 1,
-                "circle-stroke-opacity": 0.9
-              }
-            }
-          ]
-        },
-        "tooltip": {
-          "attributes": [
-            "title"
-          ]
-        },
-        "popup": {
-          "attributes": [
-            "place",
-            "mag",
-            "magType",
-            "time",
-            "tsunami"
-          ]
-        },
-        "highlight": true,
-        "legend": {
-          "title": "Magnitude",
-          "field": "mag",
-          "entries": [
-            {
-              "label": "2.5 – 4",
-              "values": [
-                [
-                  2.5,
-                  4
-                ]
-              ],
-              "symbol": {
-                "type": "circle",
-                "color": "#fee08b",
-                "radius": 3,
-                "opacity": 0.8
-              }
-            },
-            {
-              "label": "4 – 5",
-              "values": [
-                [
-                  4,
-                  5
-                ]
-              ],
-              "symbol": {
-                "type": "circle",
-                "color": "#fdae61",
-                "radius": 5,
-                "opacity": 0.8
-              }
-            },
-            {
-              "label": "5 – 6",
-              "values": [
-                [
-                  5,
-                  6
-                ]
-              ],
-              "symbol": {
-                "type": "circle",
-                "color": "#f46d43",
-                "radius": 8,
-                "opacity": 0.8
-              }
-            },
-            {
-              "label": "6 +",
-              "values": [
-                [
-                  6,
-                  10
-                ]
-              ],
-              "symbol": {
-                "type": "circle",
-                "color": "#d73027",
-                "radius": 12,
-                "opacity": 0.8
-              }
-            }
-          ]
-        },
-        "bbox": [
-          -180,
-          -62,
-          180,
-          75
-        ]
-      }
-    ],
-    "links": [
-      {
-        "href": "https://earthquake.usgs.gov/earthquakes/feed/v1.0/geojson.php",
-        "rel": "describedby",
-        "type": "text/html",
-        "title": "USGS GeoJSON feed documentation"
-      }
-    ]
-  },
-  {
-    "map_version": "0.1.0",
-    "type": "Map",
-    "id": "sample-buildings-two-mappers",
-    "title": "2.5 billion buildings, two mappers",
-    "description": "Google's Open Buildings and Microsoft's Building Footprints, merged by VIDA into one 208 GB PMTiles archive and read here by range request. Colour is who detected the building — around Nairobi the two sources interleave block by block.\n\nDemonstrates: a very large `pmtiles` vector source with `size`, a core-profile `match` expression for a categorical palette (colour-blind-safe Okabe–Ito pair), `minzoom`, opacity, tooltip + popup + `highlight`, and a legend with `field` + `values`.",
-    "license": "ODbL-1.0",
-    "created": "2026-12-30T00:00:00Z",
-    "updated": "2026-12-30T00:00:00Z",
-    "keywords": [
-      "buildings",
-      "google",
-      "microsoft",
-      "vida",
-      "pmtiles"
-    ],
-    "view": {
-      "center": [
-        36.8219,
-        -1.2921
-      ],
-      "zoom": 14
-    },
-    "extent": {
-      "zoom_range": [
-        10,
-        18
-      ]
-    },
-    "basemap": {
-      "id": "basemap",
-      "title": "CARTO Positron",
-      "source": {
-        "type": "maplibre-style",
-        "href": "https://basemaps.cartocdn.com/gl/positron-gl-style/style.json"
-      },
-      "attribution": "© OpenStreetMap contributors © CARTO"
-    },
-    "layers": [
-      {
-        "id": "footprints",
-        "title": "Building footprints",
-        "attribution": "Google Open Buildings & Microsoft Building Footprints, combined by VIDA (ODbL)",
-        "minzoom": 11,
-        "opacity": 0.85,
-        "source": {
-          "type": "pmtiles",
-          "href": "https://data.source.coop/vida/google-microsoft-open-buildings/pmtiles/go_ms_building_footprints.pmtiles",
-          "data_type": "vector",
-          "source_layers": [
-            "building_footprints"
-          ],
-          "size": 208170636397
-        },
-        "style": {
-          "layers": [
-            {
-              "id": "fill",
-              "type": "fill",
-              "source-layer": "building_footprints",
-              "paint": {
-                "fill-color": [
-                  "match",
-                  [
-                    "get",
-                    "bf_source"
-                  ],
-                  "google",
-                  "#0072B2",
-                  "microsoft",
-                  "#E69F00",
-                  "#999999"
-                ],
-                "fill-opacity": 0.75
-              }
-            },
-            {
-              "id": "outline",
-              "type": "line",
-              "source-layer": "building_footprints",
-              "minzoom": 14,
-              "paint": {
-                "line-color": [
-                  "match",
-                  [
-                    "get",
-                    "bf_source"
-                  ],
-                  "google",
-                  "#00476f",
-                  "microsoft",
-                  "#8f6400",
-                  "#666666"
-                ],
-                "line-width": 0.5,
-                "line-opacity": 0.6
-              }
-            }
-          ]
-        },
-        "tooltip": {
-          "attributes": [
-            "bf_source"
-          ]
-        },
-        "popup": {
-          "attributes": [
-            "bf_source",
-            "area_in_meters",
-            "confidence"
-          ]
-        },
-        "highlight": true,
-        "legend": {
-          "title": "Detected by",
-          "field": "bf_source",
-          "entries": [
-            {
-              "label": "Google Open Buildings",
-              "values": [
-                "google"
-              ],
-              "symbol": {
-                "type": "fill",
-                "color": "#0072B2",
-                "opacity": 0.75,
-                "outline": "#00476f"
-              }
-            },
-            {
-              "label": "Microsoft Building Footprints",
-              "values": [
-                "microsoft"
-              ],
-              "symbol": {
-                "type": "fill",
-                "color": "#E69F00",
-                "opacity": 0.75,
-                "outline": "#8f6400"
-              }
-            }
-          ]
-        },
-        "bbox": [
-          -180,
-          -60,
-          180,
-          60
-        ]
-      }
-    ],
-    "links": [
-      {
-        "href": "https://source.coop/vida/google-microsoft-open-buildings",
-        "rel": "describedby",
-        "type": "text/html",
-        "title": "VIDA combined building footprints on Source Cooperative"
-      }
-    ]
-  },
-  {
-    "map_version": "0.1.0",
-    "type": "Map",
-    "id": "sample-us-county-income",
-    "title": "What a household makes, county by county",
-    "description": "Median household income from the American Community Survey, every US county. The Bay Area, the DC suburbs and the Front Range read dark blue; the Black Belt, Appalachia and the Rio Grande valley stay pale. One GeoParquet file is the canonical source; the same data is offered as a PMTiles archive (`faster`) and a tile service (`fallback`), and one stylesheet draws all three.\n\nDemonstrates: a `geoparquet` primary with `alternates` carrying `purpose` + `size`, a core-profile `step` choropleth, a legend wired to the data with `field` and `values` ranges, `provenance` with an `asset` key into the Census mirror's STAC collection, tooltip + popup + `highlight`, and the default `below-labels` slot (the Portolan basemap does not yet declare `cng:label-boundary`, so clients place the fills using the first-labeled-symbol heuristic or report the layer approximated).",
-    "license": "CC0-1.0",
-    "created": "2026-12-30T00:00:00Z",
-    "updated": "2026-12-30T00:00:00Z",
-    "keywords": [
-      "census",
-      "income",
-      "choropleth",
-      "geoparquet",
-      "acs"
-    ],
-    "view": {
-      "bbox": [
-        -125,
-        24,
-        -66,
-        50
-      ]
-    },
-    "extent": {
-      "zoom_range": [
-        2,
-        12
-      ]
-    },
-    "basemap": {
-      "id": "basemap",
-      "title": "Portolan Light",
-      "source": {
-        "type": "maplibre-style",
-        "href": "https://tiles.portolan-sdi.org/basemaps/styles/portolan-light.json"
-      },
-      "attribution": "© OpenStreetMap contributors, Protomaps"
-    },
-    "layers": [
-      {
-        "id": "county-income",
-        "title": "Median household income (ACS)",
-        "attribution": "U.S. Census Bureau; Portolan Mirrors",
-        "opacity": 0.85,
-        "source": {
-          "type": "geoparquet",
-          "href": "https://data.source.coop/portolan-mirrors/us-census-catalog/counties/counties.parquet",
-          "size": 13774279,
-          "alternates": [
-            {
-              "type": "pmtiles",
-              "href": "https://data.source.coop/portolan-mirrors/us-census-catalog/counties/counties.pmtiles",
-              "data_type": "vector",
-              "source_layers": [
-                "counties"
-              ],
-              "size": 55918131,
-              "purpose": "faster"
-            },
-            {
-              "type": "tilejson",
-              "href": "https://tiles.portolan-sdi.org/vector/us-census-catalog/counties/counties/tilejson.json",
-              "data_type": "vector",
-              "purpose": "fallback"
-            }
-          ]
-        },
-        "style": {
-          "layers": [
-            {
-              "id": "income-fill",
-              "type": "fill",
-              "source-layer": "counties",
-              "paint": {
-                "fill-color": [
-                  "step",
-                  [
-                    "coalesce",
-                    [
-                      "to-number",
-                      [
-                        "get",
-                        "median_hh_income"
-                      ]
-                    ],
-                    0
-                  ],
-                  "#ffffcc",
-                  35000,
-                  "#c7e9b4",
-                  50000,
-                  "#7fcdbb",
-                  65000,
-                  "#41b6c4",
-                  85000,
-                  "#2c7fb8",
-                  110000,
-                  "#253494"
-                ],
-                "fill-opacity": 0.9
-              }
-            },
-            {
-              "id": "county-line",
-              "type": "line",
-              "source-layer": "counties",
-              "paint": {
-                "line-color": "#ffffff",
-                "line-width": [
-                  "interpolate",
-                  [
-                    "linear"
-                  ],
-                  [
-                    "zoom"
-                  ],
-                  3,
-                  0.2,
-                  9,
-                  1.2
-                ],
-                "line-opacity": 0.6
-              }
-            }
-          ]
-        },
-        "tooltip": {
-          "attributes": [
-            "name"
-          ]
-        },
-        "popup": {
-          "attributes": [
-            "name",
-            "state",
-            "median_hh_income",
-            "per_capita_income",
-            "population"
-          ]
-        },
-        "highlight": true,
-        "legend": {
-          "title": "Median household income (USD)",
-          "field": "median_hh_income",
-          "entries": [
-            {
-              "label": "under $35k",
-              "values": [
-                [
-                  0,
-                  35000
-                ]
-              ],
-              "symbol": {
-                "type": "fill",
-                "color": "#ffffcc",
-                "outline": "#bbbbbb"
-              }
-            },
-            {
-              "label": "$35k – $50k",
-              "values": [
-                [
-                  35000,
-                  50000
-                ]
-              ],
-              "symbol": {
-                "type": "fill",
-                "color": "#c7e9b4"
-              }
-            },
-            {
-              "label": "$50k – $65k",
-              "values": [
-                [
-                  50000,
-                  65000
-                ]
-              ],
-              "symbol": {
-                "type": "fill",
-                "color": "#7fcdbb"
-              }
-            },
-            {
-              "label": "$65k – $85k",
-              "values": [
-                [
-                  65000,
-                  85000
-                ]
-              ],
-              "symbol": {
-                "type": "fill",
-                "color": "#41b6c4"
-              }
-            },
-            {
-              "label": "$85k – $110k",
-              "values": [
-                [
-                  85000,
-                  110000
-                ]
-              ],
-              "symbol": {
-                "type": "fill",
-                "color": "#2c7fb8"
-              }
-            },
-            {
-              "label": "over $110k",
-              "values": [
-                [
-                  110000,
-                  182000
-                ]
-              ],
-              "symbol": {
-                "type": "fill",
-                "color": "#253494"
-              }
-            }
-          ]
-        },
-        "provenance": {
-          "href": "https://data.source.coop/portolan-mirrors/us-census-catalog/counties/collection.json",
-          "type": "application/json",
-          "asset": "counties"
-        },
-        "bbox": [
-          -179.15,
-          -14.55,
-          179.78,
-          71.39
-        ]
-      }
-    ],
-    "links": [
-      {
-        "href": "https://data.source.coop/portolan-mirrors/us-census-catalog/counties/collection.json",
-        "rel": "uses",
-        "type": "application/json",
-        "title": "US Census county demographics (Portolan mirror)"
-      }
-    ]
-  },
-  {
-    "map_version": "0.1.0",
-    "type": "Map",
-    "id": "sample-ring-of-fire",
-    "title": "Living on the Ring of Fire",
-    "description": "A century of M5+ earthquakes from the USGS ComCat catalog over the GEM global active-fault traces: the quakes land where the faults are, and the subduction margins light up. Forked from the live 'A month of earthquakes' sample — same circle grammar, a hundred years deeper.\n\nDemonstrates: `derived_from` lineage to another map document, the data-filters extension (a `range` filter on `year` that clients push down or apply after fetch), two PMTiles archives read by range request with tile-service alternates (`faster`) and a `geoparquet` fallback, `match` + `step` + zoom-`interpolate` styling, and legends with `field` + `values` on both layers.",
-    "license": "CC-BY-SA-4.0",
-    "created": "2026-12-30T00:00:00Z",
-    "updated": "2026-12-30T00:00:00Z",
-    "keywords": [
-      "earthquakes",
-      "faults",
-      "tectonics",
-      "pmtiles",
-      "filters"
-    ],
-    "extensions": [
-      "https://raw.githubusercontent.com/cholmes/cng-map-spec/main/extensions/filters/schema.json"
-    ],
-    "view": {
-      "center": [
-        155,
-        5
-      ],
-      "zoom": 2.4
-    },
-    "basemap": {
-      "id": "basemap",
-      "title": "Portolan Dark",
-      "source": {
-        "type": "maplibre-style",
-        "href": "https://tiles.portolan-sdi.org/basemaps/styles/portolan-dark.json"
-      },
-      "attribution": "© OpenStreetMap contributors, Protomaps"
-    },
-    "layers": [
-      {
-        "id": "faults",
-        "title": "Active faults, by slip type",
-        "attribution": "GEM Global Active Faults Database, Styron and Pagani (2020), GEM Foundation (CC-BY-SA 4.0)",
-        "source": {
-          "type": "pmtiles",
-          "href": "https://data.source.coop/portolan-mirrors/gem-active-faults/active-faults-harmonized/active-faults-harmonized.pmtiles",
-          "data_type": "vector",
-          "source_layers": [
-            "active-faults-harmonized"
-          ],
-          "size": 20271775,
-          "alternates": [
-            {
-              "type": "tilejson",
-              "href": "https://tiles.portolan-sdi.org/vector/gem-active-faults/active-faults-harmonized/tilejson.json",
-              "data_type": "vector",
-              "purpose": "faster"
-            },
-            {
-              "type": "geoparquet",
-              "href": "https://data.source.coop/portolan-mirrors/gem-active-faults/active-faults-harmonized/active-faults-harmonized.parquet",
-              "size": 2808903,
-              "purpose": "fallback"
-            }
-          ]
-        },
-        "style": {
-          "layers": [
-            {
-              "id": "fault-lines",
-              "type": "line",
-              "source-layer": "active-faults-harmonized",
-              "paint": {
-                "line-color": [
-                  "match",
-                  [
-                    "get",
-                    "slip_type"
-                  ],
-                  [
-                    "Normal",
-                    "Normal-Dextral",
-                    "Normal-Sinistral",
-                    "Normal-Strike-Slip",
-                    "Spreading_Ridge"
-                  ],
-                  "#ee6677",
-                  [
-                    "Reverse",
-                    "Subduction_Thrust",
-                    "Reverse-Strike-Slip",
-                    "Anticline",
-                    "Blind_Thrust"
-                  ],
-                  "#ccbb44",
-                  [
-                    "Dextral",
-                    "Dextral_Transform",
-                    "Dextral-Reverse",
-                    "Dextral-Normal",
-                    "Sinistral",
-                    "Sinistral_Transform",
-                    "Sinistral-Reverse",
-                    "Sinistral-Normal",
-                    "Strike-Slip"
-                  ],
-                  "#66ccee",
-                  "#8c8c8c"
-                ],
-                "line-width": [
-                  "interpolate",
-                  [
-                    "linear"
-                  ],
-                  [
-                    "zoom"
-                  ],
-                  2,
-                  0.7,
-                  8,
-                  2
-                ],
-                "line-opacity": 0.85
-              }
-            }
-          ]
-        },
-        "tooltip": {
-          "attributes": [
-            "name"
-          ]
-        },
-        "popup": {
-          "attributes": [
-            "name",
-            "slip_type",
-            "net_slip_rate_most_likely",
-            "catalog_name"
-          ]
-        },
-        "legend": {
-          "title": "Fault slip type",
-          "field": "slip_type",
-          "entries": [
-            {
-              "label": "Normal / spreading",
-              "values": [
-                "Normal",
-                "Spreading_Ridge"
-              ],
-              "symbol": {
-                "type": "line",
-                "color": "#ee6677",
-                "width": 2
-              }
-            },
-            {
-              "label": "Reverse / thrust",
-              "values": [
-                "Reverse",
-                "Subduction_Thrust"
-              ],
-              "symbol": {
-                "type": "line",
-                "color": "#ccbb44",
-                "width": 2
-              }
-            },
-            {
-              "label": "Strike-slip",
-              "values": [
-                "Dextral",
-                "Sinistral",
-                "Strike-Slip"
-              ],
-              "symbol": {
-                "type": "line",
-                "color": "#66ccee",
-                "width": 2
-              }
-            },
-            {
-              "label": "Other / unreported",
-              "symbol": {
-                "type": "line",
-                "color": "#8c8c8c",
-                "width": 2
-              }
-            }
-          ]
-        },
-        "provenance": {
-          "href": "https://data.source.coop/portolan-mirrors/gem-active-faults/active-faults-harmonized/collection.json",
-          "type": "application/json"
-        },
-        "bbox": [
-          -180,
-          -66,
-          180,
-          85
-        ]
-      },
-      {
-        "id": "quakes",
-        "title": "Earthquakes M5+, 1926–2026",
-        "attribution": "U.S. Geological Survey (USGS) Earthquake Hazards Program; Portolan Mirrors",
-        "source": {
-          "type": "pmtiles",
-          "href": "https://data.source.coop/portolan-mirrors/usgs-comcat/events/events.pmtiles",
-          "data_type": "vector",
-          "source_layers": [
-            "events"
-          ],
-          "size": 221186260,
-          "alternates": [
-            {
-              "type": "tilejson",
-              "href": "https://tiles.portolan-sdi.org/vector/usgs-comcat/events/tilejson.json",
-              "data_type": "vector",
-              "purpose": "faster"
-            }
-          ]
-        },
-        "style": {
-          "layers": [
-            {
-              "id": "quake-circles",
-              "type": "circle",
-              "source-layer": "events",
-              "filter": [
-                ">=",
-                [
-                  "get",
-                  "mag"
-                ],
-                5
-              ],
-              "paint": {
-                "circle-radius": [
-                  "interpolate",
-                  [
-                    "linear"
-                  ],
-                  [
-                    "get",
-                    "mag"
-                  ],
-                  5,
-                  1.5,
-                  6.5,
-                  5,
-                  8,
-                  14,
-                  9.5,
-                  26
-                ],
-                "circle-color": [
-                  "step",
-                  [
-                    "get",
-                    "mag"
-                  ],
-                  "#fee08b",
-                  6,
-                  "#fdae61",
-                  7,
-                  "#f46d43",
-                  8,
-                  "#d73027"
-                ],
-                "circle-opacity": 0.5,
-                "circle-stroke-color": "#fff7e0",
-                "circle-stroke-width": 0.4,
-                "circle-stroke-opacity": 0.5
-              }
-            }
-          ]
-        },
-        "tooltip": {
-          "attributes": [
-            "place"
-          ]
-        },
-        "popup": {
-          "attributes": [
-            "place",
-            "mag",
-            "magType",
-            "depth",
-            "year"
-          ]
-        },
-        "highlight": true,
-        "legend": {
-          "title": "Magnitude",
-          "field": "mag",
-          "entries": [
-            {
-              "label": "5 – 6",
-              "values": [
-                [
-                  5,
-                  6
-                ]
-              ],
-              "symbol": {
-                "type": "circle",
-                "color": "#fee08b",
-                "radius": 3,
-                "opacity": 0.8
-              }
-            },
-            {
-              "label": "6 – 7",
-              "values": [
-                [
-                  6,
-                  7
-                ]
-              ],
-              "symbol": {
-                "type": "circle",
-                "color": "#fdae61",
-                "radius": 6,
-                "opacity": 0.8
-              }
-            },
-            {
-              "label": "7 – 8",
-              "values": [
-                [
-                  7,
-                  8
-                ]
-              ],
-              "symbol": {
-                "type": "circle",
-                "color": "#f46d43",
-                "radius": 10,
-                "opacity": 0.8
-              }
-            },
-            {
-              "label": "8 +",
-              "values": [
-                [
-                  8,
-                  10
-                ]
-              ],
-              "symbol": {
-                "type": "circle",
-                "color": "#d73027",
-                "radius": 14,
-                "opacity": 0.8
-              }
-            }
-          ]
-        },
-        "provenance": {
-          "href": "https://data.source.coop/portolan-mirrors/usgs-comcat/events/collection.json",
-          "type": "application/json"
-        },
-        "bbox": [
-          -180,
-          -78,
-          180,
-          87
-        ]
-      }
-    ],
-    "filters:filters": [
-      {
-        "id": "era",
-        "field": "year",
-        "type": "range",
-        "value": [
-          1926,
-          2026
-        ],
-        "domain": [
-          1900,
-          2026
-        ],
-        "applies_to": [
-          "quakes"
-        ]
-      }
-    ],
-    "links": [
-      {
-        "href": "https://raw.githubusercontent.com/cholmes/cng-map-spec/main/samples/earthquakes-live.map.json",
-        "rel": "derived_from",
-        "type": "application/json",
-        "title": "A month of earthquakes, live"
-      },
-      {
-        "href": "https://data.source.coop/portolan-mirrors/usgs-comcat/events/collection.json",
-        "rel": "uses",
-        "type": "application/json",
-        "title": "USGS ComCat events (Portolan mirror)"
-      },
-      {
-        "href": "https://data.source.coop/portolan-mirrors/gem-active-faults/active-faults-harmonized/collection.json",
-        "rel": "uses",
-        "type": "application/json",
-        "title": "GEM Global Active Faults (Portolan mirror)"
-      }
-    ]
-  },
-  {
-    "map_version": "0.1.0",
-    "type": "Map",
-    "id": "sample-gibs-daily-earth",
-    "title": "Yesterday's Earth",
-    "description": "The whole planet as the VIIRS sensors saw it on their most recent pass, over NASA's Blue Marble. Dust plumes, cyclones and snow lines are usually less than a day old.\n\nDemonstrates: `wmts` sources with a `template` (no capabilities fetch needed), a WMTS `dimensions` time value, `xyz` alternates marked `purpose: fallback` (note GIBS serves `{z}/{y}/{x}` — row before column), an exclusive group switching between the SNPP and NOAA-20 satellites, `extent.zoom_range`, and a GeoJSON reference overlay with a tooltip.",
-    "license": "CC0-1.0",
-    "attribution": "Imagery courtesy NASA Global Imagery Browse Services (GIBS), NASA ESDIS",
-    "created": "2026-12-30T00:00:00Z",
-    "updated": "2026-12-30T00:00:00Z",
-    "keywords": [
-      "nasa",
-      "gibs",
-      "wmts",
-      "viirs",
-      "daily imagery"
-    ],
-    "view": {
-      "center": [
-        20,
-        8
-      ],
-      "zoom": 2.2
-    },
-    "extent": {
-      "zoom_range": [
-        0,
-        9
-      ]
-    },
-    "basemap": {
-      "id": "blue-marble",
-      "title": "Blue Marble (shaded relief and bathymetry)",
-      "attribution": "NASA Blue Marble Next Generation, via NASA GIBS",
-      "source": {
-        "type": "wmts",
-        "href": "https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/1.0.0/WMTSCapabilities.xml",
-        "layer": "BlueMarble_ShadedRelief_Bathymetry",
-        "format": "image/jpeg",
-        "tile_matrix_set": "GoogleMapsCompatible_Level8",
-        "template": "https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/BlueMarble_ShadedRelief_Bathymetry/default/GoogleMapsCompatible_Level8/{TileMatrix}/{TileRow}/{TileCol}.jpeg",
-        "alternates": [
-          {
-            "type": "xyz",
-            "href": "https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/BlueMarble_ShadedRelief_Bathymetry/default/GoogleMapsCompatible_Level8/{z}/{y}/{x}.jpeg",
-            "format": "jpeg",
-            "min_tile_zoom": 0,
-            "max_tile_zoom": 8,
-            "purpose": "fallback"
-          }
-        ]
-      }
-    },
-    "groups": [
-      {
-        "id": "daily",
-        "title": "Latest daily imagery",
-        "visibility_mode": "exclusive"
-      }
-    ],
-    "layers": [
-      {
-        "id": "viirs-noaa20",
-        "title": "VIIRS NOAA-20, true colour",
-        "group": "daily",
-        "visible": false,
-        "attribution": "NASA GIBS / VIIRS NOAA-20 Corrected Reflectance",
-        "source": {
-          "type": "wmts",
-          "href": "https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/1.0.0/WMTSCapabilities.xml",
-          "layer": "VIIRS_NOAA20_CorrectedReflectance_TrueColor",
-          "format": "image/jpeg",
-          "tile_matrix_set": "GoogleMapsCompatible_Level9",
-          "dimensions": {
-            "Time": "default"
-          },
-          "template": "https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/VIIRS_NOAA20_CorrectedReflectance_TrueColor/default/{Time}/GoogleMapsCompatible_Level9/{TileMatrix}/{TileRow}/{TileCol}.jpg",
-          "alternates": [
-            {
-              "type": "xyz",
-              "href": "https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/VIIRS_NOAA20_CorrectedReflectance_TrueColor/default/default/GoogleMapsCompatible_Level9/{z}/{y}/{x}.jpg",
-              "format": "jpeg",
-              "min_tile_zoom": 0,
-              "max_tile_zoom": 9,
-              "purpose": "fallback"
-            }
-          ]
-        }
-      },
-      {
-        "id": "viirs-snpp",
-        "title": "VIIRS Suomi NPP, true colour",
-        "group": "daily",
-        "visible": true,
-        "attribution": "NASA GIBS / VIIRS SNPP Corrected Reflectance",
-        "source": {
-          "type": "wmts",
-          "href": "https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/1.0.0/WMTSCapabilities.xml",
-          "layer": "VIIRS_SNPP_CorrectedReflectance_TrueColor",
-          "format": "image/jpeg",
-          "tile_matrix_set": "GoogleMapsCompatible_Level9",
-          "dimensions": {
-            "Time": "default"
-          },
-          "template": "https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/VIIRS_SNPP_CorrectedReflectance_TrueColor/default/{Time}/GoogleMapsCompatible_Level9/{TileMatrix}/{TileRow}/{TileCol}.jpg",
-          "alternates": [
-            {
-              "type": "xyz",
-              "href": "https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/VIIRS_SNPP_CorrectedReflectance_TrueColor/default/default/GoogleMapsCompatible_Level9/{z}/{y}/{x}.jpg",
-              "format": "jpeg",
-              "min_tile_zoom": 0,
-              "max_tile_zoom": 9,
-              "purpose": "fallback"
-            }
-          ]
-        }
-      },
-      {
-        "id": "countries",
-        "title": "Country outlines",
-        "attribution": "Made with Natural Earth",
-        "slot": "above-labels",
-        "opacity": 0.9,
-        "source": {
-          "type": "geojson",
-          "href": "https://raw.githubusercontent.com/nvkelso/natural-earth-vector/master/geojson/ne_110m_admin_0_countries.geojson"
-        },
-        "style": {
-          "layers": [
-            {
-              "id": "outline",
-              "type": "line",
-              "paint": {
-                "line-color": "#ffffff",
-                "line-opacity": 0.45,
-                "line-width": [
-                  "interpolate",
-                  [
-                    "linear"
-                  ],
-                  [
-                    "zoom"
-                  ],
-                  1,
-                  0.4,
-                  6,
-                  1.2
-                ]
-              }
-            }
-          ]
-        },
-        "tooltip": {
-          "attributes": [
-            "NAME"
-          ]
-        },
-        "bbox": [
-          -180,
-          -90,
-          180,
-          83.65
-        ]
-      }
-    ],
-    "legend": {
-      "entries": [
-        {
-          "label": "VIIRS corrected reflectance, most recent day",
-          "symbol": {
-            "type": "fill",
-            "color": "#6d8aa0"
-          }
-        },
-        {
-          "label": "Country outline",
-          "symbol": {
-            "type": "line",
-            "color": "#ffffff",
-            "width": 1
-          }
-        }
-      ]
-    }
-  },
-  {
-    "map_version": "0.1.0",
-    "type": "Map",
-    "id": "sample-namib-sand-sea",
-    "title": "The Namib Sand Sea, three ways",
-    "description": "One cloud-free Sentinel-2 scene over the Namib Sand Sea and the Sossusvlei pan, read straight from object storage by range request. Switch between the published true colour, the near-infrared band (vegetation along the Tsauchab river lights up), and the raw red band stretched client-side.\n\nDemonstrates: `cog` sources with the required render core (`bidx`, `rescale`, `nodata`, `resampling`) plus a `colormap_name` hint, `source.crs` (the scene is UTM 33S), an exclusive group, `extent` with `zoom_range`, and `provenance` + `uses` links into the live Element 84 Earth Search STAC item.",
-    "license": "CC0-1.0",
-    "attribution": "Contains modified Copernicus Sentinel data 2026, processed by Element 84",
-    "created": "2026-12-30T00:00:00Z",
-    "updated": "2026-12-30T00:00:00Z",
-    "keywords": [
-      "sentinel-2",
-      "cog",
-      "namibia",
-      "desert",
-      "stac"
-    ],
-    "view": {
-      "center": [
-        15.37,
-        -24.83
-      ],
-      "zoom": 10.5
-    },
-    "extent": {
-      "bbox": [
-        14.6,
-        -25.8,
-        16.2,
-        -24
-      ],
-      "zoom_range": [
-        8,
-        15
-      ]
-    },
-    "basemap": {
-      "id": "basemap",
-      "title": "CARTO Dark Matter",
-      "source": {
-        "type": "maplibre-style",
-        "href": "https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json"
-      },
-      "attribution": "© OpenStreetMap contributors © CARTO"
-    },
-    "groups": [
-      {
-        "id": "bands",
-        "title": "Scene rendering",
-        "visibility_mode": "exclusive"
-      }
-    ],
-    "layers": [
-      {
-        "id": "red-band",
-        "title": "Red band (B04), stretched",
-        "group": "bands",
-        "visible": false,
-        "attribution": "Copernicus Sentinel-2 L2A via Earth Search (Element 84)",
-        "source": {
-          "type": "cog",
-          "href": "https://sentinel-cogs.s3.us-west-2.amazonaws.com/sentinel-s2-l2a-cogs/33/J/WN/2026/12/S2A_33JWN_20261221_1_L2A/B04.tif",
-          "crs": "EPSG:32733",
-          "size": 130338845,
-          "bidx": [
-            1
-          ],
-          "rescale": [
-            [
-              0,
-              4000
-            ]
-          ],
-          "nodata": 0,
-          "resampling": "bilinear",
-          "colormap_name": "magma"
-        },
-        "provenance": {
-          "href": "https://earth-search.aws.element84.com/v1/collections/sentinel-2-l2a/items/S2A_33JWN_20261221_1_L2A",
-          "type": "application/geo+json",
-          "asset": "red"
-        },
-        "bbox": [
-          14.999811,
-          -25.405045,
-          15.791187,
-          -24.41137
-        ]
-      },
-      {
-        "id": "nir-band",
-        "title": "Near infrared (B08), stretched",
-        "group": "bands",
-        "visible": false,
-        "attribution": "Copernicus Sentinel-2 L2A via Earth Search (Element 84)",
-        "source": {
-          "type": "cog",
-          "href": "https://sentinel-cogs.s3.us-west-2.amazonaws.com/sentinel-s2-l2a-cogs/33/J/WN/2026/12/S2A_33JWN_20261221_1_L2A/B08.tif",
-          "crs": "EPSG:32733",
-          "bidx": [
-            1
-          ],
-          "rescale": [
-            [
-              0,
-              5000
-            ]
-          ],
-          "nodata": 0,
-          "resampling": "bilinear"
-        },
-        "provenance": {
-          "href": "https://earth-search.aws.element84.com/v1/collections/sentinel-2-l2a/items/S2A_33JWN_20261221_1_L2A",
-          "type": "application/geo+json",
-          "asset": "nir"
-        },
-        "bbox": [
-          14.999811,
-          -25.405045,
-          15.791187,
-          -24.41137
-        ]
-      },
-      {
-        "id": "true-colour",
-        "title": "True colour (TCI)",
-        "group": "bands",
-        "visible": true,
-        "attribution": "Copernicus Sentinel-2 L2A via Earth Search (Element 84)",
-        "source": {
-          "type": "cog",
-          "href": "https://sentinel-cogs.s3.us-west-2.amazonaws.com/sentinel-s2-l2a-cogs/33/J/WN/2026/12/S2A_33JWN_20261221_1_L2A/TCI.tif",
-          "crs": "EPSG:32733",
-          "size": 136232507,
-          "nodata": 0,
-          "resampling": "bilinear"
-        },
-        "provenance": {
-          "href": "https://earth-search.aws.element84.com/v1/collections/sentinel-2-l2a/items/S2A_33JWN_20261221_1_L2A",
-          "type": "application/geo+json",
-          "asset": "visual"
-        },
-        "bbox": [
-          14.999811,
-          -25.405045,
-          15.791187,
-          -24.41137
-        ]
-      }
-    ],
-    "legend": {
-      "title": "Scene",
-      "entries": [
-        {
-          "label": "Sentinel-2A, 2026-12-21, 0% cloud",
-          "symbol": {
-            "type": "fill",
-            "color": "#b5651d"
-          }
-        }
-      ]
-    },
-    "links": [
-      {
-        "href": "https://earth-search.aws.element84.com/v1/collections/sentinel-2-l2a/items/S2A_33JWN_20261221_1_L2A",
-        "rel": "uses",
-        "type": "application/geo+json",
-        "title": "Earth Search STAC item for this scene"
-      }
-    ]
-  },
-  {
-    "map_version": "0.1.0",
-    "type": "Map",
-    "id": "sample-world-land-cover",
-    "title": "The world's land cover",
-    "description": "ESA WorldCover 2021: eleven land-cover classes mapped globally at 10 m from Sentinel-1 and Sentinel-2. This document reads the pre-colorized global overview COG straight from object storage; a tile service rendering the full-resolution classes is listed as a `rendered` alternate for clients that prefer tiles.\n\nDemonstrates: a global `cog` overview with `resampling: nearest` (categorical data must not blend), an alternate with `purpose: \"rendered\"`, an authored categorical legend in the product's official colors, `extent.zoom_range` matched to the overview's resolution, and `interaction.scroll_zoom: false` — the embed-friendly poster pattern, where the wheel scrolls the page and the map moves only by drag.",
-    "license": "CC-BY-4.0",
-    "attribution": "© ESA WorldCover project 2021. Contains modified Copernicus Sentinel data (2021) processed by the ESA WorldCover consortium.",
-    "created": "2026-12-30T00:00:00Z",
-    "updated": "2026-12-30T00:00:00Z",
-    "keywords": [
-      "land cover",
-      "esa",
-      "worldcover",
-      "cog",
-      "global"
-    ],
-    "view": {
-      "center": [
-        15,
-        12
-      ],
-      "zoom": 2.1
-    },
-    "extent": {
-      "zoom_range": [
-        0,
-        8
-      ]
-    },
-    "interaction": {
-      "scroll_zoom": false
-    },
-    "basemap": {
-      "id": "basemap",
-      "title": "Portolan Dark",
-      "source": {
-        "type": "maplibre-style",
-        "href": "https://tiles.portolan-sdi.org/basemaps/styles/portolan-dark.json"
-      },
-      "attribution": "© OpenStreetMap contributors, Protomaps"
-    },
-    "layers": [
-      {
-        "id": "worldcover",
-        "title": "ESA WorldCover 2021 (10 m)",
-        "attribution": "© ESA WorldCover project 2021 / Contains modified Copernicus Sentinel data (2021) processed by the ESA WorldCover consortium",
-        "opacity": 0.92,
-        "source": {
-          "type": "cog",
-          "href": "https://data.source.coop/portolan-mirrors/esa-worldcover/worldcover-2021-v200/overview.tif",
-          "size": 44665044,
-          "resampling": "nearest",
-          "alternates": [
-            {
-              "type": "tilejson",
-              "href": "https://tiles.portolan-sdi.org/raster/esa-worldcover/worldcover-2021-v200/mosaic/map/classes/tilejson.json",
-              "data_type": "raster",
-              "purpose": "rendered"
-            }
-          ]
-        },
-        "legend": {
-          "title": "Land cover class",
-          "entries": [
-            {
-              "label": "Tree cover",
-              "symbol": {
-                "type": "fill",
-                "color": "#006400"
-              }
-            },
-            {
-              "label": "Shrubland",
-              "symbol": {
-                "type": "fill",
-                "color": "#FFBB22"
-              }
-            },
-            {
-              "label": "Grassland",
-              "symbol": {
-                "type": "fill",
-                "color": "#FFFF4C"
-              }
-            },
-            {
-              "label": "Cropland",
-              "symbol": {
-                "type": "fill",
-                "color": "#F096FF"
-              }
-            },
-            {
-              "label": "Built-up",
-              "symbol": {
-                "type": "fill",
-                "color": "#FA0000"
-              }
-            },
-            {
-              "label": "Bare / sparse vegetation",
-              "symbol": {
-                "type": "fill",
-                "color": "#B4B4B4"
-              }
-            },
-            {
-              "label": "Snow and ice",
-              "symbol": {
-                "type": "fill",
-                "color": "#F0F0F0"
-              }
-            },
-            {
-              "label": "Permanent water bodies",
-              "symbol": {
-                "type": "fill",
-                "color": "#0064C8"
-              }
-            },
-            {
-              "label": "Herbaceous wetland",
-              "symbol": {
-                "type": "fill",
-                "color": "#0096A0"
-              }
-            },
-            {
-              "label": "Mangroves",
-              "symbol": {
-                "type": "fill",
-                "color": "#00CF75"
-              }
-            },
-            {
-              "label": "Moss and lichen",
-              "symbol": {
-                "type": "fill",
-                "color": "#FAE6A0"
-              }
-            }
-          ]
-        },
-        "provenance": {
-          "href": "https://data.source.coop/portolan-mirrors/esa-worldcover/worldcover-2021-v200/collection.json",
-          "type": "application/json"
-        },
-        "bbox": [
-          -180,
-          -60,
-          180,
-          84
-        ]
-      }
-    ],
-    "links": [
-      {
-        "href": "https://data.source.coop/portolan-mirrors/esa-worldcover/worldcover-2021-v200/collection.json",
-        "rel": "uses",
-        "type": "application/json",
-        "title": "ESA WorldCover 2021 v200 (Portolan mirror)"
-      }
-    ]
-  },
-  {
-    "map_version": "0.1.0",
-    "type": "Map",
     "id": "sample-hurricane-melissa",
     "title": "Hurricane Melissa over Jamaica",
     "description": "October 2025: Melissa crossed western Jamaica as a category 5 storm. The track and intensity are NOAA NHC operational products; building-damage predictions (Microsoft AI for Good Lab) aggregate to H3 cells; WorldPop's children-per-cell raster shows who was in the way; OCHA COD parish boundaries anchor the names.\n\nDemonstrates: nested groups (`parent`) with an exclusive subgroup, a `cog` layer beside vector layers, three deliveries of one dataset (`pmtiles` + tile-service `tilejson` marked `faster` + `geoparquet` marked `fallback`), `provenance` and `uses` links into the publishers' STAC collections, the annotations extension, layer `opacity`, `slot: above-labels`, and tooltip + popup + `highlight`.",
@@ -2719,6 +749,1976 @@ export const SAMPLES: MapDocument[] = [
         "rel": "uses",
         "type": "application/json",
         "title": "WorldPop children under 20, Jamaica"
+      }
+    ]
+  },
+  {
+    "map_version": "0.1.0",
+    "type": "Map",
+    "id": "sample-namib-sand-sea",
+    "title": "The Namib Sand Sea, three ways",
+    "description": "One cloud-free Sentinel-2 scene over the Namib Sand Sea and the Sossusvlei pan, read straight from object storage by range request. Switch between the published true colour, the near-infrared band (vegetation along the Tsauchab river lights up), and the raw red band stretched client-side.\n\nDemonstrates: `cog` sources with the required render core (`bidx`, `rescale`, `nodata`, `resampling`) plus a `colormap_name` hint, `source.crs` (the scene is UTM 33S), an exclusive group, `extent` with `zoom_range`, and `provenance` + `uses` links into the live Element 84 Earth Search STAC item.",
+    "license": "CC0-1.0",
+    "attribution": "Contains modified Copernicus Sentinel data 2026, processed by Element 84",
+    "created": "2026-12-30T00:00:00Z",
+    "updated": "2026-12-30T00:00:00Z",
+    "keywords": [
+      "sentinel-2",
+      "cog",
+      "namibia",
+      "desert",
+      "stac"
+    ],
+    "view": {
+      "center": [
+        15.37,
+        -24.83
+      ],
+      "zoom": 10.5
+    },
+    "extent": {
+      "bbox": [
+        14.6,
+        -25.8,
+        16.2,
+        -24
+      ],
+      "zoom_range": [
+        8,
+        15
+      ]
+    },
+    "basemap": {
+      "id": "basemap",
+      "title": "CARTO Dark Matter",
+      "source": {
+        "type": "maplibre-style",
+        "href": "https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json"
+      },
+      "attribution": "© OpenStreetMap contributors © CARTO"
+    },
+    "groups": [
+      {
+        "id": "bands",
+        "title": "Scene rendering",
+        "visibility_mode": "exclusive"
+      }
+    ],
+    "layers": [
+      {
+        "id": "red-band",
+        "title": "Red band (B04), stretched",
+        "group": "bands",
+        "visible": false,
+        "attribution": "Copernicus Sentinel-2 L2A via Earth Search (Element 84)",
+        "source": {
+          "type": "cog",
+          "href": "https://sentinel-cogs.s3.us-west-2.amazonaws.com/sentinel-s2-l2a-cogs/33/J/WN/2026/12/S2A_33JWN_20261221_1_L2A/B04.tif",
+          "crs": "EPSG:32733",
+          "size": 130338845,
+          "bidx": [
+            1
+          ],
+          "rescale": [
+            [
+              0,
+              4000
+            ]
+          ],
+          "nodata": 0,
+          "resampling": "bilinear",
+          "colormap_name": "magma"
+        },
+        "provenance": {
+          "href": "https://earth-search.aws.element84.com/v1/collections/sentinel-2-l2a/items/S2A_33JWN_20261221_1_L2A",
+          "type": "application/geo+json",
+          "asset": "red"
+        },
+        "bbox": [
+          14.999811,
+          -25.405045,
+          15.791187,
+          -24.41137
+        ]
+      },
+      {
+        "id": "nir-band",
+        "title": "Near infrared (B08), stretched",
+        "group": "bands",
+        "visible": false,
+        "attribution": "Copernicus Sentinel-2 L2A via Earth Search (Element 84)",
+        "source": {
+          "type": "cog",
+          "href": "https://sentinel-cogs.s3.us-west-2.amazonaws.com/sentinel-s2-l2a-cogs/33/J/WN/2026/12/S2A_33JWN_20261221_1_L2A/B08.tif",
+          "crs": "EPSG:32733",
+          "bidx": [
+            1
+          ],
+          "rescale": [
+            [
+              0,
+              5000
+            ]
+          ],
+          "nodata": 0,
+          "resampling": "bilinear"
+        },
+        "provenance": {
+          "href": "https://earth-search.aws.element84.com/v1/collections/sentinel-2-l2a/items/S2A_33JWN_20261221_1_L2A",
+          "type": "application/geo+json",
+          "asset": "nir"
+        },
+        "bbox": [
+          14.999811,
+          -25.405045,
+          15.791187,
+          -24.41137
+        ]
+      },
+      {
+        "id": "true-colour",
+        "title": "True colour (TCI)",
+        "group": "bands",
+        "visible": true,
+        "attribution": "Copernicus Sentinel-2 L2A via Earth Search (Element 84)",
+        "source": {
+          "type": "cog",
+          "href": "https://sentinel-cogs.s3.us-west-2.amazonaws.com/sentinel-s2-l2a-cogs/33/J/WN/2026/12/S2A_33JWN_20261221_1_L2A/TCI.tif",
+          "crs": "EPSG:32733",
+          "size": 136232507,
+          "nodata": 0,
+          "resampling": "bilinear"
+        },
+        "provenance": {
+          "href": "https://earth-search.aws.element84.com/v1/collections/sentinel-2-l2a/items/S2A_33JWN_20261221_1_L2A",
+          "type": "application/geo+json",
+          "asset": "visual"
+        },
+        "bbox": [
+          14.999811,
+          -25.405045,
+          15.791187,
+          -24.41137
+        ]
+      }
+    ],
+    "legend": {
+      "title": "Scene",
+      "entries": [
+        {
+          "label": "Sentinel-2A, 2026-12-21, 0% cloud",
+          "symbol": {
+            "type": "fill",
+            "color": "#b5651d"
+          }
+        }
+      ]
+    },
+    "links": [
+      {
+        "href": "https://earth-search.aws.element84.com/v1/collections/sentinel-2-l2a/items/S2A_33JWN_20261221_1_L2A",
+        "rel": "uses",
+        "type": "application/geo+json",
+        "title": "Earth Search STAC item for this scene"
+      }
+    ]
+  },
+  {
+    "map_version": "0.1.0",
+    "type": "Map",
+    "id": "sample-us-county-income",
+    "title": "What a household makes, county by county",
+    "description": "Median household income from the American Community Survey, every US county. The Bay Area, the DC suburbs and the Front Range read dark blue; the Black Belt, Appalachia and the Rio Grande valley stay pale. One GeoParquet file is the canonical source; the same data is offered as a PMTiles archive (`faster`) and a tile service (`fallback`), and one stylesheet draws all three.\n\nDemonstrates: a `geoparquet` primary with `alternates` carrying `purpose` + `size`, a core-profile `step` choropleth, a legend wired to the data with `field` and `values` ranges, `provenance` with an `asset` key into the Census mirror's STAC collection, tooltip + popup + `highlight`, and the default `below-labels` slot (the Portolan basemap does not yet declare `cng:label-boundary`, so clients place the fills using the first-labeled-symbol heuristic or report the layer approximated).",
+    "license": "CC0-1.0",
+    "created": "2026-12-30T00:00:00Z",
+    "updated": "2026-12-30T00:00:00Z",
+    "keywords": [
+      "census",
+      "income",
+      "choropleth",
+      "geoparquet",
+      "acs"
+    ],
+    "view": {
+      "bbox": [
+        -125,
+        24,
+        -66,
+        50
+      ]
+    },
+    "extent": {
+      "zoom_range": [
+        2,
+        12
+      ]
+    },
+    "basemap": {
+      "id": "basemap",
+      "title": "Portolan Light",
+      "source": {
+        "type": "maplibre-style",
+        "href": "https://tiles.portolan-sdi.org/basemaps/styles/portolan-light.json"
+      },
+      "attribution": "© OpenStreetMap contributors, Protomaps"
+    },
+    "layers": [
+      {
+        "id": "county-income",
+        "title": "Median household income (ACS)",
+        "attribution": "U.S. Census Bureau; Portolan Mirrors",
+        "opacity": 0.85,
+        "source": {
+          "type": "geoparquet",
+          "href": "https://data.source.coop/portolan-mirrors/us-census-catalog/counties/counties.parquet",
+          "size": 13774279,
+          "alternates": [
+            {
+              "type": "pmtiles",
+              "href": "https://data.source.coop/portolan-mirrors/us-census-catalog/counties/counties.pmtiles",
+              "data_type": "vector",
+              "source_layers": [
+                "counties"
+              ],
+              "size": 55918131,
+              "purpose": "faster"
+            },
+            {
+              "type": "tilejson",
+              "href": "https://tiles.portolan-sdi.org/vector/us-census-catalog/counties/counties/tilejson.json",
+              "data_type": "vector",
+              "purpose": "fallback"
+            }
+          ]
+        },
+        "style": {
+          "layers": [
+            {
+              "id": "income-fill",
+              "type": "fill",
+              "source-layer": "counties",
+              "paint": {
+                "fill-color": [
+                  "step",
+                  [
+                    "coalesce",
+                    [
+                      "to-number",
+                      [
+                        "get",
+                        "median_hh_income"
+                      ]
+                    ],
+                    0
+                  ],
+                  "#ffffcc",
+                  35000,
+                  "#c7e9b4",
+                  50000,
+                  "#7fcdbb",
+                  65000,
+                  "#41b6c4",
+                  85000,
+                  "#2c7fb8",
+                  110000,
+                  "#253494"
+                ],
+                "fill-opacity": 0.9
+              }
+            },
+            {
+              "id": "county-line",
+              "type": "line",
+              "source-layer": "counties",
+              "paint": {
+                "line-color": "#ffffff",
+                "line-width": [
+                  "interpolate",
+                  [
+                    "linear"
+                  ],
+                  [
+                    "zoom"
+                  ],
+                  3,
+                  0.2,
+                  9,
+                  1.2
+                ],
+                "line-opacity": 0.6
+              }
+            }
+          ]
+        },
+        "tooltip": {
+          "attributes": [
+            "name"
+          ]
+        },
+        "popup": {
+          "attributes": [
+            "name",
+            "state",
+            "median_hh_income",
+            "per_capita_income",
+            "population"
+          ]
+        },
+        "highlight": true,
+        "legend": {
+          "title": "Median household income (USD)",
+          "field": "median_hh_income",
+          "entries": [
+            {
+              "label": "under $35k",
+              "values": [
+                [
+                  0,
+                  35000
+                ]
+              ],
+              "symbol": {
+                "type": "fill",
+                "color": "#ffffcc",
+                "outline": "#bbbbbb"
+              }
+            },
+            {
+              "label": "$35k – $50k",
+              "values": [
+                [
+                  35000,
+                  50000
+                ]
+              ],
+              "symbol": {
+                "type": "fill",
+                "color": "#c7e9b4"
+              }
+            },
+            {
+              "label": "$50k – $65k",
+              "values": [
+                [
+                  50000,
+                  65000
+                ]
+              ],
+              "symbol": {
+                "type": "fill",
+                "color": "#7fcdbb"
+              }
+            },
+            {
+              "label": "$65k – $85k",
+              "values": [
+                [
+                  65000,
+                  85000
+                ]
+              ],
+              "symbol": {
+                "type": "fill",
+                "color": "#41b6c4"
+              }
+            },
+            {
+              "label": "$85k – $110k",
+              "values": [
+                [
+                  85000,
+                  110000
+                ]
+              ],
+              "symbol": {
+                "type": "fill",
+                "color": "#2c7fb8"
+              }
+            },
+            {
+              "label": "over $110k",
+              "values": [
+                [
+                  110000,
+                  182000
+                ]
+              ],
+              "symbol": {
+                "type": "fill",
+                "color": "#253494"
+              }
+            }
+          ]
+        },
+        "provenance": {
+          "href": "https://data.source.coop/portolan-mirrors/us-census-catalog/counties/collection.json",
+          "type": "application/json",
+          "asset": "counties"
+        },
+        "bbox": [
+          -179.15,
+          -14.55,
+          179.78,
+          71.39
+        ]
+      }
+    ],
+    "links": [
+      {
+        "href": "https://data.source.coop/portolan-mirrors/us-census-catalog/counties/collection.json",
+        "rel": "uses",
+        "type": "application/json",
+        "title": "US Census county demographics (Portolan mirror)"
+      }
+    ]
+  },
+  {
+    "map_version": "0.1.0",
+    "type": "Map",
+    "id": "sample-ring-of-fire",
+    "title": "Living on the Ring of Fire",
+    "description": "A century of M5+ earthquakes from the USGS ComCat catalog over the GEM global active-fault traces: the quakes land where the faults are, and the subduction margins light up. Forked from the live 'A month of earthquakes' sample — same circle grammar, a hundred years deeper.\n\nDemonstrates: `derived_from` lineage to another map document, the data-filters extension (a `range` filter on `year` that clients push down or apply after fetch), two PMTiles archives read by range request with tile-service alternates (`faster`) and a `geoparquet` fallback, `match` + `step` + zoom-`interpolate` styling, and legends with `field` + `values` on both layers.",
+    "license": "CC-BY-SA-4.0",
+    "created": "2026-12-30T00:00:00Z",
+    "updated": "2026-12-30T00:00:00Z",
+    "keywords": [
+      "earthquakes",
+      "faults",
+      "tectonics",
+      "pmtiles",
+      "filters"
+    ],
+    "extensions": [
+      "https://raw.githubusercontent.com/cholmes/cng-map-spec/main/extensions/filters/schema.json"
+    ],
+    "view": {
+      "center": [
+        155,
+        5
+      ],
+      "zoom": 2.4
+    },
+    "basemap": {
+      "id": "basemap",
+      "title": "Portolan Dark",
+      "source": {
+        "type": "maplibre-style",
+        "href": "https://tiles.portolan-sdi.org/basemaps/styles/portolan-dark.json"
+      },
+      "attribution": "© OpenStreetMap contributors, Protomaps"
+    },
+    "layers": [
+      {
+        "id": "faults",
+        "title": "Active faults, by slip type",
+        "attribution": "GEM Global Active Faults Database, Styron and Pagani (2020), GEM Foundation (CC-BY-SA 4.0)",
+        "source": {
+          "type": "pmtiles",
+          "href": "https://data.source.coop/portolan-mirrors/gem-active-faults/active-faults-harmonized/active-faults-harmonized.pmtiles",
+          "data_type": "vector",
+          "source_layers": [
+            "active-faults-harmonized"
+          ],
+          "size": 20271775,
+          "alternates": [
+            {
+              "type": "tilejson",
+              "href": "https://tiles.portolan-sdi.org/vector/gem-active-faults/active-faults-harmonized/tilejson.json",
+              "data_type": "vector",
+              "purpose": "faster"
+            },
+            {
+              "type": "geoparquet",
+              "href": "https://data.source.coop/portolan-mirrors/gem-active-faults/active-faults-harmonized/active-faults-harmonized.parquet",
+              "size": 2808903,
+              "purpose": "fallback"
+            }
+          ]
+        },
+        "style": {
+          "layers": [
+            {
+              "id": "fault-lines",
+              "type": "line",
+              "source-layer": "active-faults-harmonized",
+              "paint": {
+                "line-color": [
+                  "match",
+                  [
+                    "get",
+                    "slip_type"
+                  ],
+                  [
+                    "Normal",
+                    "Normal-Dextral",
+                    "Normal-Sinistral",
+                    "Normal-Strike-Slip",
+                    "Spreading_Ridge"
+                  ],
+                  "#ee6677",
+                  [
+                    "Reverse",
+                    "Subduction_Thrust",
+                    "Reverse-Strike-Slip",
+                    "Anticline",
+                    "Blind_Thrust"
+                  ],
+                  "#ccbb44",
+                  [
+                    "Dextral",
+                    "Dextral_Transform",
+                    "Dextral-Reverse",
+                    "Dextral-Normal",
+                    "Sinistral",
+                    "Sinistral_Transform",
+                    "Sinistral-Reverse",
+                    "Sinistral-Normal",
+                    "Strike-Slip"
+                  ],
+                  "#66ccee",
+                  "#8c8c8c"
+                ],
+                "line-width": [
+                  "interpolate",
+                  [
+                    "linear"
+                  ],
+                  [
+                    "zoom"
+                  ],
+                  2,
+                  0.7,
+                  8,
+                  2
+                ],
+                "line-opacity": 0.85
+              }
+            }
+          ]
+        },
+        "tooltip": {
+          "attributes": [
+            "name"
+          ]
+        },
+        "popup": {
+          "attributes": [
+            "name",
+            "slip_type",
+            "net_slip_rate_most_likely",
+            "catalog_name"
+          ]
+        },
+        "legend": {
+          "title": "Fault slip type",
+          "field": "slip_type",
+          "entries": [
+            {
+              "label": "Normal / spreading",
+              "values": [
+                "Normal",
+                "Spreading_Ridge"
+              ],
+              "symbol": {
+                "type": "line",
+                "color": "#ee6677",
+                "width": 2
+              }
+            },
+            {
+              "label": "Reverse / thrust",
+              "values": [
+                "Reverse",
+                "Subduction_Thrust"
+              ],
+              "symbol": {
+                "type": "line",
+                "color": "#ccbb44",
+                "width": 2
+              }
+            },
+            {
+              "label": "Strike-slip",
+              "values": [
+                "Dextral",
+                "Sinistral",
+                "Strike-Slip"
+              ],
+              "symbol": {
+                "type": "line",
+                "color": "#66ccee",
+                "width": 2
+              }
+            },
+            {
+              "label": "Other / unreported",
+              "symbol": {
+                "type": "line",
+                "color": "#8c8c8c",
+                "width": 2
+              }
+            }
+          ]
+        },
+        "provenance": {
+          "href": "https://data.source.coop/portolan-mirrors/gem-active-faults/active-faults-harmonized/collection.json",
+          "type": "application/json"
+        },
+        "bbox": [
+          -180,
+          -66,
+          180,
+          85
+        ]
+      },
+      {
+        "id": "quakes",
+        "title": "Earthquakes M5+, 1926–2026",
+        "attribution": "U.S. Geological Survey (USGS) Earthquake Hazards Program; Portolan Mirrors",
+        "source": {
+          "type": "pmtiles",
+          "href": "https://data.source.coop/portolan-mirrors/usgs-comcat/events/events.pmtiles",
+          "data_type": "vector",
+          "source_layers": [
+            "events"
+          ],
+          "size": 221186260,
+          "alternates": [
+            {
+              "type": "tilejson",
+              "href": "https://tiles.portolan-sdi.org/vector/usgs-comcat/events/tilejson.json",
+              "data_type": "vector",
+              "purpose": "faster"
+            }
+          ]
+        },
+        "style": {
+          "layers": [
+            {
+              "id": "quake-circles",
+              "type": "circle",
+              "source-layer": "events",
+              "filter": [
+                ">=",
+                [
+                  "get",
+                  "mag"
+                ],
+                5
+              ],
+              "paint": {
+                "circle-radius": [
+                  "interpolate",
+                  [
+                    "linear"
+                  ],
+                  [
+                    "get",
+                    "mag"
+                  ],
+                  5,
+                  1.5,
+                  6.5,
+                  5,
+                  8,
+                  14,
+                  9.5,
+                  26
+                ],
+                "circle-color": [
+                  "step",
+                  [
+                    "get",
+                    "mag"
+                  ],
+                  "#fee08b",
+                  6,
+                  "#fdae61",
+                  7,
+                  "#f46d43",
+                  8,
+                  "#d73027"
+                ],
+                "circle-opacity": 0.5,
+                "circle-stroke-color": "#fff7e0",
+                "circle-stroke-width": 0.4,
+                "circle-stroke-opacity": 0.5
+              }
+            }
+          ]
+        },
+        "tooltip": {
+          "attributes": [
+            "place"
+          ]
+        },
+        "popup": {
+          "attributes": [
+            "place",
+            "mag",
+            "magType",
+            "depth",
+            "year"
+          ]
+        },
+        "highlight": true,
+        "legend": {
+          "title": "Magnitude",
+          "field": "mag",
+          "entries": [
+            {
+              "label": "5 – 6",
+              "values": [
+                [
+                  5,
+                  6
+                ]
+              ],
+              "symbol": {
+                "type": "circle",
+                "color": "#fee08b",
+                "radius": 3,
+                "opacity": 0.8
+              }
+            },
+            {
+              "label": "6 – 7",
+              "values": [
+                [
+                  6,
+                  7
+                ]
+              ],
+              "symbol": {
+                "type": "circle",
+                "color": "#fdae61",
+                "radius": 6,
+                "opacity": 0.8
+              }
+            },
+            {
+              "label": "7 – 8",
+              "values": [
+                [
+                  7,
+                  8
+                ]
+              ],
+              "symbol": {
+                "type": "circle",
+                "color": "#f46d43",
+                "radius": 10,
+                "opacity": 0.8
+              }
+            },
+            {
+              "label": "8 +",
+              "values": [
+                [
+                  8,
+                  10
+                ]
+              ],
+              "symbol": {
+                "type": "circle",
+                "color": "#d73027",
+                "radius": 14,
+                "opacity": 0.8
+              }
+            }
+          ]
+        },
+        "provenance": {
+          "href": "https://data.source.coop/portolan-mirrors/usgs-comcat/events/collection.json",
+          "type": "application/json"
+        },
+        "bbox": [
+          -180,
+          -78,
+          180,
+          87
+        ]
+      }
+    ],
+    "filters:filters": [
+      {
+        "id": "era",
+        "field": "year",
+        "type": "range",
+        "value": [
+          1926,
+          2026
+        ],
+        "domain": [
+          1900,
+          2026
+        ],
+        "applies_to": [
+          "quakes"
+        ]
+      }
+    ],
+    "links": [
+      {
+        "href": "https://raw.githubusercontent.com/cholmes/cng-map-spec/main/samples/earthquakes-live.map.json",
+        "rel": "derived_from",
+        "type": "application/json",
+        "title": "A month of earthquakes, live"
+      },
+      {
+        "href": "https://data.source.coop/portolan-mirrors/usgs-comcat/events/collection.json",
+        "rel": "uses",
+        "type": "application/json",
+        "title": "USGS ComCat events (Portolan mirror)"
+      },
+      {
+        "href": "https://data.source.coop/portolan-mirrors/gem-active-faults/active-faults-harmonized/collection.json",
+        "rel": "uses",
+        "type": "application/json",
+        "title": "GEM Global Active Faults (Portolan mirror)"
+      }
+    ]
+  },
+  {
+    "map_version": "0.1.0",
+    "type": "Map",
+    "id": "sample-earthquakes-live",
+    "title": "A month of earthquakes, live",
+    "description": "Every M2.5+ earthquake of the last 30 days, straight from the USGS real-time GeoJSON feed — the document never changes, the map does. Circle size grows with magnitude, colour steps through the alert palette, and the big ones ring the Pacific.\n\nDemonstrates: a live `geojson` feed as a source, core-profile data-driven styling (`interpolate`-linear for size, `step` for colour), tooltip + popup + `highlight`, and an authored legend whose entries carry `field` and `values` ranges.",
+    "license": "CC0-1.0",
+    "created": "2026-12-30T00:00:00Z",
+    "updated": "2026-12-30T00:00:00Z",
+    "keywords": [
+      "earthquakes",
+      "usgs",
+      "live",
+      "geojson"
+    ],
+    "view": {
+      "center": [
+        -150,
+        5
+      ],
+      "zoom": 1.8
+    },
+    "basemap": {
+      "id": "basemap",
+      "title": "CARTO Dark Matter",
+      "source": {
+        "type": "maplibre-style",
+        "href": "https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json"
+      },
+      "attribution": "© OpenStreetMap contributors © CARTO"
+    },
+    "layers": [
+      {
+        "id": "quakes",
+        "title": "Earthquakes, last 30 days (M2.5+)",
+        "attribution": "USGS Earthquake Hazards Program",
+        "source": {
+          "type": "geojson",
+          "href": "https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/2.5_month.geojson",
+          "size": 3500000
+        },
+        "style": {
+          "layers": [
+            {
+              "id": "quake-circles",
+              "type": "circle",
+              "paint": {
+                "circle-radius": [
+                  "interpolate",
+                  [
+                    "linear"
+                  ],
+                  [
+                    "get",
+                    "mag"
+                  ],
+                  2.5,
+                  2,
+                  4.5,
+                  6,
+                  6,
+                  14,
+                  7.5,
+                  28
+                ],
+                "circle-color": [
+                  "step",
+                  [
+                    "get",
+                    "mag"
+                  ],
+                  "#fee08b",
+                  4,
+                  "#fdae61",
+                  5,
+                  "#f46d43",
+                  6,
+                  "#d73027"
+                ],
+                "circle-opacity": 0.55,
+                "circle-stroke-color": [
+                  "step",
+                  [
+                    "get",
+                    "mag"
+                  ],
+                  "#fee08b",
+                  4,
+                  "#fdae61",
+                  5,
+                  "#f46d43",
+                  6,
+                  "#d73027"
+                ],
+                "circle-stroke-width": 1,
+                "circle-stroke-opacity": 0.9
+              }
+            }
+          ]
+        },
+        "tooltip": {
+          "attributes": [
+            "title"
+          ]
+        },
+        "popup": {
+          "attributes": [
+            "place",
+            "mag",
+            "magType",
+            "time",
+            "tsunami"
+          ]
+        },
+        "highlight": true,
+        "legend": {
+          "title": "Magnitude",
+          "field": "mag",
+          "entries": [
+            {
+              "label": "2.5 – 4",
+              "values": [
+                [
+                  2.5,
+                  4
+                ]
+              ],
+              "symbol": {
+                "type": "circle",
+                "color": "#fee08b",
+                "radius": 3,
+                "opacity": 0.8
+              }
+            },
+            {
+              "label": "4 – 5",
+              "values": [
+                [
+                  4,
+                  5
+                ]
+              ],
+              "symbol": {
+                "type": "circle",
+                "color": "#fdae61",
+                "radius": 5,
+                "opacity": 0.8
+              }
+            },
+            {
+              "label": "5 – 6",
+              "values": [
+                [
+                  5,
+                  6
+                ]
+              ],
+              "symbol": {
+                "type": "circle",
+                "color": "#f46d43",
+                "radius": 8,
+                "opacity": 0.8
+              }
+            },
+            {
+              "label": "6 +",
+              "values": [
+                [
+                  6,
+                  10
+                ]
+              ],
+              "symbol": {
+                "type": "circle",
+                "color": "#d73027",
+                "radius": 12,
+                "opacity": 0.8
+              }
+            }
+          ]
+        },
+        "bbox": [
+          -180,
+          -62,
+          180,
+          75
+        ]
+      }
+    ],
+    "links": [
+      {
+        "href": "https://earthquake.usgs.gov/earthquakes/feed/v1.0/geojson.php",
+        "rel": "describedby",
+        "type": "text/html",
+        "title": "USGS GeoJSON feed documentation"
+      }
+    ]
+  },
+  {
+    "map_version": "0.1.0",
+    "type": "Map",
+    "id": "sample-buildings-two-mappers",
+    "title": "2.5 billion buildings, two mappers",
+    "description": "Google's Open Buildings and Microsoft's Building Footprints, merged by VIDA into one 208 GB PMTiles archive and read here by range request. Colour is who detected the building — around Nairobi the two sources interleave block by block.\n\nDemonstrates: a very large `pmtiles` vector source with `size`, a core-profile `match` expression for a categorical palette (colour-blind-safe Okabe–Ito pair), `minzoom`, opacity, tooltip + popup + `highlight`, and a legend with `field` + `values`.",
+    "license": "ODbL-1.0",
+    "created": "2026-12-30T00:00:00Z",
+    "updated": "2026-12-30T00:00:00Z",
+    "keywords": [
+      "buildings",
+      "google",
+      "microsoft",
+      "vida",
+      "pmtiles"
+    ],
+    "view": {
+      "center": [
+        36.8219,
+        -1.2921
+      ],
+      "zoom": 14
+    },
+    "extent": {
+      "zoom_range": [
+        10,
+        18
+      ]
+    },
+    "basemap": {
+      "id": "basemap",
+      "title": "CARTO Positron",
+      "source": {
+        "type": "maplibre-style",
+        "href": "https://basemaps.cartocdn.com/gl/positron-gl-style/style.json"
+      },
+      "attribution": "© OpenStreetMap contributors © CARTO"
+    },
+    "layers": [
+      {
+        "id": "footprints",
+        "title": "Building footprints",
+        "attribution": "Google Open Buildings & Microsoft Building Footprints, combined by VIDA (ODbL)",
+        "minzoom": 11,
+        "opacity": 0.85,
+        "source": {
+          "type": "pmtiles",
+          "href": "https://data.source.coop/vida/google-microsoft-open-buildings/pmtiles/go_ms_building_footprints.pmtiles",
+          "data_type": "vector",
+          "source_layers": [
+            "building_footprints"
+          ],
+          "size": 208170636397
+        },
+        "style": {
+          "layers": [
+            {
+              "id": "fill",
+              "type": "fill",
+              "source-layer": "building_footprints",
+              "paint": {
+                "fill-color": [
+                  "match",
+                  [
+                    "get",
+                    "bf_source"
+                  ],
+                  "google",
+                  "#0072B2",
+                  "microsoft",
+                  "#E69F00",
+                  "#999999"
+                ],
+                "fill-opacity": 0.75
+              }
+            },
+            {
+              "id": "outline",
+              "type": "line",
+              "source-layer": "building_footprints",
+              "minzoom": 14,
+              "paint": {
+                "line-color": [
+                  "match",
+                  [
+                    "get",
+                    "bf_source"
+                  ],
+                  "google",
+                  "#00476f",
+                  "microsoft",
+                  "#8f6400",
+                  "#666666"
+                ],
+                "line-width": 0.5,
+                "line-opacity": 0.6
+              }
+            }
+          ]
+        },
+        "tooltip": {
+          "attributes": [
+            "bf_source"
+          ]
+        },
+        "popup": {
+          "attributes": [
+            "bf_source",
+            "area_in_meters",
+            "confidence"
+          ]
+        },
+        "highlight": true,
+        "legend": {
+          "title": "Detected by",
+          "field": "bf_source",
+          "entries": [
+            {
+              "label": "Google Open Buildings",
+              "values": [
+                "google"
+              ],
+              "symbol": {
+                "type": "fill",
+                "color": "#0072B2",
+                "opacity": 0.75,
+                "outline": "#00476f"
+              }
+            },
+            {
+              "label": "Microsoft Building Footprints",
+              "values": [
+                "microsoft"
+              ],
+              "symbol": {
+                "type": "fill",
+                "color": "#E69F00",
+                "opacity": 0.75,
+                "outline": "#8f6400"
+              }
+            }
+          ]
+        },
+        "bbox": [
+          -180,
+          -60,
+          180,
+          60
+        ]
+      }
+    ],
+    "links": [
+      {
+        "href": "https://source.coop/vida/google-microsoft-open-buildings",
+        "rel": "describedby",
+        "type": "text/html",
+        "title": "VIDA combined building footprints on Source Cooperative"
+      }
+    ]
+  },
+  {
+    "map_version": "0.1.0",
+    "type": "Map",
+    "id": "sample-gibs-daily-earth",
+    "title": "Yesterday's Earth",
+    "description": "The whole planet as the VIIRS sensors saw it on their most recent pass, over NASA's Blue Marble. Dust plumes, cyclones and snow lines are usually less than a day old.\n\nDemonstrates: `wmts` sources with a `template` (no capabilities fetch needed), a WMTS `dimensions` time value, `xyz` alternates marked `purpose: fallback` (note GIBS serves `{z}/{y}/{x}` — row before column), an exclusive group switching between the SNPP and NOAA-20 satellites, `extent.zoom_range`, and a GeoJSON reference overlay with a tooltip.",
+    "license": "CC0-1.0",
+    "attribution": "Imagery courtesy NASA Global Imagery Browse Services (GIBS), NASA ESDIS",
+    "created": "2026-12-30T00:00:00Z",
+    "updated": "2026-12-30T00:00:00Z",
+    "keywords": [
+      "nasa",
+      "gibs",
+      "wmts",
+      "viirs",
+      "daily imagery"
+    ],
+    "view": {
+      "center": [
+        20,
+        8
+      ],
+      "zoom": 2.2
+    },
+    "extent": {
+      "zoom_range": [
+        0,
+        9
+      ]
+    },
+    "basemap": {
+      "id": "blue-marble",
+      "title": "Blue Marble (shaded relief and bathymetry)",
+      "attribution": "NASA Blue Marble Next Generation, via NASA GIBS",
+      "source": {
+        "type": "wmts",
+        "href": "https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/1.0.0/WMTSCapabilities.xml",
+        "layer": "BlueMarble_ShadedRelief_Bathymetry",
+        "format": "image/jpeg",
+        "tile_matrix_set": "GoogleMapsCompatible_Level8",
+        "template": "https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/BlueMarble_ShadedRelief_Bathymetry/default/GoogleMapsCompatible_Level8/{TileMatrix}/{TileRow}/{TileCol}.jpeg",
+        "alternates": [
+          {
+            "type": "xyz",
+            "href": "https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/BlueMarble_ShadedRelief_Bathymetry/default/GoogleMapsCompatible_Level8/{z}/{y}/{x}.jpeg",
+            "format": "jpeg",
+            "min_tile_zoom": 0,
+            "max_tile_zoom": 8,
+            "purpose": "fallback"
+          }
+        ]
+      }
+    },
+    "groups": [
+      {
+        "id": "daily",
+        "title": "Latest daily imagery",
+        "visibility_mode": "exclusive"
+      }
+    ],
+    "layers": [
+      {
+        "id": "viirs-noaa20",
+        "title": "VIIRS NOAA-20, true colour",
+        "group": "daily",
+        "visible": false,
+        "attribution": "NASA GIBS / VIIRS NOAA-20 Corrected Reflectance",
+        "source": {
+          "type": "wmts",
+          "href": "https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/1.0.0/WMTSCapabilities.xml",
+          "layer": "VIIRS_NOAA20_CorrectedReflectance_TrueColor",
+          "format": "image/jpeg",
+          "tile_matrix_set": "GoogleMapsCompatible_Level9",
+          "dimensions": {
+            "Time": "default"
+          },
+          "template": "https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/VIIRS_NOAA20_CorrectedReflectance_TrueColor/default/{Time}/GoogleMapsCompatible_Level9/{TileMatrix}/{TileRow}/{TileCol}.jpg",
+          "alternates": [
+            {
+              "type": "xyz",
+              "href": "https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/VIIRS_NOAA20_CorrectedReflectance_TrueColor/default/default/GoogleMapsCompatible_Level9/{z}/{y}/{x}.jpg",
+              "format": "jpeg",
+              "min_tile_zoom": 0,
+              "max_tile_zoom": 9,
+              "purpose": "fallback"
+            }
+          ]
+        }
+      },
+      {
+        "id": "viirs-snpp",
+        "title": "VIIRS Suomi NPP, true colour",
+        "group": "daily",
+        "visible": true,
+        "attribution": "NASA GIBS / VIIRS SNPP Corrected Reflectance",
+        "source": {
+          "type": "wmts",
+          "href": "https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/1.0.0/WMTSCapabilities.xml",
+          "layer": "VIIRS_SNPP_CorrectedReflectance_TrueColor",
+          "format": "image/jpeg",
+          "tile_matrix_set": "GoogleMapsCompatible_Level9",
+          "dimensions": {
+            "Time": "default"
+          },
+          "template": "https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/VIIRS_SNPP_CorrectedReflectance_TrueColor/default/{Time}/GoogleMapsCompatible_Level9/{TileMatrix}/{TileRow}/{TileCol}.jpg",
+          "alternates": [
+            {
+              "type": "xyz",
+              "href": "https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/VIIRS_SNPP_CorrectedReflectance_TrueColor/default/default/GoogleMapsCompatible_Level9/{z}/{y}/{x}.jpg",
+              "format": "jpeg",
+              "min_tile_zoom": 0,
+              "max_tile_zoom": 9,
+              "purpose": "fallback"
+            }
+          ]
+        }
+      },
+      {
+        "id": "countries",
+        "title": "Country outlines",
+        "attribution": "Made with Natural Earth",
+        "slot": "above-labels",
+        "opacity": 0.9,
+        "source": {
+          "type": "geojson",
+          "href": "https://raw.githubusercontent.com/nvkelso/natural-earth-vector/master/geojson/ne_110m_admin_0_countries.geojson"
+        },
+        "style": {
+          "layers": [
+            {
+              "id": "outline",
+              "type": "line",
+              "paint": {
+                "line-color": "#ffffff",
+                "line-opacity": 0.45,
+                "line-width": [
+                  "interpolate",
+                  [
+                    "linear"
+                  ],
+                  [
+                    "zoom"
+                  ],
+                  1,
+                  0.4,
+                  6,
+                  1.2
+                ]
+              }
+            }
+          ]
+        },
+        "tooltip": {
+          "attributes": [
+            "NAME"
+          ]
+        },
+        "bbox": [
+          -180,
+          -90,
+          180,
+          83.65
+        ]
+      }
+    ],
+    "legend": {
+      "entries": [
+        {
+          "label": "VIIRS corrected reflectance, most recent day",
+          "symbol": {
+            "type": "fill",
+            "color": "#6d8aa0"
+          }
+        },
+        {
+          "label": "Country outline",
+          "symbol": {
+            "type": "line",
+            "color": "#ffffff",
+            "width": 1
+          }
+        }
+      ]
+    }
+  },
+  {
+    "map_version": "0.1.0",
+    "type": "Map",
+    "id": "sample-world-land-cover",
+    "title": "The world's land cover",
+    "description": "ESA WorldCover 2021: eleven land-cover classes mapped globally at 10 m from Sentinel-1 and Sentinel-2. This document reads the pre-colorized global overview COG straight from object storage; a tile service rendering the full-resolution classes is listed as a `rendered` alternate for clients that prefer tiles.\n\nDemonstrates: a global `cog` overview with `resampling: nearest` (categorical data must not blend), an alternate with `purpose: \"rendered\"`, an authored categorical legend in the product's official colors, `extent.zoom_range` matched to the overview's resolution, and `interaction.scroll_zoom: false` — the embed-friendly poster pattern, where the wheel scrolls the page and the map moves only by drag.",
+    "license": "CC-BY-4.0",
+    "attribution": "© ESA WorldCover project 2021. Contains modified Copernicus Sentinel data (2021) processed by the ESA WorldCover consortium.",
+    "created": "2026-12-30T00:00:00Z",
+    "updated": "2026-12-30T00:00:00Z",
+    "keywords": [
+      "land cover",
+      "esa",
+      "worldcover",
+      "cog",
+      "global"
+    ],
+    "view": {
+      "center": [
+        15,
+        12
+      ],
+      "zoom": 2.1
+    },
+    "extent": {
+      "zoom_range": [
+        0,
+        8
+      ]
+    },
+    "interaction": {
+      "scroll_zoom": false
+    },
+    "basemap": {
+      "id": "basemap",
+      "title": "Portolan Dark",
+      "source": {
+        "type": "maplibre-style",
+        "href": "https://tiles.portolan-sdi.org/basemaps/styles/portolan-dark.json"
+      },
+      "attribution": "© OpenStreetMap contributors, Protomaps"
+    },
+    "layers": [
+      {
+        "id": "worldcover",
+        "title": "ESA WorldCover 2021 (10 m)",
+        "attribution": "© ESA WorldCover project 2021 / Contains modified Copernicus Sentinel data (2021) processed by the ESA WorldCover consortium",
+        "opacity": 0.92,
+        "source": {
+          "type": "cog",
+          "href": "https://data.source.coop/portolan-mirrors/esa-worldcover/worldcover-2021-v200/overview.tif",
+          "size": 44665044,
+          "resampling": "nearest",
+          "alternates": [
+            {
+              "type": "tilejson",
+              "href": "https://tiles.portolan-sdi.org/raster/esa-worldcover/worldcover-2021-v200/mosaic/map/classes/tilejson.json",
+              "data_type": "raster",
+              "purpose": "rendered"
+            }
+          ]
+        },
+        "legend": {
+          "title": "Land cover class",
+          "entries": [
+            {
+              "label": "Tree cover",
+              "symbol": {
+                "type": "fill",
+                "color": "#006400"
+              }
+            },
+            {
+              "label": "Shrubland",
+              "symbol": {
+                "type": "fill",
+                "color": "#FFBB22"
+              }
+            },
+            {
+              "label": "Grassland",
+              "symbol": {
+                "type": "fill",
+                "color": "#FFFF4C"
+              }
+            },
+            {
+              "label": "Cropland",
+              "symbol": {
+                "type": "fill",
+                "color": "#F096FF"
+              }
+            },
+            {
+              "label": "Built-up",
+              "symbol": {
+                "type": "fill",
+                "color": "#FA0000"
+              }
+            },
+            {
+              "label": "Bare / sparse vegetation",
+              "symbol": {
+                "type": "fill",
+                "color": "#B4B4B4"
+              }
+            },
+            {
+              "label": "Snow and ice",
+              "symbol": {
+                "type": "fill",
+                "color": "#F0F0F0"
+              }
+            },
+            {
+              "label": "Permanent water bodies",
+              "symbol": {
+                "type": "fill",
+                "color": "#0064C8"
+              }
+            },
+            {
+              "label": "Herbaceous wetland",
+              "symbol": {
+                "type": "fill",
+                "color": "#0096A0"
+              }
+            },
+            {
+              "label": "Mangroves",
+              "symbol": {
+                "type": "fill",
+                "color": "#00CF75"
+              }
+            },
+            {
+              "label": "Moss and lichen",
+              "symbol": {
+                "type": "fill",
+                "color": "#FAE6A0"
+              }
+            }
+          ]
+        },
+        "provenance": {
+          "href": "https://data.source.coop/portolan-mirrors/esa-worldcover/worldcover-2021-v200/collection.json",
+          "type": "application/json"
+        },
+        "bbox": [
+          -180,
+          -60,
+          180,
+          84
+        ]
+      }
+    ],
+    "links": [
+      {
+        "href": "https://data.source.coop/portolan-mirrors/esa-worldcover/worldcover-2021-v200/collection.json",
+        "rel": "uses",
+        "type": "application/json",
+        "title": "ESA WorldCover 2021 v200 (Portolan mirror)"
+      }
+    ]
+  },
+  {
+    "map_version": "0.1.0",
+    "type": "Map",
+    "id": "sample-italy-ortho",
+    "title": "Italy from the air, two ways",
+    "description": "An exclusive group: the AGEA orthophoto mosaic against OpenStreetMap raster tiles. One at a time.\n\nThe mosaic is a Zarr store, which no browser reads; tiles.portolan-sdi.org serves it as raster tiles. Address points come from ANNCSU with a hosted style.",
+    "license": "CC-BY-4.0",
+    "created": "2026-12-30T00:00:00Z",
+    "updated": "2026-12-30T00:00:00Z",
+    "keywords": [
+      "imagery",
+      "italy",
+      "addresses"
+    ],
+    "view": {
+      "center": [
+        12.4964,
+        41.9028
+      ],
+      "zoom": 12
+    },
+    "extent": {
+      "bbox": [
+        6.6,
+        35.4,
+        18.8,
+        47.2
+      ],
+      "zoom_range": [
+        4,
+        18
+      ]
+    },
+    "basemap": {
+      "id": "basemap",
+      "title": "Portolan Light",
+      "source": {
+        "type": "maplibre-style",
+        "href": "https://tiles.portolan-sdi.org/basemaps/styles/portolan-light.json"
+      },
+      "attribution": "© OpenStreetMap contributors · Protomaps"
+    },
+    "groups": [
+      {
+        "id": "imagery",
+        "title": "Imagery",
+        "visibility_mode": "exclusive"
+      }
+    ],
+    "layers": [
+      {
+        "id": "osm-raster",
+        "title": "OpenStreetMap tiles",
+        "group": "imagery",
+        "visible": false,
+        "attribution": "© OpenStreetMap contributors",
+        "source": {
+          "type": "xyz",
+          "href": "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
+          "format": "png",
+          "min_tile_zoom": 0,
+          "max_tile_zoom": 19
+        }
+      },
+      {
+        "id": "agea-ortho",
+        "title": "AGEA orthophotos, 2022–2024",
+        "group": "imagery",
+        "attribution": "AGEA · served by tiles.portolan-sdi.org",
+        "opacity": 1,
+        "source": {
+          "type": "tilejson",
+          "href": "https://tiles.portolan-sdi.org/raster/agea-it-aerial-ortho/orthophoto-mosaic/natural/tilejson.json",
+          "data_type": "raster"
+        },
+        "provenance": {
+          "href": "https://data.source.coop/portolan-mirrors/agea-it-aerial-ortho/catalog.json",
+          "type": "application/json"
+        },
+        "bbox": [
+          6.58,
+          35.42,
+          18.62,
+          47.08
+        ]
+      },
+      {
+        "id": "addresses",
+        "title": "ANNCSU address points",
+        "slot": "above-labels",
+        "attribution": "Agenzia delle Entrate; Istat; anncsu-open; Geobeyond",
+        "minzoom": 12,
+        "source": {
+          "type": "tilejson",
+          "href": "https://tiles.portolan-sdi.org/vector/anncsu/indirizzi/tilejson.json",
+          "data_type": "vector"
+        },
+        "style": {
+          "href": "https://tiles.portolan-sdi.org/styles/anncsu/indirizzi/style-indirizzi.json"
+        },
+        "popup": {
+          "attributes": [
+            "ODONIMO",
+            "CIVICO",
+            "ESPONENTE",
+            "NOME_COMUNE",
+            "CODICE_ISTAT"
+          ]
+        },
+        "bbox": [
+          6.7,
+          35.5,
+          18.66,
+          47.08
+        ],
+        "legend": {
+          "entries": [
+            {
+              "label": "Address",
+              "symbol": {
+                "type": "circle",
+                "color": "#0066cc",
+                "radius": 4
+              }
+            }
+          ]
+        }
+      }
+    ],
+    "links": [
+      {
+        "href": "https://data.source.coop/portolan-mirrors/agea-it-aerial-ortho/catalog.json",
+        "rel": "uses",
+        "type": "application/json",
+        "title": "AGEA orthophotos"
+      }
+    ]
+  },
+  {
+    "map_version": "0.1.0",
+    "type": "Map",
+    "id": "sample-sentinel-cog",
+    "title": "A Sentinel-2 scene, read by range request",
+    "description": "A Cloud-Optimized GeoTIFF in UTM zone 36N, reprojected on the fly straight from object storage. No tiler.\n\nThe scene is the display-ready true-colour image: a `cog` source's `rescale` and `colormap_name` are portrayal hints, and a client that draws the file itself cannot apply them.",
+    "license": "CC-BY-4.0",
+    "created": "2026-12-30T00:00:00Z",
+    "updated": "2026-12-30T00:00:00Z",
+    "keywords": [
+      "imagery",
+      "cog",
+      "sentinel-2"
+    ],
+    "view": {
+      "center": [
+        33.52,
+        16.69
+      ],
+      "zoom": 9
+    },
+    "basemap": {
+      "id": "basemap",
+      "title": "Portolan Dark",
+      "source": {
+        "type": "maplibre-style",
+        "href": "https://tiles.portolan-sdi.org/basemaps/styles/portolan-dark.json"
+      },
+      "attribution": "© OpenStreetMap contributors · Protomaps"
+    },
+    "layers": [
+      {
+        "id": "tci",
+        "title": "Sentinel-2 L2A, true colour",
+        "attribution": "Contains modified Copernicus Sentinel data 2020",
+        "opacity": 0.95,
+        "source": {
+          "type": "cog",
+          "href": "https://sentinel-cogs.s3.us-west-2.amazonaws.com/sentinel-s2-l2a-cogs/36/Q/WD/2020/7/S2A_36QWD_20200701_0_L2A/TCI.tif",
+          "nodata": 0
+        },
+        "bbox": [
+          32.9997,
+          16.1899,
+          34.0323,
+          17.185
+        ],
+        "legend": {
+          "title": "Sentinel-2, 1 July 2020",
+          "entries": [
+            {
+              "label": "True colour (bands 4-3-2)",
+              "symbol": {
+                "type": "fill",
+                "color": "#5b6b4a",
+                "outline": "#2f3b26"
+              }
+            }
+          ]
+        }
+      }
+    ],
+    "links": [
+      {
+        "href": "https://registry.opendata.aws/sentinel-2-l2a-cogs/",
+        "rel": "uses",
+        "type": "text/html",
+        "title": "Sentinel-2 Cloud-Optimized GeoTIFFs"
+      }
+    ]
+  },
+  {
+    "map_version": "0.1.0",
+    "type": "Map",
+    "id": "sample-store-locators",
+    "title": "Every store locator on Earth",
+    "description": "A weekly All The Places run as vector tiles, drawn with the publisher's stylesheet: one colour per category. Click a point for its attributes.\n\nA PMTiles archive, a `style.href`, and a `provenance` pointer at the STAC collection.",
+    "license": "CC0-1.0",
+    "attribution": "Composed from the Portolan mirror of All The Places",
+    "created": "2026-12-30T00:00:00Z",
+    "updated": "2026-12-30T00:00:00Z",
+    "keywords": [
+      "points of interest",
+      "retail",
+      "pmtiles"
+    ],
+    "view": {
+      "center": [
+        -96,
+        38.5
+      ],
+      "zoom": 3.6
+    },
+    "basemap": {
+      "id": "basemap",
+      "title": "Portolan Light",
+      "source": {
+        "type": "maplibre-style",
+        "href": "https://tiles.portolan-sdi.org/basemaps/styles/portolan-light.json"
+      },
+      "attribution": "© OpenStreetMap contributors · Protomaps"
+    },
+    "layers": [
+      {
+        "id": "places",
+        "title": "Brand locations",
+        "description": "Branded locations scraped from store locators.",
+        "attribution": "All The Places (alltheplaces.xyz), CC0 1.0",
+        "source": {
+          "type": "pmtiles",
+          "href": "https://data.source.coop/portolan-mirrors/all-the-places/places/places.pmtiles",
+          "data_type": "vector",
+          "source_layers": [
+            "places"
+          ]
+        },
+        "style": {
+          "href": "https://data.source.coop/portolan-mirrors/all-the-places/places/styles/theme.json"
+        },
+        "provenance": {
+          "href": "https://data.source.coop/portolan-mirrors/all-the-places/places/collection.json",
+          "type": "application/json",
+          "asset": "pmtiles"
+        },
+        "popup": {
+          "attributes": [
+            "name",
+            "brand",
+            "theme",
+            "shop",
+            "amenity",
+            "addr_city",
+            "addr_country"
+          ]
+        },
+        "bbox": [
+          -180,
+          -87.48,
+          180,
+          90
+        ],
+        "legend": {
+          "title": "Category",
+          "entries": [
+            {
+              "label": "Food and drink",
+              "symbol": {
+                "type": "circle",
+                "color": "#e4572e",
+                "radius": 5
+              }
+            },
+            {
+              "label": "Fuel and charging",
+              "symbol": {
+                "type": "circle",
+                "color": "#7b2d26",
+                "radius": 5
+              }
+            },
+            {
+              "label": "Banks, ATMs, money",
+              "symbol": {
+                "type": "circle",
+                "color": "#2e86ab",
+                "radius": 5
+              }
+            },
+            {
+              "label": "Health and pharmacy",
+              "symbol": {
+                "type": "circle",
+                "color": "#3bb273",
+                "radius": 5
+              }
+            },
+            {
+              "label": "Everything else",
+              "symbol": {
+                "type": "circle",
+                "color": "#9e9e9e",
+                "radius": 5
+              }
+            }
+          ]
+        }
+      }
+    ],
+    "links": [
+      {
+        "href": "https://data.source.coop/portolan-mirrors/all-the-places/places/collection.json",
+        "rel": "uses",
+        "type": "application/json",
+        "title": "All The Places: brand locations"
+      }
+    ]
+  },
+  {
+    "map_version": "0.1.0",
+    "type": "Map",
+    "id": "sample-us-counties",
+    "title": "US counties, straight from a file",
+    "description": "A FlatGeobuf file read in the browser and drawn with an inline style. No tiles, no server, no catalog.\n\n`slot: above-labels` puts the boundaries over the basemap place names.",
+    "license": "CC-BY-4.0",
+    "created": "2026-12-30T00:00:00Z",
+    "updated": "2026-12-30T00:00:00Z",
+    "keywords": [
+      "boundaries",
+      "flatgeobuf"
+    ],
+    "view": {
+      "center": [
+        -98.5,
+        39.5
+      ],
+      "zoom": 3.4
+    },
+    "basemap": {
+      "id": "basemap",
+      "title": "Portolan Paper",
+      "source": {
+        "type": "maplibre-style",
+        "href": "https://tiles.portolan-sdi.org/basemaps/styles/portolan-paper.json"
+      },
+      "attribution": "© OpenStreetMap contributors · Protomaps"
+    },
+    "layers": [
+      {
+        "id": "counties",
+        "title": "Counties",
+        "attribution": "US Census Bureau via flatgeobuf.org",
+        "slot": "above-labels",
+        "opacity": 0.85,
+        "source": {
+          "type": "flatgeobuf",
+          "href": "https://flatgeobuf.org/test/data/UScounties.fgb"
+        },
+        "style": {
+          "layers": [
+            {
+              "id": "outline",
+              "type": "line",
+              "paint": {
+                "line-color": "#1b3b6f",
+                "line-width": [
+                  "interpolate",
+                  [
+                    "linear"
+                  ],
+                  [
+                    "zoom"
+                  ],
+                  3,
+                  0.4,
+                  8,
+                  1.4
+                ]
+              }
+            },
+            {
+              "id": "label-halo",
+              "type": "fill",
+              "paint": {
+                "fill-color": "#1b3b6f",
+                "fill-opacity": 0.06
+              }
+            }
+          ]
+        },
+        "popup": {
+          "attributes": [
+            "NAME",
+            "STATE_NAME",
+            "FIPS"
+          ]
+        },
+        "bbox": [
+          -179.15,
+          17.91,
+          179.78,
+          71.39
+        ],
+        "legend": {
+          "entries": [
+            {
+              "label": "County boundary",
+              "symbol": {
+                "type": "line",
+                "color": "#1b3b6f",
+                "width": 1.4
+              }
+            }
+          ]
+        }
       }
     ]
   }

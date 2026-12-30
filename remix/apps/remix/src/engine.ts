@@ -121,6 +121,43 @@ export interface EngineEvents {
 
 let engineSeq = 0;
 
+/**
+ * A compact attribution control that starts (and stays) collapsed to the "i"
+ * button until the person opens it themselves.
+ *
+ * MapLibre's own compact control auto-expands: `_updateCompact` adds
+ * `maplibregl-compact-show` whenever attributions go from none to some — which
+ * happens every time a map document loads, and with 9+ attribution strings the
+ * expanded bar covers the bottom of the map. The expand/collapse internals are
+ * private, so this patches the two instance-property handlers before
+ * `addControl` registers them as listeners: the toggle wrapper records whether
+ * the person opened it, and the update wrapper re-collapses after any
+ * automatic expansion they didn't ask for.
+ */
+function makeCollapsedAttribution(): maplibregl.AttributionControl {
+  const control = new maplibregl.AttributionControl({ compact: true });
+  const patched = control as unknown as {
+    _container: HTMLElement;
+    _toggleAttribution: () => void;
+    _updateCompact: () => void;
+  };
+  let openedByUser = false;
+  const toggle = patched._toggleAttribution;
+  patched._toggleAttribution = () => {
+    toggle();
+    openedByUser = patched._container.classList.contains('maplibregl-compact-show');
+  };
+  const update = patched._updateCompact;
+  patched._updateCompact = () => {
+    update();
+    if (!openedByUser && patched._container.classList.contains('maplibregl-compact')) {
+      patched._container.classList.remove('maplibregl-compact-show');
+      patched._container.setAttribute('open', '');
+    }
+  };
+  return control;
+}
+
 export class MapEngine {
   readonly map: MapLibreMap;
   private readonly seq = ++engineSeq;
@@ -151,7 +188,7 @@ export class MapEngine {
       style: { version: 8, sources: {}, layers: [{ id: 'bg', type: 'background', paint: { 'background-color': '#dfe3e8' } }], glyphs: FALLBACK_GLYPHS },
       center: [0, 20],
       zoom: 1,
-      attributionControl: { compact: true },
+      attributionControl: false,
       hash: false,
       // The spec's `thumbnail` wants a picture of the map, and a WebGL canvas
       // is blank by the time `toDataURL` runs unless the drawing buffer is
@@ -160,6 +197,7 @@ export class MapEngine {
       // whose whole point is recognisable cards.
       canvasContextAttributes: { preserveDrawingBuffer: true },
     });
+    this.map.addControl(makeCollapsedAttribution(), 'bottom-right');
     this.map.addControl(new maplibregl.NavigationControl({ visualizePitch: true }), 'top-right');
     this.map.addControl(new maplibregl.ScaleControl({ unit: 'metric' }), 'bottom-left');
     this.map.on('moveend', () => this.emitView());
