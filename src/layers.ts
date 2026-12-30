@@ -10,6 +10,7 @@
 import type { Layer } from '@deck.gl/core';
 import { GeoJsonLayer, TextLayer, BitmapLayer } from '@deck.gl/layers';
 import { TileLayer } from '@deck.gl/geo-layers';
+import { COGLayer } from '@developmentseed/deck.gl-geotiff';
 import { HeatmapLayer } from '@deck.gl/aggregation-layers';
 import { PathStyleExtension, CollisionFilterExtension } from '@deck.gl/extensions';
 import type { Feature } from 'geojson';
@@ -295,7 +296,37 @@ function buildOne(p: PreparedLayer, opts: BuildOptions): Layer[] {
       ];
     }
 
-    /* ----------------------------------------------------------- COG */
+    /* ------------------------------------------------- COG, on the GPU */
+    case 'cog-gpu': {
+      /*
+       * `COGLayer` owns the tiling: it reads the file's own tiles at the
+       * overview level the camera asks for and warps each one into Web
+       * Mercator with a mesh, so there is no `TileLayer` here and no
+       * WebMercatorQuad window read per tile.
+       *
+       * `renderTile` runs on every render and only rebuilds uniforms, so a
+       * `rescale` change costs a draw, not a refetch. The caveat for this
+       * spike is upstream of here: `applyMapDocument` rebuilds its layer
+       * list from the document, so editing `rescale` in the document today
+       * still re-resolves the source and reopens the COG. The shader chain
+       * is ready for in-place updates; the document plumbing is not yet.
+       */
+      return [
+        new COGLayer({
+          id: `${layer.id}:cog`,
+          source: resolved.cog as never,
+          extent: resolved.extent,
+          getTileData: resolved.getTileData as never,
+          renderTile: resolved.renderTile as never,
+          onTileUnload: resolved.onTileUnload as never,
+          opacity: layer.opacity ?? 1,
+          pickable: false,
+          ...slot
+        } as never)
+      ];
+    }
+
+    /* --------------------------------------------- COG, CPU fallback */
     case 'cog-tiles': {
       return [
         new TileLayer({

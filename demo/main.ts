@@ -18,11 +18,19 @@ import {
   exportMapDocument,
   serializeMapDocument,
   slugifyTitle,
-  parseMapDocument
+  parseMapDocument,
+  setCogGpuEnabled
 } from '../src/index.js';
 import type { CngMap, Diagnostic, Legend, MapDocument, PopupContent } from '../src/index.js';
 
 setWorkerUrl(maplibreWorkerUrl);
+
+/*
+ * `cog` sources are portrayed on the GPU by default. Running
+ * `cngCogGpu(false)` in the console and reloading draws them through the CPU
+ * `colorize` fallback instead, which is how the two are compared by eye.
+ */
+(window as unknown as { cngCogGpu: (on: boolean) => void }).cngCogGpu = setCogGpuEnabled;
 
 interface DemoEntry {
   id: string;

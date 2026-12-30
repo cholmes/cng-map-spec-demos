@@ -9,6 +9,10 @@ import { resolve } from 'node:path';
 export default defineConfig(({ command }) => ({
   root: command === 'serve' ? resolve(__dirname, 'demo') : __dirname,
   publicDir: false,
+  // @developmentseed/deck.gl-geotiff decodes tiles in a worker that uses
+  // top-level await and dynamic import; Vite's default `iife` worker format
+  // cannot bundle either.
+  worker: { format: 'es' },
   build: {
     lib: {
       entry: resolve(__dirname, 'src/index.ts'),
@@ -22,6 +26,7 @@ export default defineConfig(({ command }) => ({
         /^@loaders\.gl\//,
         /^@luma\.gl\//,
         /^@math\.gl\//,
+        /^@developmentseed\//,
         'maplibre-gl',
         'pmtiles',
         'hyparquet',
@@ -40,6 +45,19 @@ export default defineConfig(({ command }) => ({
     // loaders.gl imports CommonJS `pbf` as a default export, so the dep
     // optimiser has to see both sides of that import or the interop shim is
     // never applied. Excluding @loaders.gl/tiles here breaks MVT decoding.
-    include: ['pbf', '@loaders.gl/tiles/mvt/bundled', '@loaders.gl/raster/geotiff/bundled']
+    include: [
+      'pbf',
+      '@loaders.gl/tiles/mvt/bundled',
+      '@loaders.gl/raster/geotiff/bundled',
+      // `@math.gl/geometry` default-imports the CommonJS `cdt2d`; reached
+      // through the excluded deck.gl-geotiff it is served unbundled, and the
+      // interop shim never runs ("does not provide an export named default").
+      'cdt2d'
+    ],
+    // The GeoTIFF decoder worker is created with `new Worker(new URL(...,
+    // import.meta.url))`. Pre-bundling rewrites that URL to a path inside
+    // .vite/deps, where the worker's own relative imports no longer resolve,
+    // and every tile fails with "Decoder worker failed to load".
+    exclude: ['@developmentseed/geotiff']
   }
 }));

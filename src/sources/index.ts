@@ -9,6 +9,7 @@
 import type { Bbox, Diagnostic, MapLayer, Source } from '../types.js';
 import { loadFlatGeobuf, loadGeoJson, loadGeoParquet, type FeatureSet } from './features.js';
 import { openCog, type CogTileSource } from './cog.js';
+import { cogGpuEnabled, openCogGpu, type CogGpuSource } from './cog-gpu.js';
 import {
   openOgcTiles,
   openPmtiles,
@@ -23,6 +24,7 @@ import { chooseDelivery, supportability } from './alternates.js';
 export type ResolvedSource = (
   | { kind: 'features'; data: FeatureSet }
   | CogTileSource
+  | CogGpuSource
   | TiledSource
 ) & {
   /**
@@ -34,9 +36,10 @@ export type ResolvedSource = (
   delivery?: Source;
 };
 
-export type { TiledSource, FeatureSet, CogTileSource };
+export type { TiledSource, FeatureSet, CogTileSource, CogGpuSource };
 export { selectFeatures } from './features.js';
 export { COG_PARAMETERS, tileBoundsWgs84 } from './cog.js';
+export { COG_GPU_PARAMETERS, cogGpuEnabled, setCogGpuEnabled } from './cog-gpu.js';
 export { chooseDelivery, supportability } from './alternates.js';
 
 /** Source types that deliver rendered imagery, where `style` MUST NOT appear. */
@@ -153,8 +156,16 @@ async function openOne(
         return openWms(source as never, scope, diagnostics);
       case 'wmts':
         return openWmts(scope, diagnostics);
-      case 'cog':
+      case 'cog': {
+        /* The GPU chain is the default; `openCogGpu` returns null — with a
+         * diagnostic naming the fallback — for everything it cannot draw
+         * exactly, and `openCog` is then the reference implementation. */
+        if (cogGpuEnabled()) {
+          const gpu = await openCogGpu(source, scope, diagnostics);
+          if (gpu) return gpu;
+        }
         return await openCog(source, scope, diagnostics);
+      }
       case 'maplibre-style':
         diagnostics.push({
           scope,

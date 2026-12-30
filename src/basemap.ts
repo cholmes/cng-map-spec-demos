@@ -322,7 +322,7 @@ function applyMapLibreExtension(doc: MapDocument, diagnostics: Diagnostic[]): Re
       kind: 'unsupported',
       construct: 'maplibre:projection globe',
       message:
-        'the basemap renders on a globe but deck.gl`s MapLibreOverlay shares a Web Mercator ' +
+        'the basemap renders on a globe but deck.gl`s MapboxOverlay shares a Web Mercator ' +
         'camera, so overlays do not register with the basemap. Use a flat projection.'
     });
   }
