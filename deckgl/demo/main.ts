@@ -27,6 +27,7 @@ setWorkerUrl(maplibreWorkerUrl);
 interface DemoEntry {
   id: string;
   label: string;
+  group: string;
   /** A bundled document's URL, or … */
   url?: string;
   /** … an imported document, held for the session. */
@@ -34,44 +35,110 @@ interface DemoEntry {
   note?: string;
 }
 
+// The 'Spec examples' entries are vendored from the cng-map-spec repo's
+// canonical examples/ directory by scripts/sync-examples.mjs — edit the
+// documents there, not in demo/maps/. 'deck.gl-specific' documents are this
+// repo's own, exercising behaviours the corpus does not cover.
 const DOCS: DemoEntry[] = [
   {
     id: 'pois',
-    label: 'Overture places, Paris (PMTiles vector)',
+    group: 'deck.gl-specific',
+    label: 'Overture places, Paris (inline match/interpolate/filter/symbol)',
     url: './maps/pois.map.json'
   },
   {
     id: 'counties',
-    label: 'US counties (FlatGeobuf, exclusive group)',
+    group: 'deck.gl-specific',
+    label: 'US counties (FlatGeobuf, exclusive group, filter toggle)',
     url: './maps/counties.map.json'
   },
   {
-    id: 'cog',
-    label: 'A COG, rendered client-side',
-    url: './maps/cog.map.json'
-  },
-  {
     id: 'alternates',
+    group: 'deck.gl-specific',
     label: 'Alternates, slots and a raster overlay',
-    url: './maps/alternates.map.json'
+    url: './maps/alternates.map.json',
+    note: 'The two label layers differ only in `slot`: visible in interleaved mode, identical in overlaid mode.'
   },
   {
-    id: 'spec-simple',
-    label: 'Spec example: simple.map.json',
-    url: './maps/spec-simple.map.json',
-    note: 'Verbatim from the spec. Its hrefs are example.com placeholders, so the interesting output is the diagnostics: a skipped layer, not a failed map.'
+    id: 'simple',
+    group: 'Spec examples',
+    label: 'simple.map.json (All The Places cafes)',
+    url: './maps/simple.map.json'
   },
   {
-    id: 'spec-remix',
-    label: 'Spec example: remix.map.json',
-    url: './maps/spec-remix.map.json',
-    note: 'Verbatim from the spec. Exercises extent limits, an exclusive group, COG and GeoParquet layers against placeholder hosts.'
+    id: 'remix',
+    group: 'Spec examples',
+    label: 'remix.map.json (teaching doc, placeholder URLs)',
+    url: './maps/remix.map.json',
+    note: 'Verbatim from the spec, with illustrative example.com hosts: nothing renders by design, and the interesting output is the diagnostics — skipped layers, not a failed map.'
   },
   {
-    id: 'spec-maplibre-extension',
-    label: 'Spec example: maplibre-extension.map.json',
-    url: './maps/spec-maplibre-extension.map.json',
-    note: 'Verbatim from the spec. The basemap really is MapLibre here, so terrain, sky and light apply — but deck.gl overlays do not drape over terrain and the globe projection breaks camera registration.'
+    id: 'maplibre-extension',
+    group: 'Spec examples',
+    label: 'maplibre-extension.map.json (maplibre: fields)',
+    url: './maps/maplibre-extension.map.json',
+    note: 'The basemap really is MapLibre here, so terrain, sky and light apply — but deck.gl overlays do not drape over terrain and the globe projection breaks camera registration.'
+  },
+  {
+    id: 'store-locators',
+    group: 'Spec examples',
+    label: 'Store locators (PMTiles + hosted style + provenance)',
+    url: './maps/store-locators.map.json'
+  },
+  {
+    id: 'us-counties',
+    group: 'Spec examples',
+    label: 'US counties (FlatGeobuf, inline style)',
+    url: './maps/us-counties.map.json'
+  },
+  {
+    id: 'sentinel-2-cog',
+    group: 'Spec examples',
+    label: 'Sentinel-2 COG (true colour, nodata)',
+    url: './maps/sentinel-2-cog.map.json'
+  },
+  {
+    id: 'italy-orthophotos',
+    group: 'Spec examples',
+    label: 'Italy orthophotos (exclusive group, tilejson)',
+    url: './maps/italy-orthophotos.map.json'
+  },
+  {
+    id: 'cog-rescale',
+    group: 'Spec examples',
+    label: 'COG, client-side (bidx/rescale/resampling)',
+    url: './maps/cog-rescale.map.json'
+  },
+  {
+    id: 'ogc-api-tiles',
+    group: 'Spec examples',
+    label: 'OGC API - Tiles, vector (ldproxy Zoomstack)',
+    url: './maps/ogc-api-tiles.map.json'
+  },
+  {
+    id: 'wms-wmts',
+    group: 'Spec examples',
+    label: 'WMS + WMTS (exclusive group, slot)',
+    url: './maps/wms-wmts.map.json'
+  },
+  {
+    id: 'vector-files',
+    group: 'Spec examples',
+    label: 'FlatGeobuf + GeoParquet',
+    url: './maps/vector-files.map.json'
+  },
+  {
+    id: 'nz-buildings-pmtiles',
+    group: 'Spec examples',
+    label: 'PMTiles vector (288MB archive, range requests)',
+    url: './maps/nz-buildings-pmtiles.map.json'
+  },
+  {
+    id: 'source-alternates',
+    group: 'Spec examples',
+    label: 'Alternate deliveries (deliberate 404 primary falls back)',
+    url: './maps/source-alternates.map.json',
+    note: 'The primary PMTiles source 404s on purpose; the OSM raster alternate renders, and the failure shows up in the diagnostics rather than as a broken map.'
   }
 ];
 
@@ -95,11 +162,16 @@ const importBtn = $<HTMLButtonElement>('import-btn');
 const exportBtn = $<HTMLButtonElement>('export-btn');
 const importFileEl = $<HTMLInputElement>('import-file');
 
-for (const d of DOCS) {
-  const option = document.createElement('option');
-  option.value = d.id;
-  option.textContent = d.label;
-  docSelect.append(option);
+for (const group of [...new Set(DOCS.map((d) => d.group))]) {
+  const optgroup = document.createElement('optgroup');
+  optgroup.label = group;
+  for (const d of DOCS.filter((e) => e.group === group)) {
+    const option = document.createElement('option');
+    option.value = d.id;
+    option.textContent = d.label;
+    optgroup.append(option);
+  }
+  docSelect.append(optgroup);
 }
 
 const map = new MapLibreMap({
@@ -324,6 +396,7 @@ function importText(text: string): void {
   }
   const entry: DemoEntry = {
     id: `imported-${++importedCount}`,
+    group: 'Imported',
     label: `(imported) ${doc.title ?? 'untitled'}`,
     doc
   };

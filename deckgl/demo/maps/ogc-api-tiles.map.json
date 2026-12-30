@@ -1,0 +1,153 @@
+{
+  "map_version": "0.1.0",
+  "type": "Map",
+  "id": "ogc-api-tiles",
+  "title": "OGC API - Tiles: OS Open Zoomstack",
+  "description": "Exercises the `ogc-tiles` source type against a real OGC API - Tiles vector tileset (ldproxy's public Zoomstack demo, Great Britain). `href` is the tileset resource itself. Two Layer Objects bind different `source-layer` style rules to the same tileset. Both are `slot: above-labels`: renderers that merge the basemap style into a single layer would otherwise bury these fills under the basemap's own polygons (see the spec's Degraded placement section).",
+  "license": "OGL-UK-3.0",
+  "view": {
+    "center": [
+      -3.8,
+      57.9
+    ],
+    "zoom": 10
+  },
+  "basemap": {
+    "id": "basemap",
+    "title": "OpenFreeMap Liberty",
+    "source": {
+      "type": "maplibre-style",
+      "href": "https://tiles.openfreemap.org/styles/liberty"
+    }
+  },
+  "layers": [
+    {
+      "id": "zoomstack-land",
+      "title": "Land, water, woodland",
+      "attribution": "Contains OS data © Crown copyright and database right",
+      "source": {
+        "type": "ogc-tiles",
+        "href": "https://demo.ldproxy.net/zoomstack/tiles/WebMercatorQuad",
+        "data_type": "vector"
+      },
+      "style": {
+        "layers": [
+          {
+            "id": "sea",
+            "type": "fill",
+            "source-layer": "sea",
+            "paint": {
+              "fill-color": "#aed3e6"
+            }
+          },
+          {
+            "id": "water",
+            "type": "fill",
+            "source-layer": "surfacewater",
+            "paint": {
+              "fill-color": "#aed3e6"
+            }
+          },
+          {
+            "id": "woodland",
+            "type": "fill",
+            "source-layer": "woodland",
+            "paint": {
+              "fill-color": "#cfe0c3"
+            }
+          },
+          {
+            "id": "urban",
+            "type": "fill",
+            "source-layer": "urban_areas",
+            "paint": {
+              "fill-color": "#e4ded2",
+              "fill-opacity": 0.7
+            }
+          }
+        ]
+      },
+      "slot": "above-labels"
+    },
+    {
+      "id": "zoomstack-roads",
+      "title": "Roads",
+      "attribution": "Contains OS data © Crown copyright and database right",
+      "source": {
+        "type": "ogc-tiles",
+        "href": "https://demo.ldproxy.net/zoomstack/tiles/WebMercatorQuad",
+        "data_type": "vector"
+      },
+      "style": {
+        "layers": [
+          {
+            "id": "roads",
+            "type": "line",
+            "source-layer": "roads",
+            "paint": {
+              "line-color": [
+                "match",
+                [
+                  "get",
+                  "type"
+                ],
+                "Motorway",
+                "#8a1f0a",
+                "Primary",
+                "#d9664e",
+                "#ffffff"
+              ],
+              "line-width": [
+                "match",
+                [
+                  "get",
+                  "type"
+                ],
+                "Motorway",
+                3,
+                "Primary",
+                2.5,
+                1
+              ]
+            }
+          }
+        ]
+      },
+      "popup": {
+        "attributes": [
+          "type",
+          "number"
+        ]
+      },
+      "legend": {
+        "entries": [
+          {
+            "label": "Motorway",
+            "symbol": {
+              "type": "line",
+              "color": "#8a1f0a",
+              "width": 3
+            }
+          },
+          {
+            "label": "Primary",
+            "symbol": {
+              "type": "line",
+              "color": "#d9664e",
+              "width": 2.5
+            }
+          },
+          {
+            "label": "Other road",
+            "symbol": {
+              "type": "line",
+              "color": "#ffffff",
+              "width": 1
+            }
+          }
+        ]
+      },
+      "slot": "above-labels"
+    }
+  ]
+}
