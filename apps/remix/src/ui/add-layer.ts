@@ -85,15 +85,15 @@ export function openAddLayerDialog(existingIds: Set<string>, onAdd: (layer: Laye
 
   const href = h('input', { class: 'field-input', type: 'url', placeholder: 'https://…', autofocus: true });
   const type = h('select', { class: 'field-input' },
-    h('option', { value: '', text: 'Detect from the URL' }),
+    h('option', { value: '', text: 'Detect from URL' }),
     ...SOURCE_TYPES.map((t) => h('option', { value: t, text: LABELS[t] })),
   );
   const title = h('input', { class: 'field-input', type: 'text', placeholder: 'Optional title' });
-  const attribution = h('input', { class: 'field-input', type: 'text', placeholder: 'Who to credit' });
+  const attribution = h('input', { class: 'field-input', type: 'text', placeholder: 'Credit line' });
   const dataType = h('select', { class: 'field-input' },
-    h('option', { value: '', text: 'Unknown (not recommended)' }),
-    h('option', { value: 'vector', text: 'Vector — a style applies' }),
-    h('option', { value: 'raster', text: 'Raster — rendered imagery' }),
+    h('option', { value: '', text: 'Unknown' }),
+    h('option', { value: 'vector', text: 'Vector (styleable)' }),
+    h('option', { value: 'raster', text: 'Raster (imagery)' }),
   );
   const serviceFields = h('div', { class: 'field-group' });
   const detected = h('p', { class: 'muted' });
@@ -108,20 +108,20 @@ export function openAddLayerDialog(existingIds: Set<string>, onAdd: (layer: Laye
     const kind = currentType();
     serviceFields.replaceChildren();
     dataTypeRow.hidden = !(kind === 'pmtiles' || kind === 'tilejson' || kind === 'ogc-tiles');
-    detected.textContent = kind ? `Reading this as ${LABELS[kind]}.` : 'Pick a type, or paste a URL this app can recognise.';
+    detected.textContent = kind ? `Read as ${LABELS[kind]}.` : 'Type not detected. Pick one above.';
 
     if (kind === 'wms') {
       const layers = h('input', { class: 'field-input', type: 'text', placeholder: 'layer1,layer2' });
-      const styles = h('input', { class: 'field-input', type: 'text', placeholder: 'Leave blank for the server default' });
+      const styles = h('input', { class: 'field-input', type: 'text', placeholder: 'Server default' });
       layers.dataset['role'] = 'wms-layers';
       styles.dataset['role'] = 'wms-styles';
       serviceFields.append(
-        h('p', { class: 'muted', text: 'A WMS draws the pixels, so this app can only choose a style the server offers, not edit one.' }),
+        h('p', { class: 'muted', text: 'Server-rendered. Style selection only.' }),
         h('label', { class: 'field' }, h('span', { text: 'LAYERS' }), layers),
         h('label', { class: 'field' }, h('span', { text: 'STYLES' }), styles),
       );
     } else if (kind === 'wmts') {
-      const select = h('select', { class: 'field-input' }, h('option', { value: '', text: 'Probe the service to list its layers' }));
+      const select = h('select', { class: 'field-input' }, h('option', { value: '', text: 'Probe to list layers' }));
       const styleSelect = h('select', { class: 'field-input' }, h('option', { value: 'default', text: 'default' }));
       const matrixSelect = h('select', { class: 'field-input' }, h('option', { value: 'WebMercatorQuad', text: 'WebMercatorQuad' }));
       select.dataset['role'] = 'wmts-layer';
@@ -141,8 +141,8 @@ export function openAddLayerDialog(existingIds: Set<string>, onAdd: (layer: Laye
           }
           toast(`${probed.layers.length} layers advertised.`, 'info');
         } catch (cause) {
-          toast(`Could not read the capabilities: ${(cause as Error).message}. Fill the fields in by hand.`, 'warn', 9000);
-          select.replaceChildren(h('option', { value: '', text: '— type a layer name —' }));
+          toast(`Capabilities unreadable (${(cause as Error).message}). Enter the layer by hand.`, 'warn', 9000);
+          select.replaceChildren(h('option', { value: '', text: 'Enter a layer name' }));
           const manual = h('input', { class: 'field-input', type: 'text', placeholder: 'Layer identifier' });
           manual.dataset['role'] = 'wmts-layer';
           select.replaceWith(manual);
@@ -158,7 +158,7 @@ export function openAddLayerDialog(existingIds: Set<string>, onAdd: (layer: Laye
         matrixSelect.replaceChildren(...(found.tileMatrixSets.length ? found.tileMatrixSets : ['WebMercatorQuad']).map((m) => h('option', { value: m, text: m })));
       });
       serviceFields.append(
-        h('p', { class: 'muted', text: 'A WMTS serves rendered tiles. You pick one of the styles it advertises; there is nothing to edit here.' }),
+        h('p', { class: 'muted', text: 'Server-rendered tiles. Style selection only.' }),
         h('div', { class: 'field-inline' }, probe),
         h('label', { class: 'field' }, h('span', { text: 'Layer' }), select),
         h('label', { class: 'field' }, h('span', { text: 'Style' }), styleSelect),
@@ -168,7 +168,7 @@ export function openAddLayerDialog(existingIds: Set<string>, onAdd: (layer: Laye
       const matrix = h('input', { class: 'field-input', type: 'text', placeholder: 'WebMercatorQuad' });
       matrix.dataset['role'] = 'ogc-matrix';
       serviceFields.append(
-        h('p', { class: 'muted', text: 'The tileset resource carries the tile URL template; this app substitutes it per the tile matrix set.' }),
+        h('p', { class: 'muted', text: 'The tileset document supplies the tile template.' }),
         h('label', { class: 'field' }, h('span', { text: 'Tile matrix set' }), matrix),
       );
     } else if (kind === 'xyz') {
@@ -176,7 +176,7 @@ export function openAddLayerDialog(existingIds: Set<string>, onAdd: (layer: Laye
         h('option', { value: 'png', text: 'png (raster)' }),
         h('option', { value: 'jpeg', text: 'jpeg (raster)' }),
         h('option', { value: 'webp', text: 'webp (raster)' }),
-        h('option', { value: 'mvt', text: 'mvt (vector — a style applies)' }),
+        h('option', { value: 'mvt', text: 'mvt (vector)' }),
       );
       format.dataset['role'] = 'xyz-format';
       const maxZoom = h('input', { class: 'field-input', type: 'number', min: '0', max: '24', placeholder: 'Highest zoom with tiles' });
@@ -197,12 +197,12 @@ export function openAddLayerDialog(existingIds: Set<string>, onAdd: (layer: Laye
   const build = (): Layer | null => {
     const url = href.value.trim();
     if (!/^https?:\/\//i.test(url)) {
-      toast('Give an absolute http(s) URL.', 'error');
+      toast('An absolute http(s) URL is required.', 'error');
       return null;
     }
     const kind = currentType();
     if (!kind) {
-      toast('Pick a source type.', 'error');
+      toast('Source type required.', 'error');
       return null;
     }
     const base: Record<string, unknown> = { type: kind, href: url };
@@ -221,7 +221,7 @@ export function openAddLayerDialog(existingIds: Set<string>, onAdd: (layer: Laye
     if (kind === 'wms') {
       const layers = ((field('wms-layers') as HTMLInputElement | null)?.value ?? '').split(',').map((s) => s.trim()).filter(Boolean);
       if (!layers.length) {
-        toast('A WMS layer needs at least one LAYERS value.', 'error');
+        toast('WMS: at least one LAYERS value required.', 'error');
         return null;
       }
       base['layers'] = layers;
@@ -232,7 +232,7 @@ export function openAddLayerDialog(existingIds: Set<string>, onAdd: (layer: Laye
     if (kind === 'wmts') {
       const layer = (field('wmts-layer') as HTMLInputElement | HTMLSelectElement | null)?.value.trim();
       if (!layer) {
-        toast('A WMTS layer needs an identifier — probe the service or type one.', 'error');
+        toast('WMTS: layer identifier required.', 'error');
         return null;
       }
       base['layer'] = layer;

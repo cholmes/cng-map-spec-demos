@@ -41,7 +41,7 @@ export type {
 export { DATA_SOURCE_TYPES, DUAL_SOURCE_TYPES, IMAGERY_SOURCE_TYPES, MAP_MEDIA_TYPE, MAP_SUFFIX, MAP_VERSION, SOURCE_TYPES } from './types.ts';
 
 export type { Issue, ValidationResult } from './validate.ts';
-export { formatIssues, overlays, parseMapDocument, styleApplies, validateMapDocument } from './validate.ts';
+export { formatIssues, overlays, parseMapDocument, styleApplies, THUMBNAIL_WARN_BYTES, validateMapDocument } from './validate.ts';
 
 export type { ForkOptions, LineageEntry, StacItemOptions } from './document.ts';
 export {
@@ -64,6 +64,15 @@ export {
   unresolvedReferences,
   usesLinks,
 } from './document.ts';
+
+export type { LayerOutcome, LayerState, LayerStateKind } from './status.ts';
+export { basemapCover, failureReason, groupHolder, layerState } from './status.ts';
+
+export type { Delivery } from './delivery.ts';
+export { chooseDelivery, deliveries, layerAsDelivered, withAlternate } from './delivery.ts';
+
+export type { ThumbnailOptions } from './thumbnail.ts';
+export { canvasToThumbnail, isDataThumbnail, THUMBNAIL_HEIGHT, THUMBNAIL_MAX_BYTES, THUMBNAIL_WIDTH } from './thumbnail.ts';
 
 export type { BindingOptions, BindingResult, MergedStyle, MergeOptions, ResolvedStyle, SpriteRef } from './style.ts';
 export {

@@ -16,7 +16,14 @@ import { Protocol } from 'pmtiles';
 import { LayerManager, type LayerEntry } from '@cngeo/maplibre';
 import {
   buildRenderPlan,
+  canvasToThumbnail,
   labelBoundary,
+  layerAsDelivered,
+  THUMBNAIL_HEIGHT,
+  THUMBNAIL_WIDTH,
+  type ThumbnailOptions,
+  type Delivery,
+  type SourceType,
   mergeGlyphs,
   mergeSprites,
   type Layer,
@@ -32,6 +39,26 @@ import { cngMapRenderer, paletteColor, providePayload, revokePayload, type CngPa
 export const LABEL_BOUNDARY_ID = 'cngmap-label-boundary';
 const BOUNDARY_SOURCE = 'cngmap-label-boundary-src';
 const FALLBACK_GLYPHS = 'https://tiles.portolan-sdi.org/basemaps/fonts/{fontstack}/{range}.pbf';
+
+/**
+ * Every source type this client can draw. A type missing here is why an
+ * `alternates` entry would be taken instead — and why a layer with no usable
+ * delivery says so rather than failing quietly.
+ */
+const DRAWABLE: readonly SourceType[] = [
+  'pmtiles',
+  'tilejson',
+  'xyz',
+  'ogc-tiles',
+  'cog',
+  'geojson',
+  'geoparquet',
+  'flatgeobuf',
+  'wms',
+  'wmts',
+  'maplibre-style',
+];
+const SUPPORTED_DELIVERY = (type: SourceType): boolean => DRAWABLE.includes(type);
 
 /** maplibre-gl's own type is stricter than the declaration @cngeo needs. */
 const addProtocol = maplibregl.addProtocol as unknown as (name: string, handler: unknown) => void;
@@ -68,6 +95,8 @@ export interface LayerStatus {
   bbox?: [number, number, number, number];
   /** The style layers the layer actually bound, for the style editor. */
   styleLayers?: StyleLayer[];
+  /** The delivery drawn, when it is not the canonical source. */
+  delivery?: Delivery;
 }
 
 export interface EngineEvents {
@@ -92,6 +121,8 @@ export class MapEngine {
   private styleEpoch = 0;
   /** Layer ids whose effective visibility the zoom range currently suppresses. */
   private readonly zoomHidden = new Set<string>();
+  /** Which delivery of each layer is on the map, for the panel to show. */
+  private readonly deliveries = new Map<string, Delivery>();
 
   constructor(container: HTMLElement, events: EngineEvents = {}) {
     registerPmtiles();
@@ -103,6 +134,12 @@ export class MapEngine {
       zoom: 1,
       attributionControl: { compact: true },
       hash: false,
+      // The spec's `thumbnail` wants a picture of the map, and a WebGL canvas
+      // is blank by the time `toDataURL` runs unless the drawing buffer is
+      // kept (MapLibre 5 puts it under canvasContextAttributes). Measured on the bundled samples: no visible frame-rate change,
+      // ~10 MB more GPU memory for a 1500x750 canvas. Worth it for a gallery
+      // whose whole point is recognisable cards.
+      canvasContextAttributes: { preserveDrawingBuffer: true },
     });
     this.map.addControl(new maplibregl.NavigationControl({ visualizePitch: true }), 'top-right');
     this.map.addControl(new maplibregl.ScaleControl({ unit: 'metric' }), 'bottom-left');
@@ -130,6 +167,7 @@ export class MapEngine {
     this.plan = buildRenderPlan(doc);
     this.statuses.clear();
     this.zoomHidden.clear();
+    this.deliveries.clear();
 
     const style = await this.buildStyle(doc, this.plan);
     if (epoch !== this.styleEpoch) return;
@@ -261,7 +299,20 @@ export class MapEngine {
 
   private async addEntry(entry: PlanEntry, manager: LayerManager, epoch: number): Promise<void> {
     if (epoch !== this.styleEpoch) return;
-    const layer = entry.layer;
+    // "Clients walk the containing source first, then `alternates` in order,
+    // and use the first delivery they support … A client MUST render at most
+    // one delivery per layer." Everything below this line sees one source.
+    const { layer, delivery } = layerAsDelivered(entry.layer, SUPPORTED_DELIVERY);
+    if (!delivery) {
+      this.statuses.set(entry.layer.id, {
+        id: entry.layer.id,
+        status: 'error',
+        message: `this client cannot read a ${entry.layer.source.type} source, and no alternate delivery is offered`,
+      });
+      this.syncStatuses();
+      return;
+    }
+    this.deliveries.set(layer.id, delivery);
     this.statuses.set(layer.id, { id: layer.id, status: 'loading' });
     this.syncStatuses();
 
@@ -328,6 +379,10 @@ export class MapEngine {
         id: entry.id,
         status: entry.status,
         ...(entry.error ? { message: entry.error.message } : entry.note ? { message: entry.note } : {}),
+        ...(() => {
+          const delivery = this.deliveries.get(entry.id);
+          return delivery && !delivery.canonical ? { delivery } : {};
+        })(),
       });
     }
     this.events.onStatus?.(new Map(this.statuses));
@@ -393,6 +448,35 @@ export class MapEngine {
    * The spec's RECOMMENDED namespacing (`<layer.id>:<style-layer.id>`) is what
    * makes this a prefix test.
    */
+  /**
+   * A small picture of the map as it is right now, as a data URI.
+   *
+   * `thumbnail` is "an absolute URL, a URL relative to the document, or a
+   * `data:image/...` URI (the only option for a map that has no hosted home)"
+   * — and a map made in this app has no hosted home.
+   */
+  async captureThumbnail(options: ThumbnailOptions = {}): Promise<string | undefined> {
+    if (!this.map.loaded()) {
+      await new Promise<void>((resolve) => {
+        const done = (): void => resolve();
+        this.map.once('idle', done);
+        setTimeout(done, 4000);
+      });
+    }
+    // One more frame, so anything added since the last idle is in the buffer.
+    this.map.triggerRepaint();
+    await new Promise<void>((resolve) => {
+      this.map.once('render', () => resolve());
+      setTimeout(resolve, 500);
+    });
+    return canvasToThumbnail(this.map.getCanvas(), { width: THUMBNAIL_WIDTH, height: THUMBNAIL_HEIGHT, ...options });
+  }
+
+  /** Which delivery of a layer is actually drawn, once it has been added. */
+  deliveryOf(id: string): Delivery | undefined {
+    return this.deliveries.get(id);
+  }
+
   styleLayerIdsFor(id: string): string[] {
     const all = (this.map.getStyle().layers ?? []) as { id: string }[];
     return all.map((l) => l.id).filter((layerId) => layerId.startsWith(`${id}:`));
@@ -439,8 +523,10 @@ export class MapEngine {
     } else {
       this.layerStyleDocs.set(id, undefined);
     }
+    const { layer: delivered, delivery } = layerAsDelivered(entry.layer, SUPPORTED_DELIVERY);
+    if (delivery) this.deliveries.set(id, delivery);
     const payload: CngPayload = {
-      layer: entry.layer,
+      layer: delivered,
       ...(this.layerStyleDocs.get(id) ? { styleDoc: this.layerStyleDocs.get(id) as Unknown } : {}),
       ...(styleHref ? { styleUrl: styleHref } : {}),
       color: paletteColor(entry.index),

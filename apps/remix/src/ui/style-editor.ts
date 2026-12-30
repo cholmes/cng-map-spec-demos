@@ -181,7 +181,7 @@ export function createStyleEditor(options: StyleEditorOptions): StyleEditorHandl
           rows.push(
             h('label', { class: 'style-row style-row-expr' },
               h('span', { class: 'style-label', text: control.label }),
-              h('code', { class: 'style-expr', text: 'data-driven expression — edit it in the JSON below', title: JSON.stringify(raw) }),
+              h('code', { class: 'style-expr', text: 'Expression (edit in JSON)', title: JSON.stringify(raw) }),
             ),
           );
           continue;
@@ -214,7 +214,7 @@ export function createStyleEditor(options: StyleEditorOptions): StyleEditorHandl
       controlsHost.append(
         h('fieldset', { class: 'style-layer' },
           h('legend', {}, h('code', { text: styleLayer.id }), h('span', { class: 'chip chip-quiet', text: type })),
-          ...(rows.length ? rows : [h('p', { class: 'muted', text: `No quick controls for a ${type} layer — use the JSON below.` })]),
+          ...(rows.length ? rows : [h('p', { class: 'muted', text: `No controls for ${type}. Edit the JSON.` })]),
         ),
       );
     }

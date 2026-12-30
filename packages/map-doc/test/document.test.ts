@@ -221,3 +221,11 @@ test('local layers are flagged, warned about, and dropped on export', () => {
   assert.deepEqual(exported.layers?.map((l) => l.id), ['drop2', 'remote']);
   assert.equal(localWarning([]), null);
 });
+
+test('forking a fork does not stack another (remix) on the title', () => {
+  const doc: MapDocument = { map_version: '0.1.0', type: 'Map', title: 'Rome', layers: [] };
+  const once = forkMap(doc);
+  assert.equal(once.title, 'Rome (remix)');
+  assert.equal(forkMap(once).title, 'Rome (remix)');
+  assert.equal(forkMap({ ...doc, title: 'Rome (Remix) ' }).title, 'Rome (Remix) ');
+});

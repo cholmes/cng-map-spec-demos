@@ -6,6 +6,7 @@
 // would make the document unshareable, which is the whole point of the format.
 
 import type { MapDocument } from '@cng-map-remix/map-doc';
+import { SAMPLE_THUMBNAILS } from './sample-thumbnails.ts';
 
 const STAMP = '2026-12-30T00:00:00Z';
 
@@ -18,7 +19,7 @@ export const SAMPLES: MapDocument[] = [
     id: 'sample-store-locators',
     title: 'Every store locator on Earth',
     description:
-      'One weekly All The Places run as vector tiles, drawn with the publisher\'s own stylesheet — a colour per category. Click a point to see what it is.\n\nThis is the plain case: a PMTiles archive, a `style.href` pointing at the catalog\'s stylesheet, and a `provenance` object so the map knows which dataset it uses.',
+      'A weekly All The Places run as vector tiles, drawn with the publisher\'s stylesheet: one colour per category. Click a point for its attributes.\n\nA PMTiles archive, a `style.href`, and a `provenance` pointer at the STAC collection.',
     license: 'CC0-1.0',
     attribution: 'Composed from the Portolan mirror of All The Places',
     created: STAMP,
@@ -70,7 +71,7 @@ export const SAMPLES: MapDocument[] = [
     id: 'sample-us-counties',
     title: 'US counties, straight from a file',
     description:
-      'A FlatGeobuf file read in the browser and drawn with an inline style — no tiles, no server, no catalog. The layer sits **above** the basemap labels, which is what `slot` is for.',
+      'A FlatGeobuf file read in the browser and drawn with an inline style. No tiles, no server, no catalog.\n\n`slot: above-labels` puts the boundaries over the basemap place names.',
     license: 'CC-BY-4.0',
     created: STAMP,
     updated: STAMP,
@@ -109,7 +110,7 @@ export const SAMPLES: MapDocument[] = [
     id: 'sample-sentinel-cog',
     title: 'A Sentinel-2 scene, read by range request',
     description:
-      'One Cloud-Optimized GeoTIFF from the AWS open-data bucket, in UTM zone 36N, reprojected on the GPU straight from object storage — no tiler, no server.\n\nThe scene is the display-ready true-colour image on purpose. The spec lets a `cog` source carry `rescale`, `colormap_name` and `bidx`, but calls them portrayal **hints**: a client that draws the file itself (rather than handing the parameters to a raster tiler) has nothing to do with them, so a single-band COG that needs a colour ramp shows as nothing at all.',
+      'A Cloud-Optimized GeoTIFF in UTM zone 36N, reprojected on the GPU straight from object storage. No tiler.\n\nThe scene is the display-ready true-colour image: a `cog` source\'s `rescale` and `colormap_name` are portrayal hints, and a client that draws the file itself cannot apply them.',
     license: 'CC-BY-4.0',
     created: STAMP,
     updated: STAMP,
@@ -148,7 +149,7 @@ export const SAMPLES: MapDocument[] = [
     id: 'sample-italy-ortho',
     title: 'Italy from the air, two ways',
     description:
-      'An exclusive group: the AGEA orthophoto mosaic (a Zarr store no browser can open, served as raster tiles by tiles.portolan-sdi.org) against plain OpenStreetMap raster tiles. Only one can be on at a time.\n\nThe address points above them come from the ANNCSU mirror, delivered as vector tiles by the same service.',
+      'An exclusive group: the AGEA orthophoto mosaic against OpenStreetMap raster tiles. One at a time.\n\nThe mosaic is a Zarr store, which no browser reads; tiles.portolan-sdi.org serves it as raster tiles. Address points come from ANNCSU with a hosted style.',
     license: 'CC-BY-4.0',
     created: STAMP,
     updated: STAMP,
@@ -207,5 +208,12 @@ export const SAMPLES: MapDocument[] = [
     ],
   },
 ];
+
+// Attached rather than inlined above, so a regenerated picture is a one-file
+// diff and the sample documents stay readable.
+for (const sample of SAMPLES) {
+  const picture = SAMPLE_THUMBNAILS[sample.id as string];
+  if (picture) sample.thumbnail = picture;
+}
 
 export const SAMPLE_IDS = new Set(SAMPLES.map((s) => s.id as string));

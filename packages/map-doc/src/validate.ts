@@ -48,6 +48,9 @@ const KNOWN_SOURCE_FIELDS: Record<SourceType, string[]> = {
   'maplibre-style': [],
 };
 
+/** Past this, a data-URI thumbnail stops being "tens of kilobytes". */
+export const THUMBNAIL_WARN_BYTES = 120_000;
+
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 const isNumber = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
 const isString = (v: unknown): v is string => typeof v === 'string';
@@ -113,8 +116,41 @@ function validateSource(source: unknown, path: string, errors: Issue[], warnings
   if (t === 'xyz' && isString(href) && !/\{z\}/.test(href)) {
     warnings.push({ path: `${path}.href`, message: 'an xyz href is a {z}/{x}/{y} template; this one has no {z}' });
   }
+  // Alternate deliveries: "Entries MUST NOT carry `alternates` of their own."
+  const alternates = source['alternates'];
+  if (alternates !== undefined) {
+    if (!Array.isArray(alternates) || alternates.length === 0) {
+      errors.push({ path: `${path}.alternates`, message: 'alternates must be a non-empty array of Source Objects' });
+    } else {
+      alternates.forEach((entry, i) => {
+        const at = `${path}.alternates[${i}]`;
+        if (isObject(entry) && entry['alternates'] !== undefined) {
+          errors.push({ path: `${at}.alternates`, message: 'an alternate MUST NOT carry alternates of its own' });
+        }
+        validateSource(entry, at, errors, warnings);
+        // "Every entry MUST deliver the same data as the containing source" —
+        // only the parts a document can state are checkable.
+        if (isObject(entry) && isObject(source)) {
+          const canonicalVector = styleApplies(source as Source);
+          const entryVector = styleApplies(entry as Source);
+          if (canonicalVector !== entryVector) {
+            warnings.push({
+              path: at,
+              message: `this alternate delivers ${entryVector ? 'vector' : 'raster'} data but the canonical source delivers ${canonicalVector ? 'vector' : 'raster'}; the Layer's style cannot apply to both`,
+            });
+          }
+          const layers = source['source_layers'];
+          const entryLayers = entry['source_layers'];
+          if (Array.isArray(layers) && Array.isArray(entryLayers) && JSON.stringify([...layers].sort()) !== JSON.stringify([...entryLayers].sort())) {
+            errors.push({ path: `${at}.source_layers`, message: 'an alternate must carry the same source-layer names as the canonical source' });
+          }
+        }
+      });
+    }
+  }
+
   // The closed-set rule: warn, never reject. `local` is this client's own.
-  const known = new Set(['type', 'href', 'local', ...(KNOWN_SOURCE_FIELDS[t] ?? [])]);
+  const known = new Set(['type', 'href', 'local', 'alternates', ...(KNOWN_SOURCE_FIELDS[t] ?? [])]);
   for (const key of Object.keys(source)) {
     if (!known.has(key)) {
       warnings.push({ path: `${path}.${key}`, message: `not a field of a ${t} source in map_version 0.1.0 (kept: unknown fields are ignored, not rejected)` });
@@ -141,6 +177,10 @@ function validateLegend(legend: unknown, path: string, errors: Issue[]): void {
       return;
     }
     const type = symbol['type'];
+    const opacity = symbol['opacity'];
+    if (opacity !== undefined && (!isNumber(opacity) || opacity < 0 || opacity > 1)) {
+      errors.push({ path: `${at}.symbol.opacity`, message: 'symbol opacity must be a number from 0 to 1' });
+    }
     if (type === 'fill' || type === 'line' || type === 'circle') {
       if (!isString(symbol['color'])) errors.push({ path: `${at}.symbol.color`, message: `a ${type} symbol requires color` });
     } else if (type === 'gradient') {
@@ -239,6 +279,29 @@ export function validateMapDocument(doc: unknown): ValidationResult {
     warnings.push({ path: 'map_version', message: `this client implements 0.1.x; fields new in ${version} will be ignored` });
   }
   if (!isString(doc['title']) || doc['title'] === '') errors.push({ path: 'title', message: 'title is required' });
+
+  if (doc['thumbnail'] !== undefined) {
+    const thumbnail = doc['thumbnail'];
+    if (!isString(thumbnail) || thumbnail === '') {
+      errors.push({ path: 'thumbnail', message: 'thumbnail must be a non-empty string: a URL, or a data:image/... URI' });
+    } else if (thumbnail.startsWith('data:')) {
+      if (!/^data:image\/[a-z0-9.+-]+[;,]/i.test(thumbnail)) {
+        errors.push({ path: 'thumbnail', message: 'a data URI thumbnail must declare an image/... media type' });
+      } else if (thumbnail.length > THUMBNAIL_WARN_BYTES) {
+        warnings.push({
+          path: 'thumbnail',
+          message: `this data URI is ${Math.round(thumbnail.length / 1024)} kB; the spec says a thumbnail SHOULD stay in the tens of kilobytes`,
+        });
+      }
+    }
+  }
+
+  if (doc['extensions'] !== undefined) {
+    const extensions = doc['extensions'];
+    if (!Array.isArray(extensions) || !extensions.every(isString)) {
+      errors.push({ path: 'extensions', message: 'extensions must be an array of JSON Schema URIs' });
+    }
+  }
 
   if (doc['view'] !== undefined) {
     const view = doc['view'];

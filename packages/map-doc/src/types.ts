@@ -49,6 +49,11 @@ export interface SourceBase {
   type: SourceType;
   href?: string;
   /**
+   * Other deliveries of the same data, after the containing source in the
+   * author's order of preference. An entry MUST NOT carry `alternates`.
+   */
+  alternates?: Source[];
+  /**
    * Not in the spec. A layer whose bytes came from drag-and-drop: the spec's
    * Known gaps say such a layer "has no document representation", so this
    * client marks it and strips it on export.
@@ -252,6 +257,12 @@ export interface MapDocument {
   created?: string;
   updated?: string;
   keywords?: string[];
+  /**
+   * A preview image: absolute URL, document-relative URL, or `data:image/...`.
+   * A data URI SHOULD stay in the tens of kilobytes.
+   */
+  thumbnail?: string;
+  extensions?: string[];
   view?: View;
   extent?: Extent;
   projection?: string;

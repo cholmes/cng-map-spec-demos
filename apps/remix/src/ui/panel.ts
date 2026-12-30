@@ -7,6 +7,9 @@
 
 import {
   isLocalLayer,
+  layerState,
+  type LayerOutcome,
+  type LayerState,
   type Layer,
   type MapDocument,
   type PlanEntry,
@@ -15,7 +18,7 @@ import {
   type StyleLayer,
 } from '@cng-map-remix/map-doc';
 import type { LayerStatus } from '../engine.ts';
-import { h, richText } from '../dom.ts';
+import { h, richText, section } from '../dom.ts';
 
 export interface PanelCallbacks {
   onToggle: (id: string, visible: boolean) => void;
@@ -43,11 +46,27 @@ const KIND_LABEL: Record<string, string> = {
   'maplibre-style': 'Style',
 };
 
-const STATUS_TITLE: Record<LayerStatus['status'], string> = {
-  loading: 'Loading',
-  ready: 'Drawn',
-  error: 'Failed',
+/** The dot's colour class per library state. */
+const DOT_CLASS: Record<LayerState['kind'], string> = {
+  loading: 'status-loading',
+  loaded: 'status-ready',
+  approximated: 'status-warn',
+  hidden: 'status-off',
+  'hidden-by-group': 'status-off',
+  skipped: 'status-warn',
+  failed: 'status-error',
 };
+
+/** The engine's per-layer status, as the library's outcome vocabulary. */
+function outcomeOf(status: LayerStatus | undefined): LayerOutcome | undefined {
+  if (!status) return undefined;
+  return {
+    status: status.status,
+    ...(status.message ? { message: status.message } : {}),
+    ...(status.featureCount !== undefined ? { featureCount: status.featureCount } : {}),
+    ...(status.delivery && !status.delivery.canonical ? { deliveredAs: status.delivery.source.type } : {}),
+  };
+}
 
 export interface PanelHandle {
   el: HTMLElement;
@@ -60,36 +79,38 @@ export interface PanelHandle {
 export function createPanel(callbacks: PanelCallbacks): PanelHandle {
   const list = h('div', { class: 'layer-list' });
   const empty = h('div', { class: 'layer-empty' },
-    h('p', { text: 'No layers yet.' }),
-    h('p', { class: 'muted', text: 'Add one from a catalog, paste a URL, or drop a file onto the map.' }),
+    h('p', { text: 'No layers.' }),
+    h('p', { class: 'muted', text: 'Add from a catalog or a URL, or drop a file on the map.' }),
   );
   const expanded = new Set<string>();
   const styleEditors = new Map<string, HTMLElement>();
   let lastRender: { doc: MapDocument; plan: RenderPlan; statuses: Map<string, LayerStatus> } | null = null;
 
-  const el = h('section', { class: 'panel-card layer-panel' },
-    h('header', { class: 'panel-card-head' },
-      h('h3', { text: 'Layers' }),
-      h('div', { class: 'panel-card-actions' },
-        h('button', { class: 'button button-small', text: '+ Catalog', title: 'Add data from a STAC or Portolan catalog', on: { click: () => callbacks.onAddFromCatalog() } }),
-        h('button', { class: 'button button-small', text: '+ URL', title: 'Add a layer by URL', on: { click: () => callbacks.onAddLayer() } }),
-      ),
-    ),
-    list,
-  );
+  const panel = section({
+    key: 'layers',
+    title: 'Layers',
+    defaultOpen: true,
+    class: 'layer-panel',
+    actions: [
+      h('button', { class: 'button button-small', text: '+ Catalog', title: 'Add data from a STAC or Portolan catalog', on: { click: () => callbacks.onAddFromCatalog() } }),
+      h('button', { class: 'button button-small', text: '+ URL', title: 'Add a layer by URL', on: { click: () => callbacks.onAddLayer() } }),
+    ],
+  });
+  panel.body.append(list);
+  const el = panel.el;
 
-  function statusDot(status: LayerStatus | undefined): HTMLElement {
-    const state = status?.status ?? 'loading';
+  function statusDot(state: LayerState): HTMLElement {
     return h('span', {
-      class: `status-dot status-${state}`,
-      title: status?.message ? `${STATUS_TITLE[state]}: ${status.message}` : STATUS_TITLE[state],
-      'aria-label': STATUS_TITLE[state],
+      class: `status-dot ${DOT_CLASS[state.kind]}`,
+      title: state.detail ? `${state.text} ${state.detail}` : state.text,
+      'aria-label': state.text,
     });
   }
 
   function row(entry: PlanEntry, plan: RenderPlan, statuses: Map<string, LayerStatus>, exclusive: boolean): HTMLElement {
     const layer = entry.layer;
     const status = statuses.get(layer.id);
+    const state = layerState(plan, entry, outcomeOf(status));
     const isOpen = expanded.has(layer.id);
     const position = plan.entries.findIndex((e) => e.layer.id === layer.id);
 
@@ -113,6 +134,13 @@ export function createPanel(callbacks: PanelCallbacks): PanelHandle {
         isLocalLayer(layer) ? h('span', { class: 'chip chip-local', text: 'local file', title: 'These bytes live only in this browser session' }) : false,
         entry.slot === 'above-labels' ? h('span', { class: 'chip chip-quiet', text: 'above labels' }) : false,
         status?.featureCount !== undefined ? h('span', { class: 'chip chip-quiet', text: `${status.featureCount.toLocaleString()} features` }) : false,
+        status?.delivery
+          ? h('span', {
+              class: 'chip chip-fast',
+              text: `via ${status.delivery.source.type}`,
+              title: `${status.delivery.reason} — the canonical ${layer.source.type} source stays in the document`,
+            })
+          : false,
       ),
     );
 
@@ -130,7 +158,7 @@ export function createPanel(callbacks: PanelCallbacks): PanelHandle {
 
     const head = h('div', { class: `layer-head${entry.visible ? '' : ' is-hidden'}` },
       toggle,
-      statusDot(status),
+      statusDot(state),
       name,
       h('div', { class: 'layer-head-actions' },
         h('button', { class: 'icon-button', text: '▲', title: 'Move up (towards the top of the map)', disabled: position >= plan.entries.length - 1, on: { click: () => callbacks.onMove(layer.id, 1) } }),
@@ -141,7 +169,19 @@ export function createPanel(callbacks: PanelCallbacks): PanelHandle {
     const details = h('div', { class: 'layer-details' });
     if (isOpen) {
       if (layer.description) details.append(h('div', { class: 'layer-description' }, richText(layer.description)));
-      if (status?.message) details.append(h('p', { class: `layer-note layer-note-${status.status}`, text: status.message }));
+      details.append(
+        h('p', { class: `layer-note layer-note-${state.kind}` },
+          h('span', { text: state.text }),
+          state.kind === 'hidden-by-group'
+            ? h('button', {
+                class: 'link-button',
+                type: 'button',
+                text: 'Show this one',
+                on: { click: () => callbacks.onToggle(layer.id, true) },
+              })
+            : false,
+        ),
+      );
 
       details.append(
         h('div', { class: 'layer-fields' },
@@ -163,6 +203,17 @@ export function createPanel(callbacks: PanelCallbacks): PanelHandle {
       const source = h('dl', { class: 'layer-source' });
       const href = layer.source.href;
       source.append(h('dt', { text: 'Source' }), h('dd', {}, h('code', { text: layer.source.type }), ' ', href ? h('a', { href, target: '_blank', rel: 'noreferrer', class: 'break', text: href }) : h('span', { class: 'muted', text: 'inline data' })));
+      for (const [i, alternate] of (layer.source.alternates ?? []).entries()) {
+        source.append(
+          h('dt', { text: i === 0 ? 'Alternates' : '' }),
+          h('dd', {},
+            h('code', { text: alternate.type }),
+            ' ',
+            alternate.href ? h('a', { href: alternate.href, target: '_blank', rel: 'noreferrer', class: 'break', text: alternate.href }) : h('span', { class: 'muted', text: 'inline' }),
+            status?.delivery?.source.href === alternate.href ? h('span', { class: 'muted', text: ' · drawn' }) : false,
+          ),
+        );
+      }
       if (layer.style?.href) source.append(h('dt', { text: 'Stylesheet' }), h('dd', {}, h('a', { href: layer.style.href, target: '_blank', rel: 'noreferrer', class: 'break', text: layer.style.href })));
       if (layer.style?.layers?.length) source.append(h('dt', { text: 'Patch' }), h('dd', { text: `${layer.style.layers.length} style layer${layer.style.layers.length === 1 ? '' : 's'} overridden in this document` }));
       if (layer.provenance?.href) source.append(h('dt', { text: 'Provenance' }), h('dd', {}, h('a', { href: layer.provenance.href, target: '_blank', rel: 'noreferrer', class: 'break', text: layer.provenance.href }), layer.provenance.asset ? h('span', { class: 'muted', text: ` · asset “${layer.provenance.asset}”` }) : false));
@@ -176,7 +227,11 @@ export function createPanel(callbacks: PanelCallbacks): PanelHandle {
           h('button', { class: 'button button-small', text: 'Zoom to', disabled: !(status?.bbox ?? layer.bbox), on: { click: () => callbacks.onZoomTo(layer.id) } }),
           styleable
             ? h('button', { class: 'button button-small', text: styleEditors.has(layer.id) ? 'Hide style' : 'Edit style', on: { click: () => callbacks.onEditStyle(layer.id) } })
-            : h('span', { class: 'muted muted-inline', text: `${KIND_LABEL[layer.source.type] ?? layer.source.type} delivers finished pixels — pick a style at the source, there is nothing to edit here.` }),
+            : h('span', {
+                class: 'muted muted-inline',
+                title: 'The server draws the pixels. Pick a style at the source instead.',
+                text: `${KIND_LABEL[layer.source.type] ?? layer.source.type}: no editable style.`,
+              }),
           h('button', { class: 'button button-small button-danger', text: 'Remove', on: { click: () => callbacks.onRemove(layer.id) } }),
         ),
       );

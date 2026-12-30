@@ -4,18 +4,19 @@ A remixable gallery of [Cloud-Native Map](https://github.com/cholmes/cng-map-spe
 documents. Open a map, change it, fork it, share the result — the map **is**
 the artifact: one JSON file that points straight at cloud-native data.
 
-This is a **second, independent implementation** of the spec, written from the
-spec text alone (no other client was read while building it). Where this app's
-reading differs from another client's, that difference is a spec bug, and the
-list of those is the point as much as the app is: see
-[Spec feedback](#spec-feedback) below.
+This is the main client for the spec. It was written clean-room, from the spec
+text alone — no other implementation was read while building it — so that every
+place two readings diverge shows up as a spec bug rather than as a shared
+assumption. That list is a deliverable in its own right: see
+[Spec feedback](#spec-feedback) below. The methodology is provenance, not
+marketing: none of it appears in the app's own copy.
 
 ```
 npm install
 npm run dev         # http://localhost:5174
 npm run build
 npm run typecheck
-npm test            # 88 tests over packages/map-doc
+npm test            # 123 tests over packages/map-doc
 ```
 
 ## Layout
@@ -63,6 +64,29 @@ Written here because the packages do not cover it:
   PMTiles**, none of which has a `LayerSpec` kind, plus a full 2D/3D WKB+EWKB
   decoder (`@cngeo/spec`'s handles Polygon and MultiPolygon only).
 - The whole UI: panel, style editor, basemap picker, catalog browser, gallery.
+
+## Pictures, alternates, and per-layer status
+
+Three things the library carries that are worth calling out:
+
+- **`thumbnail`** — `packages/map-doc/src/thumbnail.ts` turns the live MapLibre
+  canvas into a 320×200 WebP (falling back to JPEG) under 60 kB, which the app
+  writes into `doc.thumbnail` on save and on fork. The four bundled samples ship
+  with captured pictures in `apps/remix/src/sample-thumbnails.ts`; regenerate one
+  by opening it and calling `await window.cngCaptureThumbnail()` in the console.
+  MapLibre needs `canvasContextAttributes.preserveDrawingBuffer` for this, which
+  costs a few MB of GPU memory and no measurable frame rate.
+- **`source.alternates`** — `packages/map-doc/src/delivery.ts` walks the
+  canonical source then its alternates, scores each by how well this client can
+  draw it, and renders exactly one. The tile-service lookup now *adds* an
+  alternate instead of rewriting the source, so the document keeps pointing at
+  the archive it came from.
+- **Per-layer status** — `packages/map-doc/src/status.ts` holds a closed
+  vocabulary (`loading`, `loaded`, `approximated`, `hidden`, `hidden-by-group`,
+  `skipped`, `failed`) and writes the sentence the panel shows, so no reason
+  string is invented in the UI. It is also where a knocked-out group member
+  learns to name the member that is showing, and where a raw `Failed to fetch`
+  becomes a CORS explanation.
 
 ## Two deliveries of one layer: the tile service
 
@@ -169,6 +193,34 @@ commit this was built against (`35f666c`).
     marks them `local: true` with an opaque `ref`, inlines GeoJSON on export,
     and warns that everything else is dropped — but two clients will not agree
     on any of that.
+
+17. **`thumbnail` has no dimensions, aspect ratio or media type.** A client
+    that wants a card of a fixed shape cannot tell whether the picture it was
+    given is 320×200 or 2000×2000 without fetching and decoding it, and a
+    document-relative URL gives no hint either. The "SHOULD stay tens of
+    kilobytes" guidance is good, but a `thumbnail_size` or a reuse of STAC's
+    asset fields would let a gallery lay out before the bytes arrive.
+18. **"Editors that save SHOULD refresh it" fights with fork lineage.** A fork
+    inherits `thumbnail` from its parent, so until the fork is saved its card
+    shows the parent's picture — which is either a feature (you recognise what
+    you forked) or a lie (it shows layers you removed). The spec should say
+    which.
+19. **`alternates` cannot say *why* an alternate exists.** The entries are
+    ordered by author preference, but nothing distinguishes "faster", "the only
+    one this environment can read", or "lower fidelity". This client scores
+    alternates by source type, which is a guess about intent; a `role` or
+    `note` field would let the author say it.
+20. **"MUST deliver the same data" is unenforceable and sometimes false.** The
+    AGEA case is a Zarr store served as raster tiles: the tiles are a rendering
+    of the data, not the data. Either that is a non-conforming alternate (and
+    the most useful real case is excluded) or `alternates` needs to admit
+    rendered deliveries explicitly, with `data_type` carrying the difference.
+21. **Nothing in the spec describes layer status.** Every client invents its own
+    words for "hidden because its group gave the slot to another layer" versus
+    "the server said 404". A small closed vocabulary (this client uses
+    `loading`/`loaded`/`approximated`/`hidden`/`hidden-by-group`/`skipped`/
+    `failed`) would make two clients describe the same broken map the same way,
+    and would give `alternates` somewhere to report that it fell back.
 
 ## Notes
 

@@ -14,7 +14,7 @@ import {
   type Layer,
 } from '@cng-map-remix/map-doc';
 import { addCustomBasemap, customBasemaps, removeCustomBasemap, type StoredBasemap } from '../store.ts';
-import { dialog, h, toast } from '../dom.ts';
+import { dialog, h, section, toast } from '../dom.ts';
 
 const SWATCH: Record<BasemapChoice['tone'], string> = {
   light: 'linear-gradient(135deg,#f7f6f3 0%,#e7e3da 55%,#cfd6cf 100%)',
@@ -38,13 +38,43 @@ export interface BasemapPickerOptions {
   onPick: (layer: Layer | undefined) => void;
 }
 
+export interface BasemapPickerHandle {
+  el: HTMLElement;
+  refresh: (current: Layer | undefined) => void;
+  /** Name the visible layer that hides the basemap, or null when none does. */
+  setCover: (layerTitle: string | null) => void;
+}
+
 function storedChoices(): BasemapChoice[] {
   return customBasemaps().map((b) => ({ key: b.key, label: b.label, tone: b.tone, note: 'Added by you', layer: b.layer as Layer }));
 }
 
-export function createBasemapPicker(options: BasemapPickerOptions): { el: HTMLElement; refresh: (current: Layer | undefined) => void } {
+export function createBasemapPicker(options: BasemapPickerOptions): BasemapPickerHandle {
   const list = h('div', { class: 'basemap-list', role: 'radiogroup', 'aria-label': 'Basemap' });
+  const cover = h('p', { class: 'section-note', hidden: true });
+  const panel = section({ key: 'basemap', title: 'Basemap', defaultOpen: false });
+  panel.body.append(list);
+  // Outside the collapsible body: a basemap nobody can see is exactly what a
+  // collapsed panel would hide.
+  panel.el.insertBefore(cover, panel.body);
   let current = options.current;
+
+  const activeChoice = (): BasemapChoice | undefined => {
+    const href = current?.source.href;
+    const all = [...BASEMAP_CHOICES, ...storedChoices()];
+    return all.find((c) => (c.layer ? c.layer.source.href === href : current === undefined));
+  };
+
+  const syncSummary = (): void => {
+    const choice = activeChoice();
+    const label = choice?.label ?? current?.title ?? 'From the document';
+    panel.setSummary(
+      h('span', { class: 'basemap-summary' },
+        h('span', { class: 'basemap-swatch basemap-swatch-small', style: { background: choice ? swatchFor(choice) : SWATCH.light } }),
+        h('span', { class: 'basemap-summary-name', text: label }),
+      ),
+    );
+  };
 
   const render = (): void => {
     list.replaceChildren();
@@ -65,6 +95,7 @@ export function createBasemapPicker(options: BasemapPickerOptions): { el: HTMLEl
             current = choice.layer ? structuredClone(choice.layer) : undefined;
             options.onPick(current);
             render();
+            syncSummary();
           },
         },
       },
@@ -120,14 +151,17 @@ export function createBasemapPicker(options: BasemapPickerOptions): { el: HTMLEl
   };
 
   render();
+  syncSummary();
   return {
-    el: h('section', { class: 'panel-card basemap-picker' },
-      h('header', { class: 'panel-card-head' }, h('h3', { text: 'Basemap' }), h('span', { class: 'panel-card-hint', text: 'What sits under your layers' })),
-      list,
-    ),
+    el: panel.el,
     refresh: (next) => {
       current = next;
       render();
+      syncSummary();
+    },
+    setCover: (layerTitle) => {
+      cover.hidden = layerTitle === null;
+      cover.textContent = layerTitle === null ? '' : `Mostly hidden under “${layerTitle}”.`;
     },
   };
 }

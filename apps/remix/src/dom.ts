@@ -92,3 +92,97 @@ export function dialog(title: string, options: { wide?: boolean } = {}): DialogH
   });
   return { el, body, close: () => el.close() };
 }
+
+// --- collapsible sidebar sections -------------------------------------------
+
+const SECTION_KEY = 'cng-map-remix/sections/v1';
+
+function sectionState(): Record<string, boolean> {
+  try {
+    const raw = localStorage.getItem(SECTION_KEY);
+    return raw ? (JSON.parse(raw) as Record<string, boolean>) : {};
+  } catch {
+    return {};
+  }
+}
+
+function rememberSection(key: string, open: boolean): void {
+  try {
+    localStorage.setItem(SECTION_KEY, JSON.stringify({ ...sectionState(), [key]: open }));
+  } catch {
+    /* a browser with no storage still gets working sections, just not sticky ones */
+  }
+}
+
+export interface SectionOptions {
+  /** Storage key for the open/closed state. */
+  key: string;
+  title: string;
+  defaultOpen?: boolean;
+  /** Buttons for the header, shown only while open. */
+  actions?: Element[];
+  class?: string;
+}
+
+export interface SectionHandle {
+  el: HTMLElement;
+  body: HTMLElement;
+  /** A glance-value for the collapsed header, e.g. the current basemap. */
+  setSummary: (content: Element | string | null) => void;
+  setOpen: (open: boolean) => void;
+  isOpen: () => boolean;
+}
+
+export function section(options: SectionOptions): SectionHandle {
+  const stored = sectionState()[options.key];
+  let open = stored ?? options.defaultOpen ?? true;
+
+  const summary = h('span', { class: 'section-summary' });
+  const caret = h('span', { class: 'section-caret', 'aria-hidden': 'true', text: '▾' });
+  const actions = h('div', { class: 'panel-card-actions' }, ...(options.actions ?? []));
+  const body = h('div', { class: 'section-body' });
+
+  const toggle = h('button', {
+    class: 'section-toggle',
+    type: 'button',
+    'aria-expanded': String(open),
+    on: {
+      click: () => {
+        setOpen(!open);
+        rememberSection(options.key, open);
+      },
+    },
+  },
+    caret,
+    h('h3', { text: options.title }),
+    summary,
+  );
+
+  const el = h('section', { class: `panel-card${options.class ? ` ${options.class}` : ''}` },
+    h('header', { class: 'panel-card-head' }, toggle, actions),
+    body,
+  );
+
+  function setOpen(next: boolean): void {
+    open = next;
+    el.classList.toggle('is-collapsed', !open);
+    toggle.setAttribute('aria-expanded', String(open));
+    caret.textContent = open ? '▾' : '▸';
+    body.hidden = !open;
+    actions.hidden = !open;
+    summary.hidden = open;
+  }
+  setOpen(open);
+
+  return {
+    el,
+    body,
+    setSummary: (content) => {
+      if (content === null) summary.replaceChildren();
+      else if (typeof content === 'string') summary.textContent = content;
+      else summary.replaceChildren(content);
+    },
+    setOpen,
+    isOpen: () => open,
+  };
+}

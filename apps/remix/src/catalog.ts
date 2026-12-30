@@ -13,6 +13,7 @@ import {
   boundsAsWgs84,
   fromLayerSpec,
   TileService,
+  withAlternate,
   withPreset,
   type HostedStyle,
   type Layer,
@@ -187,12 +188,22 @@ export async function candidatesFor(collection: CatalogCollection, options: { pr
     let layer = converted.value;
     let delivery: CandidateLayer['delivery'] = 'direct';
 
-    // Prefer the tile service for a tiled vector layer.
+    // The tile service serves the same data faster. Since 0.1.0 the spec can
+    // say that outright: the archive stays the canonical source — it is what
+    // `provenance` and the catalog point at — and the tile endpoint goes in
+    // `source.alternates`, where a client that prefers tiles will pick it up
+    // and a client that only reads archives still works.
     const tileset = match?.tileset;
     if (tileset?.tilejson_url && layer.source.type === 'pmtiles') {
+      const sourceLayers = layer.source['source_layers'];
       layer = {
         ...layer,
-        source: { type: 'tilejson', href: tileset.tilejson_url, data_type: 'vector' },
+        source: withAlternate(layer.source, {
+          type: 'tilejson',
+          href: tileset.tilejson_url,
+          data_type: 'vector',
+          ...(Array.isArray(sourceLayers) ? { source_layers: sourceLayers as string[] } : {}),
+        }),
         ...(tileset.attribution ? { attribution: tileset.attribution } : {}),
       };
       delivery = 'tile-service';

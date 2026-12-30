@@ -78,7 +78,7 @@ export function openCatalogDialog(existingIds: Set<string>, onAdd: (layers: Laye
           h('span', { text: candidate.title }),
           candidate.layer ? h('span', { class: 'chip chip-quiet', text: candidate.layer.source.type }) : false,
           candidate.delivery === 'tile-service'
-            ? h('span', { class: 'chip chip-fast', text: 'via tile service', title: 'tiles.portolan-sdi.org already serves this, which is faster than reading the file by range request' })
+            ? h('span', { class: 'chip chip-fast', text: 'via tile service', title: 'Served by tiles.portolan-sdi.org. Faster than range-reading the archive.' })
             : false,
         ),
         candidate.reason ? h('p', { class: 'muted', text: candidate.reason }) : false,
@@ -160,7 +160,7 @@ function copyRow(label: string, value: string, note?: string): HTMLElement {
     note ? h('p', { class: 'muted', text: note }) : false,
     h('button', { class: 'button button-small', text: 'Copy', on: { click: () => {
       field.select();
-      void navigator.clipboard.writeText(value).then(() => toast('Copied.')).catch(() => toast('Could not reach the clipboard; the text is selected.', 'warn'));
+      void navigator.clipboard.writeText(value).then(() => toast('Copied.')).catch(() => toast('Clipboard unavailable. The text is selected.', 'warn'));
     } } }),
   );
 }
@@ -172,10 +172,10 @@ export async function openShareDialog(doc: MapDocument, retrievedFrom?: string):
 
   handle.body.append(
     h('div', {}, packed.warning ? h('p', { class: 'warn-text', text: packed.warning }) : false),
-    copyRow('Link with the whole document packed in', packed.url, `${packed.length.toLocaleString()} characters. Nothing is uploaded: the document travels in the URL.`),
+    copyRow('Link with the document packed in', packed.url, `${packed.length.toLocaleString()} characters. Nothing is uploaded.`),
     selfHref
-      ? copyRow('Link to the hosted document', mapUrlLink(selfHref).url, 'Shorter, and it keeps the publisher’s copy authoritative.')
-      : h('p', { class: 'muted', text: 'This map has no `self` link yet, so there is no hosted-document link to share. Download it, put it somewhere with a URL, and the ?map= form becomes available.' }),
+      ? copyRow('Link to the hosted document', mapUrlLink(selfHref).url, 'Shorter. Tracks the publisher’s copy.')
+      : h('p', { class: 'muted', text: 'No `self` link, so no hosted-document link. Download the map, host it, and the ?map= form becomes available.' }),
     h('footer', { class: 'dialog-actions' },
       h('button', { class: 'button', text: 'Download .map.json', on: { click: () => {
         const warning = download(doc, retrievedFrom);
@@ -207,7 +207,7 @@ export function openStacDialog(doc: MapDocument, retrievedFrom?: string): void {
   regenerate();
 
   handle.body.append(
-    h('div', { class: 'prose' }, richText('A collection of maps is published as an ordinary STAC Collection whose Items each carry one map document as an asset with role `map`. Same crawlers, same browsers, no new catalog machinery.')),
+    h('div', { class: 'prose' }, richText('A maps catalog is a STAC Collection whose Items carry one map document each, as an asset with role `map`.')),
     h('label', { class: 'field' }, h('span', { text: 'Where the map document will live' }), mapHref),
     h('label', { class: 'field' }, h('span', { text: 'Maps collection id' }), collection),
     output,
@@ -271,7 +271,7 @@ export function openMetadataDialog(doc: MapDocument, onSave: (patch: Record<stri
     h('label', { class: 'field' }, h('span', { text: 'Title' }), title),
     h('label', { class: 'field' }, h('span', { text: 'Description (CommonMark)' }), description),
     h('label', { class: 'field' }, h('span', { text: 'Attribution' }), attribution),
-    h('label', { class: 'field' }, h('span', { text: 'Licence of the composition' }), license),
+    h('label', { class: 'field' }, h('span', { text: 'Licence' }), license),
     h('label', { class: 'field' }, h('span', { text: 'Keywords (comma separated)' }), keywords),
     h('section', { class: 'check-report' },
       h('h3', { text: 'Conformance' }),
@@ -306,7 +306,7 @@ export function openUrlDialog(onOpen: (url: string) => void): void {
   const handle = dialog('Open a map document');
   const input = h('input', { class: 'field-input', type: 'url', placeholder: 'https://…/something.map.json', autofocus: true });
   handle.body.append(
-    h('p', { class: 'muted', text: 'Any URL that serves a Cloud-Native Map document. Relative references inside it resolve against where it came from.' }),
+    h('p', { class: 'muted', text: 'A URL serving a Cloud-Native Map document.' }),
     h('label', { class: 'field' }, h('span', { text: 'URL' }), input),
     h('footer', { class: 'dialog-actions' },
       h('button', { class: 'button', text: 'Cancel', on: { click: () => handle.close() } }),

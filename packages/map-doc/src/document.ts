@@ -46,6 +46,9 @@ function resolve(href: string | undefined, base: string | undefined): string | u
 function absolutizeLayer(layer: Layer, base: string | undefined): Layer {
   const out = clone(layer);
   if (typeof out.source.href === 'string') out.source.href = resolve(out.source.href, base) as string;
+  for (const alternate of out.source.alternates ?? []) {
+    if (typeof alternate.href === 'string') alternate.href = resolve(alternate.href, base) as string;
+  }
   if (out.style?.href) out.style.href = resolve(out.style.href, base) as string;
   if (out.provenance?.href) out.provenance.href = resolve(out.provenance.href, base) as string;
   for (const entry of out.legend?.entries ?? []) {
@@ -72,6 +75,8 @@ export function absolutizeMap(doc: MapDocument, retrievedFrom?: string): MapDocu
     if (entry.symbol.type === 'image') entry.symbol.href = resolve(entry.symbol.href, base) as string;
   }
   if (Array.isArray(out.links)) out.links = out.links.map((l) => ({ ...l, href: resolve(l.href, base) ?? l.href }));
+  // A data: URI is already absolute, so `resolve` leaves it alone.
+  if (typeof out.thumbnail === 'string') out.thumbnail = resolve(out.thumbnail, base) as string;
   return out;
 }
 
@@ -83,12 +88,14 @@ export function unresolvedReferences(doc: MapDocument): string[] {
   };
   const layer = (l: Layer, at: string): void => {
     check(l.source.href, `${at}.source.href`);
+    (l.source.alternates ?? []).forEach((a, i) => check(a.href, `${at}.source.alternates[${i}].href`));
     check(l.style?.href, `${at}.style.href`);
     check(l.provenance?.href, `${at}.provenance.href`);
   };
   if (doc.basemap) layer(doc.basemap, 'basemap');
   overlays(doc).forEach((l, i) => layer(l, `layers[${i}]`));
   linksOf(doc).forEach((l, i) => check(l.href, `links[${i}].href`));
+  check(doc.thumbnail, 'thumbnail');
   return out;
 }
 
@@ -143,7 +150,8 @@ export function forkMap(doc: MapDocument, options: ForkOptions = {}): MapDocumen
 
   out.map_version = out.map_version || MAP_VERSION;
   out.id = options.id ?? `${doc.id ?? 'map'}-remix-${Math.random().toString(36).slice(2, 8)}`;
-  out.title = options.title ?? `${doc.title} (remix)`;
+  // A fork of a fork is still one remix: don't stack the suffix.
+  out.title = options.title ?? (/\(remix\)\s*$/i.test(doc.title) ? doc.title : `${doc.title} (remix)`);
   out.created = now;
   out.updated = now;
   out.links = links;
@@ -275,7 +283,11 @@ export function mapToStacItem(doc: MapDocument, options: StacItemOptions): Recor
       links.push({ href: link.href, rel: link.rel, type: link.type ?? MAP_MEDIA_TYPE, ...(link.title ? { title: link.title } : {}) });
     }
   }
-  const thumbnail = options.thumbnailHref ?? linkRel(doc, 'thumbnail')?.href;
+  // `thumbnail` is a document field now, not a link rel. A data URI is not a
+  // sensible STAC asset href, so it is left out of the Item rather than
+  // inlined into a catalog others will crawl.
+  const inline = typeof doc.thumbnail === 'string' && doc.thumbnail.startsWith('data:');
+  const thumbnail = options.thumbnailHref ?? (inline ? undefined : doc.thumbnail);
 
   return {
     stac_version: '1.1.0',
@@ -300,7 +312,7 @@ export function mapToStacItem(doc: MapDocument, options: StacItemOptions): Recor
     ...(options.collection ? { collection: options.collection } : {}),
     assets: {
       map: { href: options.mapHref, type: MAP_MEDIA_TYPE, title: 'Map document', roles: ['map', 'data'] },
-      ...(thumbnail ? { thumbnail: { href: thumbnail, type: 'image/png', roles: ['thumbnail'] } } : {}),
+      ...(thumbnail ? { thumbnail: { href: thumbnail, type: thumbnail.endsWith('.webp') ? 'image/webp' : 'image/png', roles: ['thumbnail'] } } : {}),
     },
     links,
   };

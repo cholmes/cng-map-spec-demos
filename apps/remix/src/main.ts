@@ -6,6 +6,7 @@ import { GeocoderControl } from '@cngeo/maplibre';
 import { Geocoder, DEFAULT_INDEX_URL } from '@cngeo/geocoder-core';
 import {
   applyExclusiveToggle,
+  basemapCover,
   blankMap,
   buildRenderPlan,
   forkMap,
@@ -31,7 +32,7 @@ import { renderGallery } from './ui/gallery.ts';
 import { openCatalogDialog, openLineageDialog, openMetadataDialog, openShareDialog, openUrlDialog } from './ui/dialogs.ts';
 import { deleteMap, fetchMap, gallery, isSample, loadMap, saveMap } from './store.ts';
 import { readRoute, setRoute, unpackFromHash } from './share.ts';
-import { byId, clear, h, richText, toast } from './dom.ts';
+import { byId, clear, h, richText, section, toast } from './dom.ts';
 import { fetchStyleDoc } from './engine.ts';
 import './style.css';
 
@@ -81,6 +82,17 @@ async function rerender(): Promise<void> {
   plan = buildRenderPlan(session.doc);
   refreshPanel();
   basemapPicker?.refresh(session.doc.basemap);
+  syncBasemapCover();
+}
+
+/**
+ * A reader who switches basemaps under an opaque global overlay sees nothing
+ * change. Say which layer is in the way rather than let the control look dead.
+ */
+function syncBasemapCover(): void {
+  if (!plan || !basemapPicker) return;
+  const cover = basemapCover(plan);
+  basemapPicker.setCover(cover ? (cover.title ?? cover.id) : null);
 }
 
 function refreshPanel(): void {
@@ -141,14 +153,14 @@ function openMapView(): void {
   const sidebar = h('aside', { class: 'sidebar' });
   const dirty = h('span', { class: 'topbar-dirty', text: session.dirty ? 'unsaved changes' : '' });
 
-  const titleButton = h('button', { class: 'topbar-title', type: 'button', title: 'Edit the map’s title and description', on: { click: () => openMetadataDialog(session!.doc, (patch) => {
+  const titleButton = h('button', { class: 'topbar-title', type: 'button', title: 'Edit title and description', on: { click: () => openMetadataDialog(session!.doc, (patch) => {
     Object.assign(session!.doc, patch);
     for (const [key, value] of Object.entries(patch)) if (value === undefined) delete session!.doc[key];
-    titleButton.replaceChildren(h('strong', { text: session!.doc.title }), h('span', { class: 'topbar-sub', text: session!.doc.description?.split('\n')[0] ?? 'Add a description' }));
+    titleButton.replaceChildren(h('strong', { text: session!.doc.title }), h('span', { class: 'topbar-sub', text: session!.doc.description?.split('\n')[0] ?? 'No description' }));
     touch();
   }) } },
     h('strong', { text: doc.title }),
-    h('span', { class: 'topbar-sub', text: doc.description?.split('\n')[0] ?? 'Add a description' }),
+    h('span', { class: 'topbar-sub', text: doc.description?.split('\n')[0] ?? 'No description' }),
   );
 
   appEl().replaceChildren(
@@ -164,13 +176,13 @@ function openMapView(): void {
         dirty,
         h('div', { class: 'topbar-actions' },
           h('button', { class: 'button', text: 'Lineage', on: { click: () => openLineageDialog(session!.doc, (url) => void openFromUrl(url)) } }),
-          h('button', { class: 'button', text: 'Fork', title: 'Copy this map, recording where it came from', on: { click: () => void forkCurrent() } }),
+          h('button', { class: 'button', text: 'Fork', title: 'Copy, recording the original as `derived_from`', on: { click: () => void forkCurrent() } }),
           h('button', { class: 'button', text: 'Share', on: { click: () => void openShareDialog(session!.doc, session!.retrievedFrom) } }),
           h('button', { class: 'button button-primary', text: 'Save', on: { click: () => saveCurrent() } }),
         ),
       ),
       h('div', { class: 'map-body' },
-        h('div', { class: 'map-pane' }, mapHost, legendHost, warningsHost, h('div', { class: 'drop-hint', text: `Drop a file to add it as a layer (${DROPPABLE})` })),
+        h('div', { class: 'map-pane' }, mapHost, legendHost, warningsHost, h('div', { class: 'drop-hint', text: `Drop to add a layer (${DROPPABLE})` })),
         sidebar,
       ),
     ),
@@ -187,11 +199,17 @@ function openMapView(): void {
       plan = buildRenderPlan(session.doc);
       touch();
       refreshPanel();
+      syncBasemapCover();
     },
     onOpacity: (id, opacity) => {
       const layer = (session?.doc.layers ?? []).find((l) => l.id === id);
       if (layer) layer.opacity = opacity;
       engine?.setOpacity(id, opacity);
+      if (plan) {
+        const entry = plan.entries.find((e) => e.layer.id === id);
+        if (entry) entry.opacity = opacity;
+      }
+      syncBasemapCover();
       touch();
     },
     onRemove: (id) => {
@@ -258,6 +276,10 @@ function openMapView(): void {
     onFeatureClick: (layer, properties, lngLat) => showPopup(layer, properties, lngLat),
   });
 
+  // The documented way to regenerate the bundled sample pictures.
+  (globalThis as unknown as { cngCaptureThumbnail?: () => Promise<string | undefined> }).cngCaptureThumbnail = () =>
+    engine ? engine.captureThumbnail() : Promise.resolve(undefined);
+
   attachGeocoder(engine);
   attachDropZone(mapHost);
   void rerender();
@@ -274,12 +296,12 @@ function shortUrl(href: string): string {
 
 function viewCard(): HTMLElement {
   const readout = h('code', { class: 'view-readout', text: '—' });
-  return h('section', { class: 'panel-card' },
-    h('header', { class: 'panel-card-head' }, h('h3', { text: 'View and limits' }), h('span', { class: 'panel-card-hint', text: 'Where the map opens' })),
+  const panel = section({ key: 'view', title: 'View and limits', defaultOpen: false });
+  panel.body.append(
     h('div', { class: 'view-card' },
-      h('div', { class: 'field-inline' }, h('span', { class: 'field-label', text: 'Now at' }), readout),
+      h('div', { class: 'field-inline' }, h('span', { class: 'field-label', text: 'Centre' }), readout),
       h('div', { class: 'button-row' },
-        h('button', { class: 'button button-small', text: 'Set opening view', title: 'Write the current camera into the document’s `view`', on: { click: () => {
+        h('button', { class: 'button button-small', text: 'Set opening view', title: 'Write the current camera into `view`', on: { click: () => {
           if (!session || !engine) return;
           const center = engine.map.getCenter();
           session.doc.view = {
@@ -289,9 +311,9 @@ function viewCard(): HTMLElement {
             ...(engine.map.getPitch() ? { pitch: Number(engine.map.getPitch().toFixed(1)) } : {}),
           };
           touch();
-          toast('Opening view set.');
+          toast('Opening view saved.');
         } } }),
-        h('button', { class: 'button button-small', text: 'Lock extent here', title: 'Use the current view as the furthest a reader can roam', on: { click: () => {
+        h('button', { class: 'button button-small', text: 'Set extent', title: 'Limit navigation to the current view', on: { click: () => {
           if (!session || !engine) return;
           const bounds = engine.map.getBounds();
           session.doc.extent = {
@@ -301,7 +323,7 @@ function viewCard(): HTMLElement {
           };
           touch();
           void rerender();
-          toast('Extent locked to this view.');
+          toast('Extent set to this view.');
         } } }),
         h('button', { class: 'button button-small', text: 'Clear extent', on: { click: () => {
           if (!session) return;
@@ -312,19 +334,19 @@ function viewCard(): HTMLElement {
       ),
     ),
   );
+  return panel.el;
 }
 
 function aboutCard(): HTMLElement {
-  return h('section', { class: 'panel-card panel-card-quiet' },
-    h('details', {},
-      h('summary', { text: 'What this app is' }),
-      h('div', { class: 'prose' },
-        richText(
-          'A second, independent client for the Cloud-Native Map spec, written from the spec text alone. The map you are looking at **is** the document: every change here is a change to one JSON file you can download, fork, or publish in a STAC catalog.\n\nLayers are drawn by `@cngeo/maplibre`’s headless `LayerManager`; the panel, the style editor and the basemap picker are this app’s own.',
-        ),
+  const panel = section({ key: 'about', title: 'About', defaultOpen: false, class: 'panel-card-quiet' });
+  panel.body.append(
+    h('div', { class: 'prose' },
+      richText(
+        'An editor for Cloud-Native Map documents. The map is one JSON file: download it, fork it, publish it in a STAC catalog.\n\n[Specification](https://github.com/cholmes/cng-map-spec)',
       ),
     ),
   );
+  return panel.el;
 }
 
 // --- popups ----------------------------------------------------------------
@@ -338,7 +360,7 @@ function showPopup(layer: Layer, properties: Record<string, unknown>, lngLat: [n
     .map((name) => h('div', { class: 'popup-row' }, h('dt', { text: name }), h('dd', { text: String(properties[name]) })));
   const body = h('div', { class: 'popup' },
     h('h4', { text: layer.title ?? layer.id }),
-    rows.length ? h('dl', { class: 'popup-rows' }, ...rows) : h('p', { class: 'muted', text: 'None of the named attributes are set on this feature.' }),
+    rows.length ? h('dl', { class: 'popup-rows' }, ...rows) : h('p', { class: 'muted', text: 'No values for the named attributes.' }),
   );
   popup = new maplibregl.Popup({ closeButton: true, maxWidth: '320px' }).setLngLat(lngLat).setDOMContent(body).addTo(engine.map);
 }
@@ -434,20 +456,20 @@ async function acceptFiles(files: File[]): Promise<void> {
       try {
         const { doc } = parseMapDocument(await file.text());
         openDoc(doc, undefined, false);
-        toast(`Opened ${file.name}. Its relative references have no base, so any that are relative will not resolve.`, 'info', 9000);
+        toast(`Opened ${file.name}. Relative references in it cannot resolve: a dropped file has no address.`, 'warn', 9000);
         return;
       } catch (cause) {
-        toast(`${file.name} is not a map document: ${(cause as Error).message}`, 'error', 9000);
+        toast(`${file.name}: not a map document. ${(cause as Error).message}`, 'error', 9000);
         continue;
       }
     }
     const type = sourceTypeForFilename(file.name);
     if (!type) {
-      toast(`This app does not know what to do with ${file.name}.`, 'warn');
+      toast(`${file.name}: unsupported format.`, 'warn');
       continue;
     }
     if (type === 'cog') {
-      toast(`${file.name} is a GeoTIFF. The COG renderer reads files over http(s) only, so a local one cannot be drawn yet — upload it somewhere and add it by URL.`, 'warn', 11000);
+      toast(`${file.name}: local GeoTIFFs are not supported. Host it and add by URL.`, 'warn', 9000);
       continue;
     }
     const ref = refFor(file.name);
@@ -458,7 +480,7 @@ async function acceptFiles(files: File[]): Promise<void> {
         added.push(layerForLocalFile(file.name, 'geojson', ref, data));
         continue;
       } catch (cause) {
-        toast(`${file.name} is not JSON: ${(cause as Error).message}`, 'error');
+        toast(`${file.name}: invalid JSON. ${(cause as Error).message}`, 'error');
         continue;
       }
     }
@@ -500,6 +522,13 @@ function openDoc(doc: MapDocument, retrievedFrom: string | undefined, fromSample
   openMapView();
 }
 
+async function refreshThumbnail(): Promise<void> {
+  // "editors that save a map SHOULD refresh it"
+  if (!session || !engine) return;
+  const thumbnail = await engine.captureThumbnail();
+  if (thumbnail) session.doc.thumbnail = thumbnail;
+}
+
 function saveCurrent(): void {
   if (!session) return;
   if (session.fromSample) {
@@ -507,27 +536,35 @@ function saveCurrent(): void {
     session.doc.title = `${session.doc.title} (my copy)`;
     session.fromSample = false;
   }
-  saveMap(session.doc, session.retrievedFrom);
+  const doc = session.doc;
+  const retrievedFrom = session.retrievedFrom;
+  saveMap(doc, retrievedFrom);
   session.dirty = false;
   const status = document.querySelector('.topbar-dirty');
   if (status) status.textContent = 'saved';
-  toast('Saved to this browser.');
+  toast('Saved.');
+  // The picture costs a frame and a re-encode, so it is taken after the save
+  // has already landed: a slow thumbnail never delays the save itself.
+  void refreshThumbnail().then(() => {
+    if (doc.thumbnail) saveMap(doc, retrievedFrom);
+  });
   openMapView();
 }
 
 async function forkCurrent(): Promise<void> {
   if (!session) return;
+  // A fork is a new map and deserves its own picture: the view the forker is
+  // looking at, not the one the publisher chose.
+  await refreshThumbnail();
   const forked = forkMap(session.doc, { ...(session.retrievedFrom ? { retrievedFrom: session.retrievedFrom } : {}) });
   saveMap(forked);
   const recorded = Boolean(linkRel(forked, 'derived_from'));
   openDoc(forked, undefined, false);
   setRoute({ storedId: forked.id as string }, true);
   toast(
-    recorded
-      ? 'Forked. The chip in the top bar links back to the original.'
-      : 'Forked — but this map has no URL of its own, and the spec can only express lineage as a `derived_from` link to one. Publish the original and fork it again to record where this came from.',
+    recorded ? 'Forked. Lineage recorded.' : 'Forked. No lineage recorded: the original has no URL.',
     recorded ? 'info' : 'warn',
-    recorded ? 6000 : 12000,
+    recorded ? 5000 : 9000,
   );
 }
 
@@ -536,9 +573,9 @@ async function openFromUrl(url: string): Promise<void> {
     const { doc, retrievedFrom, warnings } = await fetchMap(url);
     openDoc(doc, retrievedFrom, false);
     setRoute({ mapUrl: url }, true);
-    if (warnings.length) toast(`Opened with ${warnings.length} warning${warnings.length === 1 ? '' : 's'}: ${warnings[0] as string}`, 'warn', 10000);
+    if (warnings.length) toast(`${warnings.length} warning${warnings.length === 1 ? '' : 's'}: ${warnings[0] as string}`, 'warn', 10000);
   } catch (cause) {
-    toast(`Could not open that map: ${(cause as Error).message}`, 'error', 10000);
+    toast(`Could not open the map. ${(cause as Error).message}`, 'error', 10000);
   }
 }
 
@@ -601,7 +638,7 @@ async function boot(): Promise<void> {
       const { doc } = parseMapDocument(await unpackFromHash(route.packed));
       openDoc(doc, undefined, false);
     } catch (cause) {
-      toast(`That shared link could not be opened: ${(cause as Error).message}`, 'error', 10000);
+      toast(`Could not open the shared link. ${(cause as Error).message}`, 'error', 10000);
     }
     return;
   }
