@@ -22,11 +22,12 @@ npm run typecheck
 npm test         # 53 unit tests, pure logic (no DOM/ol/Map involved)
 ```
 
-The demo (`demo/`) has a dropdown of examples: the three documents copied
-verbatim from the spec's own `examples/` (including their intentionally
-broken `example.com`/`data.example.com` URLs, which are meant to exercise
-"skip the layer, don't fail the map"), plus eight real-data examples
-against live public services — a client-side-rendered Cloud-Optimized
+The demo (`demo/`) has a dropdown of documents copied verbatim from the
+spec repo: its `samples/` directory (every URL real and link-checked in
+the spec's CI) in the main group, plus its `examples/` teaching documents
+(intentionally broken `*.example.com` URLs, which exercise "skip the
+layer, don't fail the map") in a clearly-labeled optgroup. The samples
+run against live public services — a client-side-rendered Cloud-Optimized
 GeoTIFF, OGC API - Tiles, WMS + WMTS, FlatGeobuf + GeoParquet, a 288 MB
 PMTiles archive read via HTTP range requests, and a deliberately-broken
 primary source that falls back through `alternates`.
