@@ -1,0 +1,89 @@
+{
+  "map_version": "0.1.0",
+  "type": "Map",
+  "id": "buildings-two-mappers",
+  "title": "2.5 billion buildings, two mappers",
+  "description": "Google's Open Buildings and Microsoft's Building Footprints, merged by VIDA into one 208 GB PMTiles archive and read here by range request. Colour is who detected the building — around Nairobi the two sources interleave block by block.\n\nDemonstrates: a very large `pmtiles` vector source with `size`, a core-profile `match` expression for a categorical palette (colour-blind-safe Okabe–Ito pair), `minzoom`, opacity, tooltip + popup + `highlight`, and a legend with `field` + `values`.",
+  "license": "ODbL-1.0",
+  "created": "2026-12-30T00:00:00Z",
+  "updated": "2026-12-30T00:00:00Z",
+  "keywords": ["buildings", "google", "microsoft", "vida", "pmtiles"],
+  "view": { "center": [36.8219, -1.2921], "zoom": 14 },
+  "extent": { "zoom_range": [10, 18] },
+  "basemap": {
+    "id": "basemap",
+    "title": "CARTO Positron",
+    "source": { "type": "maplibre-style", "href": "https://basemaps.cartocdn.com/gl/positron-gl-style/style.json" },
+    "attribution": "© OpenStreetMap contributors © CARTO"
+  },
+  "layers": [
+    {
+      "id": "footprints",
+      "title": "Building footprints",
+      "attribution": "Google Open Buildings & Microsoft Building Footprints, combined by VIDA (ODbL)",
+      "minzoom": 11,
+      "opacity": 0.85,
+      "source": {
+        "type": "pmtiles",
+        "href": "https://data.source.coop/vida/google-microsoft-open-buildings/pmtiles/go_ms_building_footprints.pmtiles",
+        "data_type": "vector",
+        "source_layers": ["building_footprints"],
+        "size": 208170636397
+      },
+      "style": {
+        "layers": [
+          {
+            "id": "fill",
+            "type": "fill",
+            "source-layer": "building_footprints",
+            "paint": {
+              "fill-color": [
+                "match", ["get", "bf_source"],
+                "google", "#0072B2",
+                "microsoft", "#E69F00",
+                "#999999"
+              ],
+              "fill-opacity": 0.75
+            }
+          },
+          {
+            "id": "outline",
+            "type": "line",
+            "source-layer": "building_footprints",
+            "minzoom": 14,
+            "paint": {
+              "line-color": [
+                "match", ["get", "bf_source"],
+                "google", "#00476f",
+                "microsoft", "#8f6400",
+                "#666666"
+              ],
+              "line-width": 0.5,
+              "line-opacity": 0.6
+            }
+          }
+        ]
+      },
+      "tooltip": { "attributes": ["bf_source"] },
+      "popup": { "attributes": ["bf_source", "area_in_meters", "confidence"] },
+      "highlight": true,
+      "legend": {
+        "title": "Detected by",
+        "field": "bf_source",
+        "entries": [
+          { "label": "Google Open Buildings", "values": ["google"], "symbol": { "type": "fill", "color": "#0072B2", "opacity": 0.75, "outline": "#00476f" } },
+          { "label": "Microsoft Building Footprints", "values": ["microsoft"], "symbol": { "type": "fill", "color": "#E69F00", "opacity": 0.75, "outline": "#8f6400" } }
+        ]
+      },
+      "bbox": [-180, -60, 180, 60]
+    }
+  ],
+  "links": [
+    {
+      "href": "https://source.coop/vida/google-microsoft-open-buildings",
+      "rel": "describedby",
+      "type": "text/html",
+      "title": "VIDA combined building footprints on Source Cooperative"
+    }
+  ]
+}
