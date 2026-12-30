@@ -14,11 +14,12 @@ import { HeatmapLayer } from '@deck.gl/aggregation-layers';
 import { PathStyleExtension, CollisionFilterExtension } from '@deck.gl/extensions';
 import type { Feature } from 'geojson';
 
-import type { MapLayer } from './types.js';
+import type { MapLayer, MapLibreStyleLayer } from './types.js';
 import {
   activeAtZoom,
   attributeTriggers,
   materialize,
+  translateStyleLayer,
   type TranslatedStyleLayer
 } from './style/translate.js';
 import { selectFeatures, tileBoundsWgs84, type ResolvedSource } from './sources/index.js';
@@ -137,6 +138,27 @@ function stableClosure<F extends TileFetch>(p: PreparedLayer, key: string, make:
   const made = make();
   perLayer.set(key, made);
   return made;
+}
+
+/**
+ * Translate a Layer Object's resolved style layers.
+ *
+ * The Layer Object's `visible` is deliberately *not* passed through to
+ * `translateStyleLayer`: it is a dynamic, user-togglable state tracked on
+ * `PreparedLayer.visible` (seeded by `initialVisibility`, flipped by
+ * `setLayerVisible`). Baking it into the translated style layer's `visible`
+ * — which only `layout.visibility: "none"` should set — made a layer that
+ * started `visible: false` undrawable forever, because toggling flips the
+ * PreparedLayer flag but the translation is never redone.
+ */
+export function prepareStyleLayers(layer: MapLayer, mlLayers: MapLibreStyleLayer[]): TranslatedStyleLayer[] {
+  return mlLayers.map((sl) =>
+    translateStyleLayer(sl, {
+      layerId: layer.id,
+      opacity: layer.opacity,
+      paintOverrides: layer['maplibre:paint-overrides']
+    })
+  );
 }
 
 /** A Layer Object's own zoom window: minzoom inclusive, maxzoom exclusive. */
