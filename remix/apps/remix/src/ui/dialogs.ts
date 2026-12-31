@@ -1,6 +1,7 @@
 // The dialogs: catalog import, share, lineage, map metadata, STAC Item export.
 
 import {
+  carriedFieldNotes,
   lineage,
   mapToStacItem,
   unresolvedReferences,
@@ -174,12 +175,24 @@ export async function openShareDialog(doc: MapDocument, retrievedFrom?: string):
   const hasUrlThumbnail = typeof doc.thumbnail === 'string' && doc.thumbnail !== '' && !doc.thumbnail.startsWith('data:');
   const preview = hasUrlThumbnail ? undefined : await previewOf(String(doc.id ?? ''));
 
+  // The spec's exporter conformance: carried fields — held and written back,
+  // never shown — MUST be surfaced at export time, distinct from dropped.
+  // This client drops nothing; local layers and data-URI thumbnails are
+  // handled (and warned about) in `exportable`.
+  const carried = carriedFieldNotes(doc);
+
   handle.body.append(
     h('div', {}, packed.warning ? h('p', { class: 'warn-text', text: packed.warning }) : false),
     copyRow('Link with the document packed in', packed.url, `${packed.length.toLocaleString()} characters. Nothing is uploaded.`),
     selfHref
       ? copyRow('Link to the hosted document', mapUrlLink(selfHref).url, 'Shorter. Tracks the publisher’s copy.')
       : h('p', { class: 'muted', text: 'No `self` link, so no hosted-document link. Download the map, host it, and the ?map= form becomes available.' }),
+    ...(carried.length
+      ? [h('section', { class: 'check-report' },
+          h('h3', { text: 'Carried, not shown' }),
+          h('ul', { class: 'issue-list issue-warn' }, ...carried.map((c) => h('li', { text: c }))),
+        )]
+      : []),
     h('footer', { class: 'dialog-actions' },
       h('button', { class: 'button', text: 'Download .map.json', title: preview ? `Includes the preview as a sidecar: ${sidecarName(doc)}` : undefined, on: { click: () => {
         const warning = download(doc, retrievedFrom, preview);

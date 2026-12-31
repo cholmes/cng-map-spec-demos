@@ -104,9 +104,12 @@ test('binding keeps only style layers whose source-layer is in the data', () => 
     { id: 'c', type: 'line' },
   ];
   const bound = bindStyleLayers(layers, { availableSourceLayers: ['places', 'roads'] });
-  assert.deepEqual(bound.layers.map((l) => l.id), ['a']);
-  assert.deepEqual(bound.dropped.map((d) => d.id), ['b', 'c']);
+  // "A style layer naming no `source-layer` at all is kept" — `c` binds; only
+  // the layer naming a source-layer the data does not have is dropped.
+  assert.deepEqual(bound.layers.map((l) => l.id), ['a', 'c']);
+  assert.deepEqual(bound.dropped.map((d) => d.id), ['b']);
   assert.match(bound.dropped[0]?.reason ?? '', /not in the data/);
+  assert.equal(bound.restrictionUnbound, 0);
 });
 
 test('source_layers restricts the binding further', () => {
@@ -117,6 +120,27 @@ test('source_layers restricts the binding further', () => {
   const bound = bindStyleLayers(layers, { availableSourceLayers: ['places', 'roads'], restrictTo: ['places'] });
   assert.deepEqual(bound.layers.map((l) => l.id), ['a']);
   assert.match(bound.dropped[0]?.reason ?? '', /excluded by source_layers/);
+  // "Clients SHOULD report how many of the stylesheet's layers the
+  // restriction left unbound."
+  assert.equal(bound.restrictionUnbound, 1);
+});
+
+test('a style layer naming no source-layer is kept, even under a source_layers restriction', () => {
+  // "The restriction says which of the data's layers are in play, not that a
+  // style layer must name one" — the background stays; only `roads` is the
+  // restriction's doing.
+  const layers: StyleLayer[] = [
+    { id: 'background', type: 'background' },
+    { id: 'a', type: 'circle', 'source-layer': 'places' },
+    { id: 'b', type: 'line', 'source-layer': 'roads' },
+    { id: 'c', type: 'fill', 'source-layer': 'absent' },
+  ];
+  const bound = bindStyleLayers(layers, { availableSourceLayers: ['places', 'roads'], restrictTo: ['places'] });
+  assert.deepEqual(bound.layers.map((l) => l.id), ['background', 'a']);
+  assert.deepEqual(bound.dropped.map((d) => d.id), ['b', 'c']);
+  // `b` was excluded by source_layers; `c` was never in the data — only the
+  // restriction's own exclusions are counted.
+  assert.equal(bound.restrictionUnbound, 1);
 });
 
 test('a single feature set ignores source-layer and keeps every layer', () => {

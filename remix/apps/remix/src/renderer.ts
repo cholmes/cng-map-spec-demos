@@ -181,6 +181,12 @@ function dataPlan(payload: CngPayload, resolved: ResolvedSource, sourceId: strin
     ...(Array.isArray(layer.source['source_layers']) ? { restrictTo: layer.source['source_layers'] as string[] } : {}),
   });
   for (const dropped of bound.dropped) notes.push(`Style layer "${dropped.id}" is not drawn: ${dropped.reason}.`);
+  if (bound.restrictionUnbound > 0) {
+    // "Clients SHOULD report how many of the stylesheet's layers the
+    // restriction left unbound, so a reader who sees less than they expected
+    // learns it was `source_layers` and not the style."
+    notes.push(`source_layers left ${bound.restrictionUnbound} of the stylesheet's ${styleLayers.length} layers unbound.`);
+  }
   if (!bound.layers.length && bound.dropped.length) {
     notes.push('No style layer binds to this source; nothing will be drawn.');
   }

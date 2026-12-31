@@ -8,7 +8,8 @@ import { parseMapDocument, validateMapDocument } from '../src/validate.ts';
 import { extentZoomRange, normalizeMapDocument } from '../src/normalize.ts';
 import { buildRenderPlan } from '../src/render-plan.ts';
 import { groupParentCycles } from '../src/groups.ts';
-import { absolutizeMap, forkMap } from '../src/document.ts';
+import { absolutizeMap, carriedFieldNotes, forkMap } from '../src/document.ts';
+import { isWebMercatorQuadLike, ogcTilesTemplate } from '../src/ogc-tiles.ts';
 import type { MapDocument } from '../src/types.ts';
 
 const base = (): MapDocument => ({ map_version: '0.1.0', type: 'Map', title: 'A map' });
@@ -270,4 +271,79 @@ test('groupParentCycles names only the groups caught in the cycle', () => {
   assert.deepEqual(groupParentCycles([{ id: 'a', parent: 'a' }]), ['a']);
   assert.deepEqual(groupParentCycles([{ id: 'a' }, { id: 'b', parent: 'a' }]), []);
   assert.deepEqual(groupParentCycles(undefined), []);
+});
+
+// --- ogc-tiles: the templated `item` link ------------------------------------
+
+test('ogcTilesTemplate reads the first TEMPLATED item link, by relation', () => {
+  const tileset = {
+    links: [
+      { rel: 'self', href: 'https://x/tiles/WebMercatorQuad' },
+      // An `item` link that is a plain URL (a link to one tile) is not the template.
+      { rel: 'item', href: 'https://x/tiles/WebMercatorQuad/0/0/0' },
+      { rel: 'item', href: 'https://x/tiles/WebMercatorQuad/{tileMatrix}/{tileRow}/{tileCol}?f=mvt' },
+    ],
+  };
+  assert.equal(ogcTilesTemplate(tileset), 'https://x/tiles/WebMercatorQuad/{z}/{y}/{x}?f=mvt');
+});
+
+test('ogcTilesTemplate accepts the XYZ spelling and never guesses from href', () => {
+  assert.equal(
+    ogcTilesTemplate({ links: [{ rel: 'item', href: 'https://x/t/{z}/{x}/{y}.pbf' }] }),
+    'https://x/t/{z}/{x}/{y}.pbf',
+  );
+  // No templated item link: null, not a path invented from the tileset URL.
+  assert.equal(ogcTilesTemplate({ links: [{ rel: 'item', href: 'https://x/t/0/0/0.pbf' }] }), null);
+  assert.equal(ogcTilesTemplate({}), null);
+});
+
+test('isWebMercatorQuadLike gates the {z}/{y}/{x} rewrite', () => {
+  // The default, the name, and the registry URI all pass.
+  assert.equal(isWebMercatorQuadLike(undefined), true);
+  assert.equal(isWebMercatorQuadLike('WebMercatorQuad'), true);
+  assert.equal(isWebMercatorQuadLike('http://www.opengis.net/def/tilematrixset/OGC/1.0/WebMercatorQuad'), true);
+  assert.equal(isWebMercatorQuadLike('GoogleMapsCompatible'), true);
+  // Any other matrix set: skip, naming the set, "rather than drawing tiles in
+  // the wrong places".
+  assert.equal(isWebMercatorQuadLike('EuropeanETRS89_LAEAQuad'), false);
+  assert.equal(isWebMercatorQuadLike('WorldCRS84Quad'), false);
+});
+
+// --- exporter conformance: carried fields ------------------------------------
+
+test('carriedFieldNotes surfaces what this client round-trips without showing', () => {
+  const doc: MapDocument = {
+    ...base(),
+    style_spec: { dialect: 'maplibre' },
+    extensions: ['https://example.com/ext/schema.json'],
+    'cnm:annotations': { features: [] },
+    layers: [
+      { id: 'a', source: { type: 'geojson', data: {} }, description: 'never shown' },
+      { id: 'b', source: { type: 'geojson', data: {} }, description: 'never shown either' },
+    ],
+    links: [
+      { href: 'https://x/map.json', rel: 'self' },
+      { href: 'https://x/parent.map.json', rel: 'derived_from' },
+      { href: 'https://x/license.html', rel: 'license' },
+    ],
+  };
+  const notes = carriedFieldNotes(doc);
+  // One note per CLASS of field, counting occurrences, per the spec's example.
+  assert.equal(notes.filter((n) => n.includes('`description` on 2 layers')).length, 1);
+  assert.ok(notes.some((n) => n.includes('`style_spec`')));
+  assert.ok(notes.some((n) => n.includes('`extensions`')));
+  assert.ok(notes.some((n) => n.includes('`cnm:annotations`')));
+  assert.ok(notes.some((n) => n.includes('1 `license` link')));
+  // Represented fields and link relations get no note.
+  assert.equal(notes.some((n) => n.includes('`title`') || n.includes('`self`') || n.includes('`derived_from`')), false);
+});
+
+test('a document this client fully represents carries nothing', () => {
+  const doc: MapDocument = {
+    ...base(),
+    description: 'Edited in the metadata dialog',
+    layers: [{ id: 'a', source: { type: 'geojson', data: {} }, popup: { attributes: ['name'] }, legend: { entries: [] } }],
+    links: [{ href: 'https://x/map.json', rel: 'self' }],
+  };
+  assert.deepEqual(carriedFieldNotes(doc), []);
 });

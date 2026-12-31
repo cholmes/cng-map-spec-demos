@@ -57,6 +57,12 @@ export const sidecarName = (doc: MapDocument): string => `${String(doc.id ?? 'ma
  * beside it as `<id>.thumbnail.webp`, with the downloaded copy's `thumbnail`
  * set to that relative filename (the spec's sidecar convention). The in-app
  * document is not touched.
+ *
+ * The relative reference is the spec's explicit carve-out from "absolutize
+ * when exporting": "An exporter MAY leave `thumbnail` relative when it writes
+ * the image beside the document as part of the same act … saved or downloaded
+ * together" — which is exactly what happens here, after `exportable` has
+ * absolutized everything else.
  */
 export function download(doc: MapDocument, retrievedFrom?: string, preview?: string): string | undefined {
   const { doc: out, warning } = exportable(doc, retrievedFrom);
