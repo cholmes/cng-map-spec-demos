@@ -229,3 +229,18 @@ test('forking a fork does not stack another (remix) on the title', () => {
   assert.equal(forkMap(once).title, 'Rome (remix)');
   assert.equal(forkMap({ ...doc, title: 'Rome (Remix) ' }).title, 'Rome (Remix) ');
 });
+
+test('a fork does not carry the parent\'s thumbnail', () => {
+  // "A fork inherits `thumbnail` from its parent, so until it is saved its card
+  // shows a picture of a map that no longer exists — including layers the
+  // forker removed. … MUST NOT carry it over as the fork's own."
+  const parent = { ...doc(), thumbnail: 'https://maps.example.com/flood.thumbnail.webp' };
+  const forked = forkMap(parent);
+  assert.equal(forked.thumbnail, undefined);
+  assert.equal('thumbnail' in forked, false);
+  // A data URI is no different: it is still the parent's picture.
+  const inline = forkMap({ ...doc(), thumbnail: 'data:image/webp;base64,AAAA' });
+  assert.equal(inline.thumbnail, undefined);
+  // And the original is untouched.
+  assert.equal(parent.thumbnail, 'https://maps.example.com/flood.thumbnail.webp');
+});

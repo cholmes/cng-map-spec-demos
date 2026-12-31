@@ -24,7 +24,9 @@ import {
   THUMBNAIL_WIDTH,
   type ThumbnailOptions,
   type Delivery,
+  type Source,
   type SourceType,
+  SOURCE_TYPES,
   mergeGlyphs,
   mergeSprites,
   type Layer,
@@ -35,7 +37,8 @@ import {
   type StyleLayer,
   type Unknown,
 } from '@cng-map-remix/map-doc';
-import { cngMapRenderer, paletteColor, providePayload, revokePayload, type CngPayload } from './renderer.ts';
+import { cngMapRenderer, providePayload, revokePayload, type CngPayload } from './renderer.ts';
+import { resolveSource, sourceIdFor, unreadableReason } from './sources.ts';
 import { cogRenderer } from './cog-renderer.ts';
 
 export const LABEL_BOUNDARY_ID = 'cngmap-label-boundary';
@@ -62,7 +65,33 @@ const DRAWABLE: readonly SourceType[] = [
   // `local` is deliberately absent: the data is not in the document, so a
   // local delivery can never be drawn — the layer is reported instead.
 ];
-const SUPPORTED_DELIVERY = (type: SourceType): boolean => DRAWABLE.includes(type);
+
+/**
+ * Whether this client can draw a delivery. Not a test on the type alone:
+ * "**'Support' is not binary**: a client SHOULD take the first delivery it
+ * renders *natively*, skipping ones it could only degrade" — a `wmts` entry
+ * with no `template` is a type this client draws and a delivery it cannot, so
+ * a plain `xyz` alternate of the same tiles is taken in its place.
+ */
+const SUPPORTED_DELIVERY = (source: Source): boolean => DRAWABLE.includes(source.type) && unreadableReason(source) === undefined;
+
+/**
+ * Why a layer is `skipped` — "not drawn and not attempted", a fact about this
+ * client rather than about the server. The spec is explicit that none of these
+ * may fail the document: "a client that does not support a source type SHOULD
+ * skip the layer and inform the user, and MUST NOT fail the whole map".
+ */
+function skipReason(source: Source): string {
+  if (source.type === 'local') {
+    // "A client opening a document that contains one reports the layer skipped
+    // with `name` as the reason, so the reader is told *which* file is missing."
+    return `Not drawn: the document does not carry this layer's data. The reader must supply “${String((source as { name?: unknown }).name ?? 'a local file')}”.`;
+  }
+  const unreadable = unreadableReason(source);
+  if (unreadable) return `Not drawn: ${unreadable}.`;
+  if (!SOURCE_TYPES.includes(source.type)) return `Not drawn: “${String(source.type)}” is not a source type this client knows.`;
+  return `Not drawn: this client cannot read a ${source.type} source, and no alternate delivery is offered.`;
+}
 
 /** maplibre-gl's own type is stricter than the declaration @cngeo needs. */
 const addProtocol = maplibregl.addProtocol as unknown as (name: string, handler: unknown) => void;
@@ -93,7 +122,8 @@ export async function fetchStyleDoc(url: string): Promise<Unknown> {
 
 export interface LayerStatus {
   id: string;
-  status: 'loading' | 'ready' | 'error';
+  /** `skipped` is a layer this client never attempted, with the reason in `message`. */
+  status: 'loading' | 'ready' | 'error' | 'skipped';
   message?: string;
   featureCount?: number;
   bbox?: [number, number, number, number];
@@ -263,7 +293,7 @@ export class MapEngine {
     }
 
     this.applyCamera(this.plan);
-    this.events.onWarnings?.(this.plan.warnings);
+    this.events.onWarnings?.([...this.plan.warnings, ...this.applyInteraction(doc.interaction)]);
 
     // Bottom to top, inside each slot, so the manager's own order matches.
     for (const entry of this.plan.below) await this.addEntry(entry, this.below, epoch);
@@ -331,7 +361,6 @@ export class MapEngine {
 
   /** A minimal style around a non-`maplibre-style` basemap source. */
   private async synthesizeBasemapStyle(basemap: Layer): Promise<StyleSpecification> {
-    const { resolveSource, sourceIdFor } = await import('./sources.ts');
     const sourceId = sourceIdFor(basemap.id);
     try {
       const resolved = await resolveSource(basemap, sourceId);
@@ -374,15 +403,10 @@ export class MapEngine {
     // one delivery per layer." Everything below this line sees one source.
     const { layer, delivery } = layerAsDelivered(entry.layer, SUPPORTED_DELIVERY);
     if (!delivery) {
-      this.statuses.set(entry.layer.id, {
-        id: entry.layer.id,
-        status: 'error',
-        message:
-          entry.layer.source.type === 'local'
-            ? // The spec's `local` source: "Clients opening one report the layer skipped with the file's name."
-              `skipped — the document does not carry this layer's data; the reader must supply "${String((entry.layer.source as { name?: unknown }).name ?? 'a local file')}"`
-            : `this client cannot read a ${entry.layer.source.type} source, and no alternate delivery is offered`,
-      });
+      // `skipped`, not `failed`: nothing was attempted, and the two are
+      // separate "because one is a fact about the client and the other a fact
+      // about the server".
+      this.statuses.set(entry.layer.id, { id: entry.layer.id, status: 'skipped', message: skipReason(entry.layer.source) });
       this.syncStatuses();
       return;
     }
@@ -400,7 +424,6 @@ export class MapEngine {
       layer,
       ...(styleDoc ? { styleDoc } : {}),
       ...(styleHref ? { styleUrl: styleHref } : {}),
-      color: paletteColor(entry.index),
       ...(this.spriteOwners.has(layer.id) ? { spriteId: layer.id } : {}),
       onResolved: (resolved) => {
         const current = this.statuses.get(layer.id) ?? { id: layer.id, status: 'loading' as const };
@@ -431,11 +454,22 @@ export class MapEngine {
           },
           { visible: entry.visible, opacity: entry.opacity },
         );
+        // "A client that cannot honour one of the four [bidx, rescale, nodata,
+        // resampling] MUST report the layer as approximated, naming it", and an
+        // optional hint it cannot apply is reported the same way with the field
+        // named. Dropping them quietly renders a black tile with no error.
+        const approximations: string[] = [];
+        if (render.dropped.length) {
+          approximations.push(`Approximated: this client draws the COG itself and cannot apply ${render.dropped.join(', ')}.`);
+        }
         if (entry.layer.highlight === true) {
           // A COG is rendered imagery by the deck.gl renderer: there is no
           // feature under the cursor to indicate, so the layer is approximated.
+          approximations.push('Highlight is approximated: a cog source delivers rendered imagery, with no features to indicate.');
+        }
+        if (approximations.length) {
           const current = this.statuses.get(layer.id) ?? { id: layer.id, status: 'ready' as const };
-          this.statuses.set(layer.id, { ...current, message: 'Highlight is approximated: a cog source delivers rendered imagery, with no features to indicate.' });
+          this.statuses.set(layer.id, { ...current, message: approximations.join(' ') });
         }
       } else {
         await manager.add(
@@ -484,14 +518,62 @@ export class MapEngine {
     // `extent.zoom_range[1]` is the highest REACHABLE zoom, inclusive, which
     // is what MapLibre's own `maxZoom` option means.
     this.map.setMaxZoom(plan.maxZoom ?? 22);
+    // "`bearing` and `pitch` apply to either form", so a fitted box keeps the
+    // authored angles instead of snapping the camera back to north and nadir.
+    const angles = {
+      ...(plan.view.bearing !== undefined ? { bearing: plan.view.bearing } : {}),
+      ...(plan.view.pitch !== undefined ? { pitch: plan.view.pitch } : {}),
+    };
     if (plan.fitBbox) {
       // An authored `view.bbox` wins over `center`/`zoom`: fit it exactly.
-      this.map.fitBounds([[plan.fitBbox[0], plan.fitBbox[1]], [plan.fitBbox[2], plan.fitBbox[3]]], { animate: false, padding: 40 });
+      this.map.fitBounds([[plan.fitBbox[0], plan.fitBbox[1]], [plan.fitBbox[2], plan.fitBbox[3]]], { animate: false, padding: 40, ...angles });
     } else if (plan.viewIsDefault && plan.maxBounds) {
-      this.map.fitBounds([[plan.maxBounds[0], plan.maxBounds[1]], [plan.maxBounds[2], plan.maxBounds[3]]], { animate: false, padding: 40 });
+      this.map.fitBounds([[plan.maxBounds[0], plan.maxBounds[1]], [plan.maxBounds[2], plan.maxBounds[3]]], { animate: false, padding: 40, ...angles });
     } else {
       this.map.jumpTo({ center: plan.view.center, zoom: plan.view.zoom, bearing: plan.view.bearing ?? 0, pitch: plan.view.pitch ?? 0 });
     }
+  }
+
+  /**
+   * Step 4's last clause: "then `interaction` as gesture settings".
+   *
+   * Every field is a boolean and every default is `true`, so this only ever
+   * disables. The one gesture MapLibre cannot separate is the pinch: zoom and
+   * two-finger rotate are one handler, and rotation can be switched off within
+   * it but zoom cannot — so `touch_zoom: false` with `touch_rotate: true` is
+   * reported `approximated` at map level, which is what "a client that cannot
+   * MAY ignore them, reporting `approximated` at map level" asks for.
+   *
+   * Returns the map-level notes, for the warnings channel.
+   */
+  private applyInteraction(interaction: MapDocument['interaction']): string[] {
+    const notes: string[] = [];
+    const on = (value: unknown): boolean => value !== false;
+    const scrollZoom = on(interaction?.scroll_zoom);
+    const dragPan = on(interaction?.drag_pan);
+    const dragRotate = on(interaction?.drag_rotate);
+    const touchZoom = on(interaction?.touch_zoom);
+    const touchRotate = on(interaction?.touch_rotate);
+    const keyboard = on(interaction?.keyboard);
+
+    if (scrollZoom) this.map.scrollZoom.enable();
+    else this.map.scrollZoom.disable();
+    if (dragPan) this.map.dragPan.enable();
+    else this.map.dragPan.disable();
+    if (dragRotate) this.map.dragRotate.enable();
+    else this.map.dragRotate.disable();
+    if (keyboard) this.map.keyboard.enable();
+    else this.map.keyboard.disable();
+
+    if (!touchZoom) {
+      this.map.touchZoomRotate.disable();
+      if (touchRotate) notes.push('Approximated: this map asks for touch rotation without pinch zoom, which MapLibre draws from one handler; both are off.');
+    } else {
+      this.map.touchZoomRotate.enable();
+      if (touchRotate) this.map.touchZoomRotate.enableRotation();
+      else this.map.touchZoomRotate.disableRotation();
+    }
+    return notes;
   }
 
   /**
@@ -711,7 +793,6 @@ export class MapEngine {
       layer: delivered,
       ...(this.layerStyleDocs.get(id) ? { styleDoc: this.layerStyleDocs.get(id) as Unknown } : {}),
       ...(styleHref ? { styleUrl: styleHref } : {}),
-      color: paletteColor(entry.index),
       ...(this.spriteOwners.has(id) ? { spriteId: id } : {}),
       onResolved: (resolved) => {
         const current = this.statuses.get(id) ?? { id, status: 'loading' as const };

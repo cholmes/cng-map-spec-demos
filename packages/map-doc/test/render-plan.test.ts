@@ -176,3 +176,39 @@ test('opacity is clamped into 0..1 in the plan', () => {
   assert.equal(plan.entries[0]?.opacity, 0.25);
   assert.equal(buildRenderPlan(doc([geo('b')])).entries[0]?.opacity, 1);
 });
+
+test('view.bbox carries bearing and pitch, which apply to either form', () => {
+  const plan = buildRenderPlan(doc([geo('a')], { view: { bbox: [-125, 24, -66, 50], bearing: 30, pitch: 45 } }));
+  assert.deepEqual(plan.fitBbox, [-125, 24, -66, 50]);
+  assert.equal(plan.view.bearing, 30);
+  assert.equal(plan.view.pitch, 45);
+  assert.equal(plan.viewIsDefault, false);
+});
+
+test('a projection this client cannot draw is reported at map level, naming it', () => {
+  // "Such a client MUST report `approximated` at map level naming the
+  // projection, rather than claim the document was honoured."
+  const dutch = buildRenderPlan(doc([geo('a')], { projection: 'EPSG:28992' }));
+  assert.match(dutch.warnings.join(' '), /EPSG:28992/);
+  assert.match(dutch.warnings.join(' '), /Approximated/);
+  // Web Mercator — in either spelling — is what this client draws.
+  assert.deepEqual(buildRenderPlan(doc([geo('a')], { projection: 'EPSG:3857' })).warnings, []);
+  assert.deepEqual(buildRenderPlan(doc([geo('a')], { projection: { code: 'EPSG:3857' } })).warnings, []);
+  assert.deepEqual(buildRenderPlan(doc([geo('a')])).warnings, []);
+});
+
+test('a group cycle is flattened and reported, not refused', () => {
+  const plan = buildRenderPlan(
+    doc([geo('a', { group: 'one' })], {
+      groups: [
+        { id: 'one', parent: 'two' },
+        { id: 'two', parent: 'one' },
+      ],
+    }),
+  );
+  // The map still renders, and the switcher still shows the group.
+  assert.equal(plan.entries.length, 1);
+  assert.equal(plan.switcher[0]?.kind, 'group');
+  assert.match(plan.warnings.join(' '), /"one", "two"/);
+  assert.match(plan.warnings.join(' '), /reachable/);
+});

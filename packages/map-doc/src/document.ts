@@ -126,9 +126,15 @@ export interface ForkOptions {
 }
 
 /**
- * Fork a map: absolutize, drop `self`, record `derived_from`, refresh the
- * `uses` set, and reset timestamps. The result is a new map that points back
- * at the one it came from.
+ * Fork a map: absolutize, drop `self` and `thumbnail`, record `derived_from`,
+ * refresh the `uses` set, and reset timestamps. The result is a new map that
+ * points back at the one it came from.
+ *
+ * "A fork inherits `thumbnail` from its parent, so until it is saved its card
+ * shows a picture of a map that no longer exists — including layers the forker
+ * removed. A client that forks a map SHOULD drop `thumbnail` or regenerate it,
+ * and MUST NOT carry it over as the fork's own." This client drops it; the app
+ * captures a new one on save.
  */
 export function forkMap(doc: MapDocument, options: ForkOptions = {}): MapDocument {
   const now = (options.now ?? (() => new Date()))().toISOString();
@@ -155,6 +161,9 @@ export function forkMap(doc: MapDocument, options: ForkOptions = {}): MapDocumen
   out.created = now;
   out.updated = now;
   out.links = links;
+  // The parent's picture is a picture of the parent. The `thumbnail` link rel
+  // is already out of `kept`, so this is the field and nothing else.
+  delete out.thumbnail;
   return out;
 }
 

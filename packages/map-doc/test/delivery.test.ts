@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import test from 'node:test';
-import { absolutizeMap, chooseDelivery, deliveries, layerAsDelivered, unresolvedReferences, validateMapDocument, withAlternate } from '../src/index.ts';
+import { absolutizeMap, chooseDelivery, deliveries, layerAsDelivered, unresolvedReferences, validateMapDocument, withAlternate, wmtsTileTemplate } from '../src/index.ts';
 import type { Layer, MapDocument, Source } from '../src/index.ts';
+
+const SPEC_REPO = '/Users/cholmes/repos/cng-map-spec';
 
 const archive: Source = {
   type: 'pmtiles',
@@ -38,7 +41,7 @@ test('deliveries lists the canonical source first, then the alternates in order'
 
 test('a client that supports only the alternate uses it', () => {
   const source = withAlternate(archive, tiles);
-  const chosen = chooseDelivery(source, (type) => type === 'tilejson');
+  const chosen = chooseDelivery(source, (candidate) => candidate.type === 'tilejson');
   assert.equal(chosen?.source.type, 'tilejson');
   assert.equal(chosen?.canonical, false);
 });
@@ -115,4 +118,103 @@ test('absolutize reaches inside alternates', () => {
 test('a relative alternate with no base is reported unresolved', () => {
   const doc = docWith(layerWith({ type: 'pmtiles', href: 'https://data.example.com/a.pmtiles', alternates: [{ type: 'tilejson', href: './tilejson.json' }] }));
   assert.deepEqual(unresolvedReferences(absolutizeMap(doc)), ['layers[0].source.alternates[0].href: ./tilejson.json']);
+});
+
+// --- purpose ----------------------------------------------------------------
+
+test('a fallback never beats a delivery this client reads natively', () => {
+  // "`fallback`: for environments that cannot read the ones before it" — so an
+  // environment that can read them has no business taking it, however good its
+  // source type scores.
+  const source = withAlternate(archive, { ...tiles, purpose: 'fallback' });
+  const chosen = chooseDelivery(source);
+  assert.equal(chosen?.canonical, true);
+  assert.equal(chosen?.purpose, 'primary');
+});
+
+test('a faster alternate is still preferred, and says so', () => {
+  const source = withAlternate(archive, { ...tiles, purpose: 'faster' });
+  const chosen = chooseDelivery(source);
+  assert.equal(chosen?.source.type, 'tilejson');
+  assert.equal(chosen?.purpose, 'faster');
+  assert.equal(chosen?.degrading, undefined);
+});
+
+test('lower-fidelity and rendered are not preferred over a readable primary either', () => {
+  for (const purpose of ['lower-fidelity', 'rendered'] as const) {
+    const source = withAlternate(archive, { ...tiles, purpose });
+    assert.equal(chooseDelivery(source)?.canonical, true, purpose);
+  }
+});
+
+test('a degrading delivery is taken when it is all there is, and is marked', () => {
+  const source = withAlternate(archive, { ...tiles, purpose: 'fallback' });
+  const chosen = chooseDelivery(source, (candidate) => candidate.type === 'tilejson');
+  assert.equal(chosen?.source.type, 'tilejson');
+  assert.equal(chosen?.purpose, 'fallback');
+  assert.equal(chosen?.degrading, true);
+  assert.match(chosen?.reason ?? '', /purpose "fallback"/);
+});
+
+test('us-county-income takes the faster PMTiles, not the fallback tile service', () => {
+  // The real sample: a `geoparquet` canonical source this client reads, a
+  // `faster` PMTiles archive, and a `fallback` TileJSON. Scoring by type alone
+  // picked the fallback, which is exactly the guess about intent the spec's
+  // purpose rule removes.
+  const doc = JSON.parse(readFileSync(`${SPEC_REPO}/samples/us-county-income.map.json`, 'utf8')) as MapDocument;
+  const source = (doc.layers ?? [])[0]?.source as Source;
+  const chosen = chooseDelivery(source);
+  assert.equal(chosen?.source.type, 'pmtiles');
+  assert.equal(chosen?.purpose, 'faster');
+});
+
+// --- wmts templates ---------------------------------------------------------
+
+test('a wmts source with no template has no tile URL to build', () => {
+  // "A client with a `template` SHOULD use it and skip the capabilities
+  // document; a client without one MUST fetch capabilities or report the layer
+  // skipped." Nothing is guessed from layer/style/matrix set.
+  const doc = JSON.parse(readFileSync(`${SPEC_REPO}/samples/wms-wmts.map.json`, 'utf8')) as MapDocument;
+  const wmts = (doc.layers ?? []).find((l) => l.source.type === 'wmts');
+  assert.ok(wmts, 'the sample should still carry a templateless wmts layer');
+  assert.equal(wmtsTileTemplate(wmts.source), null);
+});
+
+test('gibs-daily-earth\'s templated wmts layers build the tile URLs their templates spell', () => {
+  const doc = JSON.parse(readFileSync(`${SPEC_REPO}/samples/gibs-daily-earth.map.json`, 'utf8')) as MapDocument;
+  const templated = [...(doc.layers ?? []), ...(doc.basemap ? [doc.basemap] : [])].filter((l) => l.source.type === 'wmts');
+  assert.equal(templated.length, 3);
+  for (const layer of templated) {
+    const source = layer.source as Source & { template: string; dimensions?: Record<string, string> };
+    const built = wmtsTileTemplate(source);
+    assert.ok(built, layer.id);
+    // The expected URL, straight from the document: the matrix placeholders as
+    // MapLibre spells them, dimensions filled from `dimensions`.
+    const expected = source.template
+      .replace('{TileMatrix}', '{z}')
+      .replace('{TileRow}', '{y}')
+      .replace('{TileCol}', '{x}')
+      .replace('{Time}', source.dimensions?.['Time'] ?? '');
+    assert.equal(built, expected, layer.id);
+    assert.ok(!/\{(?!z\}|x\}|y\})/.test(built), `every placeholder but z/x/y is filled: ${built}`);
+    // And one concrete tile, as MapLibre would request it.
+    assert.equal(
+      built.replace('{z}', '4').replace('{y}', '6').replace('{x}', '5'),
+      expected.replace('{z}', '4').replace('{y}', '6').replace('{x}', '5'),
+    );
+  }
+});
+
+test('a template\'s other placeholders come from the source\'s own fields', () => {
+  const built = wmtsTileTemplate({
+    type: 'wmts',
+    href: 'https://x/WMTSCapabilities.xml',
+    layer: 'ortho',
+    style: 'grey',
+    format: 'image/jpeg',
+    tile_matrix_set: 'GoogleMapsCompatible',
+    dimensions: { Time: '2026-12-30' },
+    template: 'https://x/{layer}/{style}/{Time}/{TileMatrixSet}/{TileMatrix}/{TileRow}/{TileCol}.{format}',
+  } as Source);
+  assert.equal(built, 'https://x/ortho/grey/2026-12-30/GoogleMapsCompatible/{z}/{y}/{x}.jpg');
 });

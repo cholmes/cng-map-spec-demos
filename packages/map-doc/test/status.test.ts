@@ -123,3 +123,50 @@ test('a group member turned off in the document still explains the swap', () => 
   assert.equal(state.kind, 'hidden-by-group');
   assert.match(state.text, /OpenStreetMap tiles/);
 });
+
+test('a layer this client never attempted is skipped, not failed', () => {
+  // "`skipped` and `failed` are separate because one is a fact about the
+  // client and the other a fact about the server."
+  const plan = buildRenderPlan({
+    map_version: '0.1.0',
+    type: 'Map',
+    title: 'Unsupported',
+    layers: [{ id: 'zarr', source: { type: 'zarr', href: 'https://x/a.zarr' } as never }],
+  });
+  const entry = plan.entries[0];
+  assert.ok(entry);
+  const state = layerState(plan, entry, { status: 'skipped', message: 'Not drawn: “zarr” is not a source type this client knows.' });
+  assert.equal(state.kind, 'skipped');
+  assert.match(state.text, /zarr/);
+});
+
+test('a local source is skipped naming the file, not failed', () => {
+  const plan = buildRenderPlan({
+    map_version: '0.1.0',
+    type: 'Map',
+    title: 'Working document',
+    layers: [{ id: 'rivers', source: { type: 'local', name: 'rivers.shp' } }],
+  });
+  const entry = plan.entries[0];
+  assert.ok(entry);
+  const state = layerState(plan, entry, { status: 'skipped', message: 'Not drawn: the document does not carry this layer’s data. The reader must supply “rivers.shp”.' });
+  assert.equal(state.kind, 'skipped');
+  assert.match(state.text, /rivers\.shp/);
+});
+
+test('a delivery whose purpose degrades the map is approximated, naming the purpose', () => {
+  const plan = buildRenderPlan({
+    map_version: '0.1.0',
+    type: 'Map',
+    title: 'Alternates',
+    layers: [{ id: 'counties', source: { type: 'geoparquet', href: 'https://x/counties.parquet' } }],
+  });
+  const entry = plan.entries[0];
+  assert.ok(entry);
+  const degraded = layerState(plan, entry, { status: 'ready', deliveredAs: 'xyz', deliveredPurpose: 'fallback' });
+  assert.equal(degraded.kind, 'approximated');
+  assert.match(degraded.text, /fallback/);
+  // A `faster` one is the same data, so it is simply drawn.
+  const faster = layerState(plan, entry, { status: 'ready', deliveredAs: 'pmtiles', deliveredPurpose: 'faster' });
+  assert.equal(faster.kind, 'loaded');
+});

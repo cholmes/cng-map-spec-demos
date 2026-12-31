@@ -64,7 +64,9 @@ function outcomeOf(status: LayerStatus | undefined): LayerOutcome | undefined {
     status: status.status,
     ...(status.message ? { message: status.message } : {}),
     ...(status.featureCount !== undefined ? { featureCount: status.featureCount } : {}),
-    ...(status.delivery && !status.delivery.canonical ? { deliveredAs: status.delivery.source.type } : {}),
+    ...(status.delivery && !status.delivery.canonical
+      ? { deliveredAs: status.delivery.source.type, deliveredPurpose: status.delivery.purpose }
+      : {}),
   };
 }
 

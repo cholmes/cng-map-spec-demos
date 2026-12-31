@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import {
   bindStyleLayers,
+  defaultPortrayal,
   labelBoundary,
   labelBoundaryId,
   mergeGlyphs,
@@ -11,6 +13,8 @@ import {
   resolveStyle,
 } from '../src/style.ts';
 import type { Layer, StyleLayer, Unknown } from '../src/types.ts';
+
+const SPEC_REPO = '/Users/cholmes/repos/cng-map-spec';
 
 const sheet = (layers: StyleLayer[], extra: Unknown = {}): Unknown => ({ version: 8, sources: {}, layers, ...extra });
 
@@ -39,7 +43,7 @@ test('a Layer Style profile sheet with no sources resolves fine', () => {
   assert.equal(resolved.notes.length, 0);
 });
 
-test('inline layers patch a referenced sheet by id, and append otherwise', () => {
+test('inline layers merge into the referenced sheet by id, and an id it lacks is ignored', () => {
   const referenced = sheet([
     { id: 'base-fill', type: 'fill', paint: { 'fill-color': '#111' } },
     { id: 'base-line', type: 'line' },
@@ -49,15 +53,43 @@ test('inline layers patch a referenced sheet by id, and append otherwise', () =>
     referenced,
     'https://x/s.json',
   );
-  assert.deepEqual(resolved.layers.map((l) => l.id), ['base-fill', 'base-line', 'extra']);
-  // "replaces it" — whole-object replacement, not a deep merge.
+  // "An inline layer naming an id the style lacks is *ignored*, not appended."
+  assert.deepEqual(resolved.layers.map((l) => l.id), ['base-fill', 'base-line']);
   assert.deepEqual(resolved.layers[0]?.['paint'], { 'fill-color': '#f00' });
+  assert.match(resolved.notes.join(' '), /no layer "extra"/);
 });
 
-test('a patch is whole-object: a property the inline layer omits is gone', () => {
-  const referenced = sheet([{ id: 'a', type: 'line', paint: { 'line-color': '#000', 'line-width': 5 } }]);
-  const resolved = resolveStyle({ href: 'https://x/s.json', layers: [{ id: 'a', type: 'line', paint: { 'line-color': '#0f0' } }] }, referenced);
-  assert.deepEqual(resolved.layers[0]?.['paint'], { 'line-color': '#0f0' });
+test('the patch is RFC 7396: properties the override omits survive, null deletes, arrays replace', () => {
+  const referenced = sheet([
+    {
+      id: 'a',
+      type: 'line',
+      filter: ['==', ['get', 'kind'], 'road'],
+      layout: { 'line-cap': 'round', 'line-join': 'round' },
+      paint: { 'line-color': '#000', 'line-width': 5, 'line-dasharray': [2, 2] },
+    },
+  ]);
+  const resolved = resolveStyle(
+    {
+      href: 'https://x/s.json',
+      layers: [{ id: 'a', filter: ['==', ['get', 'kind'], 'rail'], layout: { 'line-cap': null }, paint: { 'line-color': '#0f0', 'line-dasharray': [4] } }],
+    },
+    referenced,
+  );
+  const patched = resolved.layers[0] as Record<string, unknown>;
+  // Objects merge recursively: the width the publisher wrote is still there.
+  assert.deepEqual(patched['paint'], { 'line-color': '#0f0', 'line-width': 5, 'line-dasharray': [4] });
+  // An explicit null deletes the member it names.
+  assert.deepEqual(patched['layout'], { 'line-join': 'round' });
+  // Arrays replace outright rather than merging index by index.
+  assert.deepEqual(patched['filter'], ['==', ['get', 'kind'], 'rail']);
+  assert.equal(patched['type'], 'line');
+});
+
+test('a style.href whose fetch failed leaves the inline layers as the whole style', () => {
+  const resolved = resolveStyle({ href: 'https://x/s.json', layers: [{ id: 'a', type: 'fill' }] });
+  assert.deepEqual(resolved.layers.map((l) => l.id), ['a']);
+  assert.match(resolved.notes.join(' '), /could not be read/);
 });
 
 test('inline-only style needs no sheet', () => {
@@ -197,4 +229,52 @@ test('with no symbol layer at all the boundary is the end of the basemap', () =>
   const layers: StyleLayer[] = [{ id: 'bg', type: 'background' }, { id: 'r', type: 'line' }];
   assert.equal(labelBoundary(layers), 2);
   assert.equal(labelBoundaryId(layers), undefined);
+});
+
+// --- the normative default portrayal ----------------------------------------
+
+test('the default portrayal is the spec\'s own document, layer for layer', () => {
+  // "examples/default-portrayal.style.json is THE normative default portrayal
+  // … Clients rendering a feature source with no `style` MUST draw it as that
+  // document describes, up to their own translation loss."
+  const normative = JSON.parse(readFileSync(`${SPEC_REPO}/examples/default-portrayal.style.json`, 'utf8')) as { layers: StyleLayer[] };
+  const drawn = defaultPortrayal('places');
+  assert.equal(drawn.length, normative.layers.length);
+  for (const [i, expected] of normative.layers.entries()) {
+    const { source: _source, id, ...rest } = expected as Unknown & { id: string };
+    const actual = drawn[i] as Unknown & { id: string };
+    // Merge rule 1 namespaces the id; merge rule 2 replaces `source`.
+    assert.equal(actual.id, `places-${id}`);
+    const { id: _actualId, ...actualRest } = actual;
+    assert.deepEqual(actualRest, rest, `layer ${id}`);
+  }
+});
+
+test('a default portrayal is the same colours for every layer, and injects source-layer', () => {
+  const first = defaultPortrayal('a');
+  const second = defaultPortrayal('b');
+  assert.deepEqual(
+    first.map((l) => (l['paint'] as Unknown)),
+    second.map((l) => (l['paint'] as Unknown)),
+  );
+  const tiled = defaultPortrayal('a', 'counties');
+  assert.ok(tiled.every((l) => l['source-layer'] === 'counties'));
+});
+
+// --- the declared label boundary --------------------------------------------
+
+test('a declared cng:label-boundary beats the text-field heuristic', () => {
+  // "Clients … MUST prefer it to the `text-field` heuristic. Clients MUST
+  // locate it by its id, and MUST NOT locate it by position or index."
+  const layers: StyleLayer[] = [
+    { id: 'water', type: 'fill' },
+    { id: 'road-shield', type: 'symbol', layout: { 'icon-image': 'shield' } },
+    { id: 'cng:label-boundary', type: 'symbol', layout: { visibility: 'none' } },
+    { id: 'place-labels', type: 'symbol', layout: { 'text-field': ['get', 'name'] } },
+  ];
+  assert.equal(labelBoundary(layers), 2);
+  assert.equal(labelBoundaryId(layers), 'cng:label-boundary');
+  // Moving it proves the id, not the index, is what is read.
+  const moved: StyleLayer[] = [layers[2] as StyleLayer, ...layers.filter((l) => l.id !== 'cng:label-boundary')];
+  assert.equal(labelBoundary(moved), 0);
 });

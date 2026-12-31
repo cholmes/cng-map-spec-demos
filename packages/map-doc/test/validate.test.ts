@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { parseMapDocument, styleApplies, validateMapDocument } from '../src/validate.ts';
 import type { MapDocument } from '../src/types.ts';
@@ -140,4 +140,73 @@ test('a gradient legend must label all stops or none', () => {
 test('parseMapDocument throws with the failing paths', () => {
   assert.throws(() => parseMapDocument('{'), /not JSON/);
   assert.throws(() => parseMapDocument('{"type":"Map"}'), /map_version/);
+});
+
+// --- the Unreleased conformance pass ----------------------------------------
+
+test('every spec sample parses, not just the ones a client happened to try', () => {
+  // The bundled gallery used to hold pre-parsed copies of these, so a sample
+  // the validator refused still opened in the app. They go through the same
+  // door now, and so does the whole corpus here.
+  const dir = `${SPEC_REPO}/samples`;
+  const names = readdirSync(dir).filter((n) => n.endsWith('.map.json'));
+  assert.ok(names.length >= 15, 'the spec sample corpus should be here');
+  for (const name of names) {
+    const { doc } = parseMapDocument(readFileSync(`${dir}/${name}`, 'utf8'));
+    assert.equal(doc.type, 'Map', name);
+  }
+});
+
+test('a view is bbox, OR center and zoom', () => {
+  // "Either `bbox`, or `center` AND `zoom`." The two samples that carry only a
+  // box used to fail here, which is how the app came to bypass the validator.
+  assert.equal(validateMapDocument({ ...base(), view: { bbox: [-125, 24, -66, 50] } }).valid, true);
+  assert.equal(validateMapDocument({ ...base(), view: { bbox: [-125, 24, -66, 50], bearing: 30, pitch: 45 } }).valid, true);
+  assert.equal(validateMapDocument({ ...base(), view: { center: [0, 0], zoom: 3 } }).valid, true);
+  // `bbox` wins when both are present, but a malformed `center` is still wrong.
+  assert.equal(validateMapDocument({ ...base(), view: { bbox: [-125, 24, -66, 50], center: [0], zoom: 3 } }).valid, false);
+  assert.equal(validateMapDocument({ ...base(), view: { center: [0, 0] } }).valid, false);
+  assert.equal(validateMapDocument({ ...base(), view: { zoom: 3 } }).valid, false);
+  assert.equal(validateMapDocument({ ...base(), view: {} }).valid, false);
+  assert.equal(validateMapDocument({ ...base(), view: { bbox: [-125, 24, -66] } }).valid, false);
+  assert.equal(validateMapDocument({ ...base(), view: { bbox: 'everywhere' } }).valid, false);
+});
+
+test('an unsupported source type is a warning: the layer is skipped, never the document', () => {
+  // "A client that does not support a source type SHOULD skip the layer and
+  // inform the user, and MUST NOT fail the whole map."
+  const result = validateMapDocument({
+    ...base(),
+    layers: [{ id: 'zarr', source: { type: 'zarr', href: 'https://x/a.zarr' } }],
+  });
+  assert.equal(result.valid, true);
+  assert.match(result.warnings.map((w) => w.message).join(' '), /not a source type map_version 0\.1\.0 defines/);
+});
+
+test('an unknown source type with a style is still not an error', () => {
+  const result = validateMapDocument({
+    ...base(),
+    layers: [{ id: 'zarr', source: { type: 'zarr', href: 'https://x/a.zarr' }, style: { layers: [{ id: 'a', type: 'fill' }] } }],
+  });
+  assert.equal(result.valid, true);
+});
+
+test('wmts template and format are spec fields, not unknowns', () => {
+  const result = validateMapDocument({
+    ...base(),
+    layers: [
+      {
+        id: 'gibs',
+        source: {
+          type: 'wmts',
+          href: 'https://gibs.example.com/WMTSCapabilities.xml',
+          layer: 'TrueColor',
+          format: 'image/jpeg',
+          template: 'https://gibs.example.com/TrueColor/{TileMatrix}/{TileRow}/{TileCol}.jpg',
+        },
+      },
+    ],
+  });
+  assert.equal(result.valid, true);
+  assert.equal(result.warnings.filter((w) => /not a field of a wmts source/.test(w.message)).length, 0);
 });
