@@ -1,9 +1,11 @@
 // Reading the spec's file sources into GeoJSON a MapLibre source can hold.
 //
 // `geojson` is a fetch. `flatgeobuf` is the `flatgeobuf` package. `geoparquet`
-// is hyparquet plus a WKB decoder written here: @cngeo/spec exports
-// `wkbToGeoJson`, but it handles Polygon and MultiPolygon only (its header says
-// so — it was written for geoBoundaries), and real GeoParquet is mostly points.
+// is hyparquet plus map-doc's row decoder (`featuresFromParquetRows`), which
+// handles the three forms a geometry arrives in — WKB bytes, a GeoJSON string,
+// or a GeoJSON object hyparquet already decoded from the file's `geo`
+// metadata — and throws rather than reporting a loaded layer with zero
+// features when it can decode none of them.
 //
 // The Known gap the spec names ("no size or cost hint on file sources: a 2 GB
 // GeoParquet file looks the same as a 2 kB GeoJSON file until fetched") is why
@@ -12,6 +14,7 @@
 import { parquetReadObjects, asyncBufferFromUrl } from 'hyparquet';
 import { compressors } from 'hyparquet-compressors';
 import { deserialize as deserializeFgb } from 'flatgeobuf/lib/mjs/geojson.js';
+import { featuresFromParquetRows } from '@cng-map-remix/map-doc';
 
 export interface FeatureCollection {
   type: 'FeatureCollection';
@@ -78,27 +81,12 @@ export async function loadGeoParquet(input: string | Blob): Promise<LoadResult> 
         })();
 
   const rows = await parquetReadObjects({ file, compressors, rowFormat: 'object', rowEnd: FEATURE_CEILING + 1 });
+  // A file with no rows at all is a genuinely empty delivery; a file whose
+  // rows yield no features is a failed one, and `featuresFromParquetRows`
+  // throws so the failure propagates and a failover can walk on.
   if (!rows.length) return { data: empty(), note: 'the file has no rows' };
 
-  const first = rows[0] as Record<string, unknown>;
-  const geometryColumn = ['geometry', 'geom', 'wkb_geometry', 'the_geom'].find((name) => name in first) ?? Object.keys(first).find((key) => isBinary(first[key]));
-  if (!geometryColumn) throw new Error(`no geometry column found (columns: ${Object.keys(first).join(', ')})`);
-
-  const features: Record<string, unknown>[] = [];
-  let unreadable = 0;
-  for (const row of rows.slice(0, FEATURE_CEILING)) {
-    const record = row as Record<string, unknown>;
-    const raw = record[geometryColumn];
-    let geometry: unknown;
-    try {
-      geometry = typeof raw === 'string' ? JSON.parse(raw) : wkbToGeoJson(toBytes(raw));
-    } catch {
-      unreadable += 1;
-      continue;
-    }
-    const { [geometryColumn]: _drop, ...properties } = record;
-    features.push({ type: 'Feature', geometry, properties: plain(properties) });
-  }
+  const { features, unreadable } = featuresFromParquetRows(rows.slice(0, FEATURE_CEILING) as Record<string, unknown>[]);
   const result = capped(features, rows.length > FEATURE_CEILING ? rows.length : undefined);
   if (unreadable) result.note = `${unreadable} rows had geometry this client could not decode.`;
   return result;
@@ -119,106 +107,5 @@ async function okFetch(url: string): Promise<Response> {
   return response;
 }
 
-const isBinary = (value: unknown): boolean => value instanceof Uint8Array || value instanceof ArrayBuffer;
-
-function toBytes(value: unknown): Uint8Array {
-  if (value instanceof Uint8Array) return value;
-  if (value instanceof ArrayBuffer) return new Uint8Array(value);
-  if (Array.isArray(value)) return Uint8Array.from(value as number[]);
-  throw new Error('geometry column is not binary');
-}
-
-/** Parquet values that JSON.stringify would choke on (BigInt, Date, bytes). */
-function plain(properties: Record<string, unknown>): Record<string, unknown> {
-  const out: Record<string, unknown> = {};
-  for (const [key, value] of Object.entries(properties)) {
-    if (typeof value === 'bigint') out[key] = Number(value);
-    else if (value instanceof Date) out[key] = value.toISOString();
-    else if (value instanceof Uint8Array || value instanceof ArrayBuffer) continue;
-    else out[key] = value;
-  }
-  return out;
-}
-
-// --- WKB -----------------------------------------------------------------
-
-const GEOMETRY_NAMES: Record<number, string> = {
-  1: 'Point',
-  2: 'LineString',
-  3: 'Polygon',
-  4: 'MultiPoint',
-  5: 'MultiLineString',
-  6: 'MultiPolygon',
-  7: 'GeometryCollection',
-};
-
-/** A full 2D/3D WKB and EWKB decoder, for all seven geometry types. */
-export function wkbToGeoJson(bytes: Uint8Array): Record<string, unknown> {
-  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-  const cursor = { at: 0 };
-  return readGeometry(view, cursor);
-}
-
-function readGeometry(view: DataView, cursor: { at: number }): Record<string, unknown> {
-  const little = view.getUint8(cursor.at) === 1;
-  cursor.at += 1;
-  const raw = view.getUint32(cursor.at, little);
-  cursor.at += 4;
-  // ISO WKB puts dimensionality in the thousands; EWKB uses high bit flags.
-  const hasZ = raw >= 1000 || (raw & 0x80000000) !== 0;
-  const hasM = (raw >= 2000 && raw < 3000) || raw >= 3000 || (raw & 0x40000000) !== 0;
-  const hasSrid = (raw & 0x20000000) !== 0;
-  if (hasSrid) cursor.at += 4;
-  const type = (raw & 0x0fffffff) % 1000;
-  const dims = 2 + (hasZ ? 1 : 0) + (hasM ? 1 : 0);
-
-  const point = (): number[] => {
-    const out: number[] = [];
-    for (let i = 0; i < dims; i++) {
-      out.push(view.getFloat64(cursor.at, little));
-      cursor.at += 8;
-    }
-    // GeoJSON carries x, y and optionally z; m has no place.
-    return hasZ ? out.slice(0, 3) : out.slice(0, 2);
-  };
-  const count = (): number => {
-    const n = view.getUint32(cursor.at, little);
-    cursor.at += 4;
-    return n;
-  };
-  const ring = (): number[][] => {
-    const n = count();
-    const out: number[][] = [];
-    for (let i = 0; i < n; i++) out.push(point());
-    return out;
-  };
-
-  switch (type) {
-    case 1:
-      return { type: 'Point', coordinates: point() };
-    case 2:
-      return { type: 'LineString', coordinates: ring() };
-    case 3: {
-      const n = count();
-      const rings: number[][][] = [];
-      for (let i = 0; i < n; i++) rings.push(ring());
-      return { type: 'Polygon', coordinates: rings };
-    }
-    case 4:
-    case 5:
-    case 6: {
-      const n = count();
-      const parts: unknown[] = [];
-      for (let i = 0; i < n; i++) parts.push((readGeometry(view, cursor) as { coordinates: unknown }).coordinates);
-      return { type: GEOMETRY_NAMES[type] as string, coordinates: parts };
-    }
-    case 7: {
-      const n = count();
-      const geometries: unknown[] = [];
-      for (let i = 0; i < n; i++) geometries.push(readGeometry(view, cursor));
-      return { type: 'GeometryCollection', geometries };
-    }
-    default:
-      throw new Error(`unsupported WKB geometry type ${type}`);
-  }
-}
+// The WKB decoder and row conversion live in @cng-map-remix/map-doc
+// (`geoparquet.ts`), where node tests can reach them.
