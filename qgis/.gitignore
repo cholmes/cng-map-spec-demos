@@ -11,3 +11,6 @@ coverage.xml
 # Builds
 /dist/
 *.zip
+
+# macOS
+.DS_Store

@@ -121,7 +121,7 @@ style layer itself:
 | `line` with constant paint | simple line, `line-dasharray` as a custom dash |
 | `fill` with constant paint | simple fill with its outline |
 | `["match", ["get", p], …]` on the colour | categorised renderer, the match default as the fallback class |
-| `["step", ["get", p], …]` on the colour | graduated renderer (the input may be wrapped in `to-number`) |
+| `["step", ["get", p], …]` on the colour | graduated renderer (the input may be wrapped in `to-number` or `coalesce`) |
 | `["interpolate", …]` | the first output, with a note |
 | any other expression | a constant, with a note |
 | `filter` (`==`, `!=`, `<`, `>`, `<=`, `>=`, `in`, `has`, `all`, `any`, `!`) | the layer's subset string |
@@ -137,6 +137,13 @@ says what the colour is, so the plugin writes the QGIS expression itself —
 `color_mix_rgb` between the stops for an `interpolate`, a `CASE` for a `step`
 or a `match` — and replaces whatever the converter left. A non-linear
 interpolation is drawn linearly, and the report says so.
+
+The property is read through the casts and the `coalesce` a document wraps
+its input in: `["step", ["coalesce", ["to-number", ["get", p]], 0], …]` keys
+on `p`. A `coalesce` also says what a feature missing the property reads as,
+which the plugin's own expression supplies; a QGIS renderer classes the
+property itself and has nowhere to put it, so there the report says such a
+feature falls in no class and is not drawn.
 
 **A referenced stylesheet stays referenced.** When a layer carries
 `style.href`, the export writes the href back and the converted symbology as

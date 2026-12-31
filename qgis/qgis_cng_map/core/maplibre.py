@@ -13,6 +13,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from qgis_cng_map.core.hrefs import absolute_href
+from qgis_cng_map.core.tiles import TileSet
 
 PMTILES_SCHEME = "pmtiles://"
 
@@ -117,6 +118,22 @@ def _whole(value: object) -> int | None:
     if isinstance(value, bool) or not isinstance(value, int | float):
         return None
     return int(value)
+
+
+def zoom_range(source: StyleSource, tiles: TileSet | None = None) -> tuple[int | None, int | None]:
+    """Return the zoom range a style source serves, its own declaration winning.
+
+    A MapLibre source's ``minzoom``/``maxzoom`` override the TileJSON it
+    points at; where it declares neither, the TileJSON's range is the one the
+    archive actually holds. Dropping that range leaves a client claiming a
+    depth the tiles do not go to, which is what the layer then asks for.
+    """
+    if tiles is None:
+        return source.minzoom, source.maxzoom
+    return (
+        source.minzoom if source.minzoom is not None else tiles.minzoom,
+        source.maxzoom if source.maxzoom is not None else tiles.maxzoom,
+    )
 
 
 def style_layers(style: dict[str, Any]) -> list[dict[str, Any]]:
