@@ -34,6 +34,7 @@ declare module '@cngeo/spec' {
   export function validateLayerSpec(spec: unknown): LayerSpec;
   export function layerSlug(id: string): string;
   export class CngError extends Error {
+    constructor(message: string, code?: string, options?: { cause?: unknown; context?: Record<string, unknown>; retryable?: boolean });
     code: string;
     context?: Record<string, unknown>;
   }
@@ -104,6 +105,11 @@ declare module '@cngeo/maplibre' {
     destroy(): void;
   }
   export function registerLayerRenderer(kind: string, factory: (ctx: RendererContext) => LayerRenderer): void;
+
+  /** Teach the deck module set the UTM and other projections a COG may be in. */
+  export function registerKnownProjections(deck: Record<string, unknown>): void;
+  /** The GeoTIFF decode pool this page can run, or undefined where a worker cannot start. */
+  export function decodePoolFor(deck: Record<string, unknown>): Promise<unknown>;
 
   export function planStyle(input: { slug: string; styleJson: unknown; styleUrl: string }): {
     sources: Record<string, object>;
