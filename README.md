@@ -121,12 +121,22 @@ style layer itself:
 | `line` with constant paint | simple line, `line-dasharray` as a custom dash |
 | `fill` with constant paint | simple fill with its outline |
 | `["match", ["get", p], …]` on the colour | categorised renderer, the match default as the fallback class |
-| `["step", ["get", p], …]` on the colour | graduated renderer |
+| `["step", ["get", p], …]` on the colour | graduated renderer (the input may be wrapped in `to-number`) |
 | `["interpolate", …]` | the first output, with a note |
 | any other expression | a constant, with a note |
 | `filter` (`==`, `!=`, `<`, `>`, `<=`, `>=`, `in`, `has`, `all`, `any`, `!`) | the layer's subset string |
 | `text-field` | simple labelling on that field |
 | the other style layers | dropped, each named in the report |
+
+**A colour read from a feature property is written by the plugin, not by
+QGIS.** `QgsMapBoxGlStyleConverter` cannot drive one: an `interpolate` over a
+property leaves a transparent symbol with no data-defined colour, and a
+`step` or `match` over one leaves a `CASE` whose colour literals are empty.
+Either way the vector tile layer draws nothing, with no warning. The document
+says what the colour is, so the plugin writes the QGIS expression itself —
+`color_mix_rgb` between the stops for an `interpolate`, a `CASE` for a `step`
+or a `match` — and replaces whatever the converter left. A non-linear
+interpolation is drawn linearly, and the report says so.
 
 **A referenced stylesheet stays referenced.** When a layer carries
 `style.href`, the export writes the href back and the converted symbology as

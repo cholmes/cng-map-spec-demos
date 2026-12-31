@@ -14,12 +14,16 @@ from qgis.core import (
     QgsMapBoxGlStyleConversionContext,
     QgsMapBoxGlStyleConverter,
     QgsMapLayer,
+    QgsProperty,
+    QgsSymbolLayer,
     QgsVectorTileLayer,
 )
 
+from qgis_cng_map.core import style as styling
 from qgis_cng_map.core.document import Source
 from qgis_cng_map.core.maplibre import PMTILES_SCHEME, StyleSource, split
 from qgis_cng_map.core.tiles import from_tilejson
+from qgis_cng_map.qgis_io import symbology
 from qgis_cng_map.qgis_io.layers import Built, LayerError, tile_uri
 from qgis_cng_map.qgis_io.network import FetchError, fetch_json
 
@@ -119,13 +123,82 @@ def apply_style(layer: QgsVectorTileLayer, style: dict[str, Any]) -> list[str]:
     context = QgsMapBoxGlStyleConversionContext()
     converter.convert(style, context)
     renderer = converter.renderer()
-    if renderer is not None:
-        layer.setRenderer(renderer)
-        layer.setLabeling(converter.labeling())
     notes = [str(warning) for warning in context.warnings()]
     if converter.errorMessage():
         notes.append(str(converter.errorMessage()))
-    return notes[:5]
+    notes = notes[:5]
+    if renderer is not None:
+        notes.extend(repair_data_colours(renderer, style.get("layers")))
+        layer.setRenderer(renderer)
+        layer.setLabeling(converter.labeling())
+    return notes
+
+
+def repair_data_colours(renderer: Any, style_layers: object) -> list[str]:
+    """Write the per-feature colours QGIS's own converter cannot drive.
+
+    ``QgsMapBoxGlStyleConverter`` turns a colour read from a feature property
+    into nothing usable: an ``interpolate`` leaves a transparent symbol with no
+    data-defined colour, and a ``step`` leaves a ``CASE`` whose colour literals
+    are empty. Both draw an invisible layer. The document says what the colour
+    is, so the plugin writes the QGIS expression itself and replaces whatever
+    the converter left on the colour properties.
+    """
+    if not isinstance(style_layers, list) or not hasattr(renderer, "styles"):
+        return []
+    wanted = {
+        str(entry["id"]): entry
+        for entry in style_layers
+        if isinstance(entry, dict) and isinstance(entry.get("id"), str)
+    }
+    styles = list(renderer.styles())
+    notes: list[str] = []
+    repaired = False
+    for style in styles:
+        entry = wanted.get(style.styleName())
+        if entry is None:
+            continue
+        kind = str(entry.get("type"))
+        key = styling.COLOUR_KEYS.get(kind)
+        paint = entry.get("paint")
+        if key is None or not isinstance(paint, dict):
+            continue
+        driven = styling.colour_expression(paint.get(key))
+        symbol = style.symbol()
+        if driven is None or symbol is None:
+            continue
+        _drive_colour(symbol, kind, driven)
+        style.setSymbol(symbol.clone())
+        repaired = True
+        notes.append(
+            f"{style.styleName()}: QGIS's MapBox GL converter cannot draw a {key} read from "
+            f"{driven.attribute!r}, so the plugin wrote the QGIS expression itself"
+            + (f" ({driven.note})" if driven.note else "")
+            + "."
+        )
+    if repaired:
+        renderer.setStyles(styles)
+    return notes
+
+
+def _drive_colour(symbol: Any, kind: str, driven: styling.DataColour) -> None:
+    """Put one colour expression on every symbol layer of a symbol."""
+    natural = (
+        QgsSymbolLayer.Property.StrokeColor if kind == "line" else QgsSymbolLayer.Property.FillColor
+    )
+    for sub in symbol.symbolLayers():
+        properties = sub.dataDefinedProperties()
+        keys = {natural} | {
+            key
+            for key in (QgsSymbolLayer.Property.FillColor, QgsSymbolLayer.Property.StrokeColor)
+            if key in properties.propertyKeys()
+        }
+        for key in keys:
+            sub.setDataDefinedProperty(key, QgsProperty.fromExpression(driven.expression))
+        # The converter left the symbol's own colour transparent, which is
+        # what the legend swatch and a feature the expression returns nothing
+        # for both fall back to. The first stop is a truer stand-in.
+        sub.setColor(symbology.colour(driven.base))
 
 
 def fallback(title: str = "OpenStreetMap") -> Built:
