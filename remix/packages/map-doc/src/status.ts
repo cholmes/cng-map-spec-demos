@@ -86,7 +86,9 @@ function hostOf(href: string): string {
 export function groupHolder(plan: RenderPlan, layerId: string): PlanEntry | undefined {
   const entry = plan.entries.find((e) => e.layer.id === layerId);
   const group = entry?.group;
-  if (!group) return undefined;
+  // Only an exclusive group takes a member's slot; a hidden layer in an
+  // independent group is plain `hidden`.
+  if (group?.visibility_mode !== 'exclusive') return undefined;
   return plan.entries.find((e) => e.group?.id === group.id && e.visible);
 }
 

@@ -1,7 +1,20 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
-import { absolutizeMap, chooseDelivery, deliveries, layerAsDelivered, unresolvedReferences, validateMapDocument, withAlternate, wmtsTileTemplate } from '../src/index.ts';
+import {
+  absolutizeMap,
+  chooseDelivery,
+  deliveries,
+  deliveryAfter,
+  deliveryOrder,
+  isDegradingPurpose,
+  layerAsDelivered,
+  unresolvedReferences,
+  validateMapDocument,
+  withAlternate,
+  withDelivery,
+  wmtsTileTemplate,
+} from '../src/index.ts';
 import type { Layer, MapDocument, Source } from '../src/index.ts';
 
 const SPEC_REPO = '/Users/cholmes/repos/cng-map-spec';
@@ -217,4 +230,80 @@ test('a template\'s other placeholders come from the source\'s own fields', () =
     template: 'https://x/{layer}/{style}/{Time}/{TileMatrixSet}/{TileMatrix}/{TileRow}/{TileCol}.{format}',
   } as Source);
   assert.equal(built, 'https://x/ortho/grey/2026-12-30/GoogleMapsCompatible/{z}/{y}/{x}.jpg');
+});
+
+// Failover: "a client MAY fall back to a later delivery when the chosen one
+// fails to load."
+
+const rendered: Source = { type: 'xyz', href: 'https://tiles.example.com/rendered/{z}/{x}/{y}.png', format: 'png', purpose: 'rendered' };
+const parquet: Source = { type: 'geoparquet', href: 'https://data.example.com/places.parquet', purpose: 'fallback' };
+
+test('deliveryOrder puts every drawable delivery in the order to try them, degrading ones last', () => {
+  const source = withAlternate(withAlternate(archive, tiles), rendered);
+  const order = deliveryOrder(source);
+  assert.deepEqual(
+    order.map((d) => d.source.type),
+    ['tilejson', 'pmtiles', 'xyz'],
+  );
+  assert.equal(order[0]?.canonical, false);
+  assert.equal(order[2]?.degrading, true);
+  // The head of the order is what chooseDelivery answers.
+  assert.equal(chooseDelivery(source)?.source.type, 'tilejson');
+});
+
+test('deliveryOrder leaves out what the client cannot draw', () => {
+  const source = withAlternate(withAlternate(archive, tiles), rendered);
+  const order = deliveryOrder(source, (candidate) => candidate.type !== 'tilejson');
+  assert.deepEqual(
+    order.map((d) => d.source.type),
+    ['pmtiles', 'xyz'],
+  );
+});
+
+test('equal type preferences keep the author\'s order', () => {
+  const second: Source = { type: 'tilejson', href: 'https://mirror.example.com/places/tilejson.json' };
+  const source = withAlternate(withAlternate(tiles, second), { ...tiles, href: 'https://third.example.com/tilejson.json' });
+  assert.deepEqual(
+    deliveryOrder(source).map((d) => d.source.href),
+    [tiles.href, second.href, 'https://third.example.com/tilejson.json'],
+  );
+});
+
+test('deliveryAfter hands a failed delivery on to the next one, saying the earlier one failed', () => {
+  const source = withAlternate(withAlternate(archive, tiles), rendered);
+  const first = chooseDelivery(source) as NonNullable<ReturnType<typeof chooseDelivery>>;
+  const second = deliveryAfter(source, first);
+  assert.equal(second?.source.type, 'pmtiles');
+  assert.match(second?.reason ?? '', /because the tilejson delivery before it failed to load/);
+  const third = deliveryAfter(source, second as NonNullable<typeof second>);
+  assert.equal(third?.source.type, 'xyz');
+  assert.equal(third?.purpose, 'rendered');
+  assert.equal(third?.degrading, true);
+});
+
+test('the last delivery has nothing to fail over to', () => {
+  const source = withAlternate(archive, tiles);
+  const last = deliveryAfter(source, chooseDelivery(source) as NonNullable<ReturnType<typeof chooseDelivery>>);
+  assert.equal(deliveryAfter(source, last as NonNullable<typeof last>), undefined);
+  assert.equal(deliveryAfter(archive, chooseDelivery(archive) as NonNullable<ReturnType<typeof chooseDelivery>>), undefined);
+});
+
+test('failover reaches a degrading delivery only after the readable ones are spent', () => {
+  const source = withAlternate(archive, parquet);
+  const first = chooseDelivery(source) as NonNullable<ReturnType<typeof chooseDelivery>>;
+  assert.equal(first.canonical, true);
+  const next = deliveryAfter(source, first);
+  assert.equal(next?.source.type, 'geoparquet');
+  assert.equal(next?.purpose, 'fallback');
+  // The purpose is what the client reports: approximated, naming it.
+  assert.equal(isDegradingPurpose(next?.purpose), true);
+});
+
+test('withDelivery swaps the source in and leaves the canonical layer alone', () => {
+  const layer = layerWith(withAlternate(archive, tiles));
+  const canonical = deliveryOrder(layer.source).find((d) => d.canonical) as NonNullable<ReturnType<typeof chooseDelivery>>;
+  assert.equal(withDelivery(layer, canonical), layer);
+  const swapped = withDelivery(layer, chooseDelivery(layer.source) as NonNullable<ReturnType<typeof chooseDelivery>>);
+  assert.equal(swapped.source.href, tiles.href);
+  assert.equal(swapped.source.alternates, undefined);
 });

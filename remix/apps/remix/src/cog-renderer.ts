@@ -24,19 +24,36 @@
 // as the file asks for them). When this repo moves to a @cngeo/maplibre that
 // ships it, this file collapses to the parameter plumbing.
 //
+// FLOATING-POINT FILES. deck.gl-raster goes further than drawing them dark: it
+// refuses them. `inferRenderPipeline` reads the file's `SampleFormat` and
+// handles the unsigned case only —
+//
+//   Inferring render pipeline for non-unsigned integers not yet supported.
+//   Found SampleFormat: 3
+//
+// — which it throws while OPENING the source, so the layer never draws at all.
+// SampleFormat 3 is IEEE float, and a Float32 band is the ordinary shape of a
+// population count, an index or any other measured quantity: WorldPop's
+// children-per-cell raster in the hurricane-melissa sample is one, and it went
+// red where every other layer drew. The texture side of the library supports it
+// perfectly well (`1:float:32` maps to `r32float` in its own format table); only
+// the inference refuses. So this renderer builds that one pipeline itself —
+// texture, nodata test, greyscale expansion — and hands it to the layer as its
+// own `getTileData`/`renderTile`, which is the hook the library already has for
+// a file it cannot infer. Everything unsigned still goes through the library's
+// inference untouched.
+//
 // deck.gl's idiom is to describe layers again from state on every change; it
 // diffs them by `id` and props. So `deckLayers()` builds a new layer object
 // each time, with the SAME id and the SAME `source` string — a changed
 // `source` would reopen the file.
 
+import { cogFloatTextureFormat, MAX_NORMALIZED_BITS, SAMPLE_FORMAT, shaderRescale, type CogSampleLayout } from '@cng-map-remix/map-doc';
 import { CngError } from '@cngeo/spec';
 import { decodePoolFor, registerKnownProjections, type LayerRenderer, type RendererContext } from '@cngeo/maplibre';
 
 /** The percentiles an auto-measured stretch clips to. */
 export const STRETCH_PERCENTILES = Object.freeze([2, 98]) as readonly [number, number];
-
-/** Above this many bits a sample, the texture is not a normalized one and this renderer leaves the file alone. */
-const MAX_STRETCH_BITS = 16;
 
 /** At least this share of the sampled pixels must carry data for a measurement to mean anything. */
 const MIN_VALID_FRACTION = 0.01;
@@ -53,26 +70,42 @@ export interface CogSpecSource {
 }
 
 /**
- * A display range in the file's own digital numbers, as the fraction of a
- * `*unorm` texture's range the shader actually sees: an N-bit unsigned sample
- * reaches the fragment shader as `value / (2**N - 1)`.
+ * One opened file's pixel description, read off the TIFF tags.
  *
- * @returns null for a range or a bit depth this cannot express.
+ * `bitsPerSample` and `sampleFormat` come back as TYPED arrays, not plain ones
+ * (`Array.isArray` is false for a `Uint16Array`), so they are read by index
+ * off whatever array-like they are.
  */
-export function normalizedRescale(range: readonly number[] | null | undefined, bits: number): [number, number] | null {
-  if (!Array.isArray(range) || range.length !== 2) return null;
-  const [min, max] = range as [number, number];
-  if (![min, max].every((n) => typeof n === 'number' && Number.isFinite(n)) || !(max > min)) return null;
-  if (!Number.isFinite(bits) || bits < 1 || bits > MAX_STRETCH_BITS) return null;
-  const full = 2 ** bits - 1;
-  return [min / full, max / full];
+export function sampleLayout(tags: Record<string, unknown> | undefined): CogSampleLayout {
+  const first = (key: string): number => Number((tags?.[key] as ArrayLike<number> | undefined)?.[0]);
+  return {
+    sampleFormat: first('sampleFormat'),
+    bitsPerSample: first('bitsPerSample'),
+    samplesPerPixel: Number(tags?.['samplesPerPixel']),
+  };
 }
 
 export interface DecodedArray {
-  data: ArrayLike<number>;
+  /** Pixel-interleaved: every band of a pixel, one pixel after another. */
+  data?: ArrayLike<number>;
+  /** Band-separate: one array a band (LERC, and any decoder that keeps bands apart). */
+  bands?: ArrayLike<number>[];
   width?: number;
   height?: number;
   layout?: string;
+  /** The tile's own validity mask, when the file carries one. */
+  mask?: ArrayLike<number> | null;
+}
+
+/**
+ * Band 0's samples. `band-separate` keeps each band in its own array, so band 0
+ * is `bands[0]`; `pixel-interleaved` keeps them in one, where band 0 is every
+ * `samplesPerPixel`-th value.
+ */
+export function bandZero(array: DecodedArray | undefined | null): ArrayLike<number> | undefined {
+  if (!array) return undefined;
+  if (array.layout === 'band-separate') return array.bands?.[0] ?? array.data;
+  return array.data;
 }
 
 /**
@@ -90,15 +123,15 @@ export function stretchFromArray(
   array: DecodedArray | undefined | null,
   options: { nodata?: number | null; samplesPerPixel?: number; low?: number; high?: number } = {},
 ): { range: [number, number]; valid: number; sampled: number } | null {
-  const data = array?.data;
+  const data = bandZero(array);
   const length = data?.length;
   if (!length) return null;
   const samples = Number.isFinite(options.samplesPerPixel) && (options.samplesPerPixel as number) > 0 ? Math.trunc(options.samplesPerPixel as number) : 1;
-  // Band-separate: band 0 is the first width*height values, one after another.
-  // Pixel-interleaved: every `samples`-th value from the start.
+  // Band-separate: `bandZero` already narrowed it to band 0's own array.
+  // Pixel-interleaved: band 0 is every `samples`-th value from the start.
   const separate = array?.layout === 'band-separate';
   const stride = separate ? 1 : samples;
-  const end = separate ? Math.min(length, (array?.width ?? 0) * (array?.height ?? 0) || length) : length;
+  const end = length;
   const nodata = typeof options.nodata === 'number' && Number.isFinite(options.nodata) ? options.nodata : null;
   const values: number[] = [];
   let sampled = 0;
@@ -127,15 +160,112 @@ export function cogSupportsStretch(deck: DeckModules | null | undefined): boolea
   return Boolean(gpuModules?.['LinearRescale']) && typeof COGLayer?.prototype?.['_renderTileCallback'] === 'function';
 }
 
+/** The gpu modules the hand-built float pipeline needs, or null without them. */
+function floatModules(deck: DeckModules): { createTexture: unknown; filterNoData?: unknown; mask?: unknown; blackIsZero: unknown; whiteIsZero?: unknown } | null {
+  const gpu = deck['gpuModules'] as Record<string, unknown> | undefined;
+  const createTexture = gpu?.['CreateTexture'];
+  const blackIsZero = gpu?.['BlackIsZero'];
+  if (!createTexture || !blackIsZero) return null;
+  return {
+    createTexture,
+    blackIsZero,
+    ...(gpu?.['FilterNoDataVal'] ? { filterNoData: gpu['FilterNoDataVal'] } : {}),
+    ...(gpu?.['MaskTexture'] ? { mask: gpu['MaskTexture'] } : {}),
+    ...(gpu?.['WhiteIsZero'] ? { whiteIsZero: gpu['WhiteIsZero'] } : {}),
+  };
+}
+
+interface Device {
+  createTexture: (options: Record<string, unknown>) => unknown;
+  features?: { has?: (name: string) => boolean };
+  isTextureFormatFilterable?: (format: string) => boolean;
+}
+
+interface FetchableImage {
+  fetchTile: (x: number, y: number, options: Record<string, unknown>) => Promise<{ array?: DecodedArray }>;
+}
+
+/** What `_sourceState` hands back: the layer's own tile reader and pipeline. */
+interface SourcePipeline {
+  defaultGetTileData: (image: FetchableImage, context: { device: Device; x: number; y: number; signal?: unknown; pool?: unknown }) => Promise<unknown>;
+  defaultRenderTile: (tile: { texture?: unknown; mask?: unknown }) => { renderPipeline: unknown[] };
+  destroyDefaultPipeline: undefined;
+}
+
 /**
- * `COGLayer` with one extra prop, `cngRescale`: a `[min, max]` pair in
- * normalized texture units clamped onto the colour after every stage
- * deck.gl-raster inferred for the file.
+ * The pipeline deck.gl-raster would have inferred for ONE FLOAT BAND, had its
+ * inference covered anything but unsigned samples: sample the texture, discard
+ * nodata, apply the file's own mask, expand the one band to grey. The stretch
+ * is NOT in here — `_renderTileCallback` appends `LinearRescale` to whatever
+ * pipeline it is given, and a float band needs it exactly as much as a deep
+ * unsigned one does.
  *
- * `_renderTileCallback` is private to deck.gl-raster 0.10. If a later version
- * renames it, this returns the plain `COGLayer` and the file draws as it does
- * today (dark) — it does not throw. `cogSupportsStretch()` is the probe that
- * notices, so the renderer can say so on the layer instead.
+ * NEAREST sampling whenever a nodata value is in play. A linear filter blends
+ * nodata into its neighbours, and a float nodata is a sentinel like -99999
+ * rather than a number near the data: one blended pixel at the edge of the
+ * valid area lands tens of thousands of units away from everything around it.
+ * (The library's unsigned path can afford linear there, because it normalizes
+ * nodata into the same 0–1 range as the data.)
+ *
+ * @returns null for a file this does not cover, so the caller rethrows the
+ *   library's own error and the layer fails over to an alternate delivery.
+ */
+export function floatSourcePipeline(deck: DeckModules, tags: Record<string, unknown> | undefined, device: Device, declaredNodata?: number | null): SourcePipeline | null {
+  const modules = floatModules(deck);
+  if (!modules) return null;
+  const format = cogFloatTextureFormat(sampleLayout(tags));
+  if (!format) return null;
+
+  const tagged = tags?.['nodata'];
+  const nodata = typeof tagged === 'number' && Number.isFinite(tagged) ? tagged : typeof declaredNodata === 'number' && Number.isFinite(declaredNodata) ? declaredNodata : null;
+  const filterable = format === 'r32float' ? Boolean(device.features?.has?.('float32-filterable')) : Boolean(device.isTextureFormatFilterable?.(format));
+  const nearest = { magFilter: 'nearest', minFilter: 'nearest' };
+  const sampler = nodata === null && filterable ? { magFilter: 'linear', minFilter: 'linear' } : nearest;
+  // MinIsWhite (0) is the one photometric that inverts a greyscale band.
+  const grey = Number(tags?.['photometric']) === 0 && modules.whiteIsZero ? modules.whiteIsZero : modules.blackIsZero;
+
+  return {
+    defaultGetTileData: async (image, { device: tileDevice, x, y, signal, pool }) => {
+      const { array } = await image.fetchTile(x, y, { boundless: false, ...(pool ? { pool } : {}), ...(signal ? { signal } : {}) });
+      const data = bandZero(array);
+      if (!data) throw new Error('The decoder returned a tile with no samples.');
+      const width = array?.width ?? 0;
+      const height = array?.height ?? 0;
+      const texture = tileDevice.createTexture({ data, format, width, height, sampler });
+      let byteLength = (data as { byteLength?: number }).byteLength ?? 0;
+      let mask: unknown;
+      if (array?.mask) {
+        mask = tileDevice.createTexture({ data: array.mask, format: 'r8unorm', width, height, sampler: nearest });
+        byteLength += (array.mask as { byteLength?: number }).byteLength ?? 0;
+      }
+      return { texture, mask, byteLength, width, height };
+    },
+    defaultRenderTile: (tile) => ({
+      renderPipeline: [
+        { module: modules.createTexture, props: { textureName: tile.texture } },
+        ...(nodata !== null && modules.filterNoData ? [{ module: modules.filterNoData, props: { value: nodata } }] : []),
+        ...(tile.mask && modules.mask ? [{ module: modules.mask, props: { maskTexture: tile.mask } }] : []),
+        { module: grey },
+      ],
+    }),
+    destroyDefaultPipeline: undefined,
+  };
+}
+
+/**
+ * `COGLayer` with two extra props: `cngRescale`, a `[min, max]` pair clamped
+ * onto the colour after every stage deck.gl-raster inferred for the file, and
+ * `cngNodata`, the document's own no-data value for a file whose tags carry
+ * none.
+ *
+ * It also catches the one thing the library refuses outright — a file whose
+ * samples are not unsigned — and substitutes the float pipeline above.
+ *
+ * `_renderTileCallback` and `_sourceState` are private to deck.gl-raster 0.10.
+ * If a later version renames `_renderTileCallback`, this returns the plain
+ * `COGLayer` and the file draws as it does today (dark) — it does not throw.
+ * `cogSupportsStretch()` is the probe that notices, so the renderer can say so
+ * on the layer instead.
  */
 export function rescalingCogLayer(deck: DeckModules): unknown {
   const COGLayer = deck['COGLayer'] as (new (props: Record<string, unknown>) => unknown) & {
@@ -150,7 +280,30 @@ export function rescalingCogLayer(deck: DeckModules): unknown {
   const Base = COGLayer as unknown as { new (props: Record<string, unknown>): unknown; prototype: Record<string, unknown>; defaultProps: Record<string, unknown> };
   class CngRescaledCOGLayer extends (Base as unknown as { new (props: Record<string, unknown>): Record<string, unknown> }) {
     static layerName = 'CngRescaledCOGLayer';
-    static defaultProps = { ...Base.defaultProps, cngRescale: { type: 'array', value: null, compare: true, optional: true } };
+    static defaultProps = {
+      ...Base.defaultProps,
+      cngRescale: { type: 'array', value: null, compare: true, optional: true },
+      cngNodata: { type: 'number', value: null, optional: true },
+    };
+
+    /**
+     * The library reads the opened file's tags here and throws for any
+     * `SampleFormat` but unsigned. Its own bookkeeping (destroying the previous
+     * pipeline) has already run by then, so a float file can simply be given a
+     * pipeline of its own; anything else rethrows and the layer fails as before
+     * — which is what hands it on to the next delivery.
+     */
+    _sourceState(source: { geotiff?: { cachedPrimaryImageTags?: Record<string, unknown> } }): unknown {
+      try {
+        return (super._sourceState as (s: unknown) => unknown)(source);
+      } catch (cause) {
+        const device = (this['context'] as { device?: Device } | undefined)?.device;
+        if (!device) throw cause;
+        const own = floatSourcePipeline(deck, source?.geotiff?.cachedPrimaryImageTags, device, (this['props'] as { cngNodata?: number | null }).cngNodata);
+        if (!own) throw cause;
+        return own;
+      }
+    }
 
     _renderTileCallback(): unknown {
       const base = (super._renderTileCallback as () => unknown)();
@@ -177,7 +330,7 @@ export function cogRenderer(ctx: RendererContext): LayerRenderer {
   const url = source.url;
   let Layer: (new (props: Record<string, unknown>) => object) | null = null;
   let pool: object | undefined;
-  /** The stretch in normalized texture units, once it is known. */
+  /** The stretch as the shader sees it (normalized for unsigned, raw for float), once it is known. */
   let rescale: [number, number] | null = null;
   /** The file is opened once; so is this. */
   let examined = false;
@@ -204,21 +357,26 @@ export function cogRenderer(ctx: RendererContext): LayerRenderer {
     examined = true;
     const geotiff = opened?.geotiff as { cachedPrimaryImageTags?: Record<string, unknown>; overviews?: unknown[] } | undefined;
     const tags = geotiff?.cachedPrimaryImageTags;
-    // `bitsPerSample` is read off the TIFF as a TYPED array, not a plain one
-    // (`Array.isArray` is false for a Uint16Array). Read it by index, and
-    // accept whatever array-like it is.
-    const bits = Number((tags?.['bitsPerSample'] as ArrayLike<number> | undefined)?.[0]);
-    if (!Number.isFinite(bits) || bits <= 8) return; // 8-bit: deck.gl's inference is right
-    if (bits > MAX_STRETCH_BITS) {
-      report(`This image has ${bits}-bit samples, which this client cannot stretch; it may draw very dark.`);
-      return;
+    const layout = sampleLayout(tags);
+    const bits = layout.bitsPerSample as number;
+    // A float band is drawn by the pipeline this file builds itself, and that
+    // pipeline has nothing but the stretch to turn measured values into colour:
+    // its bit depth never decides anything, and 8-bit float is not a thing.
+    const float = layout.sampleFormat === SAMPLE_FORMAT.float;
+    const samples = float ? 'floating-point' : `${bits}-bit`;
+    if (!float) {
+      if (!Number.isFinite(bits) || bits <= 8) return; // 8-bit: deck.gl's inference is right
+      if (bits > MAX_NORMALIZED_BITS) {
+        report(`This image has ${samples} samples, which this client cannot stretch; it may draw very dark.`);
+        return;
+      }
     }
     if (!canStretch) {
-      report(`This image has ${bits}-bit samples and needs a display range, which this build of deck.gl-raster cannot apply; it may draw very dark.`);
+      report(`This image has ${samples} samples and needs a display range, which this build of deck.gl-raster cannot apply; it may draw very dark.`);
       return;
     }
     if (source.rescale) {
-      const normalized = normalizedRescale(source.rescale, bits);
+      const normalized = shaderRescale(source.rescale, layout);
       if (normalized) {
         rescale = normalized;
         // Drawn exactly as the document asks: nothing to report but the
@@ -231,14 +389,14 @@ export function cogRenderer(ctx: RendererContext): LayerRenderer {
     try {
       const measured = await measure(geotiff, tags);
       if (!measured) {
-        report(`This image has ${bits}-bit samples and declares no display range, and none could be measured from its overviews; it may draw very dark.`);
+        report(`This image has ${samples} samples and declares no display range, and none could be measured from its overviews; it may draw very dark.`);
         return;
       }
-      rescale = normalizedRescale(measured.range, bits);
+      rescale = shaderRescale(measured.range, layout);
       if (!rescale) return;
       report(
         `Shown at ${round(measured.range[0])}–${round(measured.range[1])} (${STRETCH_PERCENTILES[0]}nd–${STRETCH_PERCENTILES[1]}th percentile of ` +
-          `${measured.valid.toLocaleString('en-US')} pixels of its smallest overview): ${bits}-bit pixels have no display range of their own, ` +
+          `${measured.valid.toLocaleString('en-US')} pixels of its smallest overview): ${samples} pixels have no display range of their own, ` +
           `and this document declares none.`,
       );
       ctx.redraw();
@@ -308,6 +466,9 @@ export function cogRenderer(ctx: RendererContext): LayerRenderer {
           // null until the file has been looked at; a changed value is a
           // compared prop, so setting it redraws the tiles with the stretch.
           cngRescale: rescale,
+          // Only read when the file's own tags carry no nodata, and only by the
+          // float pipeline — the library reads the tag itself for everything else.
+          cngNodata: source.nodata ?? null,
           // The file is open and its tags are readable. deck.gl-raster calls
           // this once per opened source.
           onSourceLoad: (opened: { geotiff?: Record<string, unknown> } | undefined) => {

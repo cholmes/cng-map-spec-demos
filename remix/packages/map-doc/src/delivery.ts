@@ -24,6 +24,14 @@
 // When a degrading entry IS the only one left, the layer is reported
 // `approximated` naming the purpose — which is what `Delivery.purpose` carries
 // out to the status vocabulary.
+//
+// FAILOVER. Choosing is not the end of it: "a client MAY fall back to a later
+// delivery when the chosen one fails to load". So the two rules above produce
+// an ORDER, not just a winner — `deliveryOrder()` — and a delivery that dies
+// on the network hands over to the next one in it rather than leaving a dead
+// layer. One taken that way is reported the same as one taken by choice: a
+// degrading purpose is named, because the reader is still seeing less than the
+// document asks for.
 
 import type { Layer, Source, SourcePurpose, SourceType } from './types.ts';
 
@@ -104,30 +112,58 @@ export function deliveries(source: Source): Delivery[] {
  * nothing else is left; within either set the highest type preference wins,
  * ties going to the earlier entry so the author's order decides between equals.
  */
-export function chooseDelivery(source: Source, supports: (candidate: Source) => boolean = () => true): Delivery | undefined {
+export function deliveryOrder(source: Source, supports: (candidate: Source) => boolean = () => true): Delivery[] {
   const usable = deliveries(source).filter((d) => supports(d.source));
-  if (!usable.length) return undefined;
-  const preferred = usable.filter((d) => !d.degrading);
-  const pool = preferred.length ? preferred : usable;
-  let best = pool[0] as Delivery;
-  for (const candidate of pool.slice(1)) {
-    if ((PREFERENCE[candidate.source.type] ?? 0) > (PREFERENCE[best.source.type] ?? 0)) best = candidate;
-  }
-  if (best.canonical) return best;
+  // Sort is stable, so equal type preferences keep the author's order.
+  const ranked = (pool: Delivery[]): Delivery[] => [...pool].sort((a, b) => (PREFERENCE[b.source.type] ?? 0) - (PREFERENCE[a.source.type] ?? 0));
+  const order = [...ranked(usable.filter((d) => !d.degrading)), ...ranked(usable.filter((d) => d.degrading))];
+  return order.map((delivery) =>
+    delivery.canonical
+      ? delivery
+      : {
+          ...delivery,
+          reason: delivery.degrading
+            ? `served as ${delivery.source.type} (purpose "${delivery.purpose}") because this client cannot read the ${source.type} source`
+            : `served as ${delivery.source.type}${delivery.purpose === 'primary' ? '' : ` (purpose "${delivery.purpose}")`} rather than reading the ${source.type} source directly`,
+        },
+  );
+}
+
+export function chooseDelivery(source: Source, supports: (candidate: Source) => boolean = () => true): Delivery | undefined {
+  return deliveryOrder(source, supports)[0];
+}
+
+/**
+ * The delivery to try after one that FAILED TO LOAD — "a client MAY fall back
+ * to a later delivery when the chosen one fails to load".
+ *
+ * The reason says the earlier delivery failed rather than that this client
+ * cannot read it: the two are different facts, and only one of them is about
+ * the server.
+ */
+export function deliveryAfter(source: Source, failed: Delivery, supports: (candidate: Source) => boolean = () => true): Delivery | undefined {
+  const order = deliveryOrder(source, supports);
+  const at = order.findIndex((d) => d.position === failed.position);
+  const next = at < 0 ? undefined : order[at + 1];
+  if (!next) return undefined;
   return {
-    ...best,
-    reason: best.degrading
-      ? `served as ${best.source.type} (purpose "${best.purpose}") because this client cannot read the ${source.type} source`
-      : `served as ${best.source.type}${best.purpose === 'primary' ? '' : ` (purpose "${best.purpose}")`} rather than reading the ${source.type} source directly`,
+    ...next,
+    reason: `served as ${next.source.type}${next.purpose === 'primary' ? '' : ` (purpose "${next.purpose}")`} because the ${failed.source.type} delivery before it failed to load`,
   };
+}
+
+/** The layer as one named delivery will draw it: source replaced, alternates dropped. */
+export function withDelivery(layer: Layer, delivery: Delivery): Layer {
+  if (delivery.canonical) return layer;
+  const { alternates: _alternates, ...rest } = layer.source;
+  return { ...layer, source: { ...rest, ...delivery.source } as Source };
 }
 
 /** The layer as it will actually be drawn: source replaced by the delivery. */
 export function layerAsDelivered(layer: Layer, supports?: (candidate: Source) => boolean): { layer: Layer; delivery: Delivery | undefined } {
   const delivery = chooseDelivery(layer.source, supports);
-  if (!delivery || delivery.canonical) return { layer, delivery };
-  const { alternates: _alternates, ...rest } = layer.source;
-  return { layer: { ...layer, source: { ...rest, ...delivery.source } as Source }, delivery };
+  if (!delivery) return { layer, delivery };
+  return { layer: withDelivery(layer, delivery), delivery };
 }
 
 /**

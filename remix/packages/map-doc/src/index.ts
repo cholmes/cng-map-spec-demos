@@ -53,8 +53,8 @@ export { groupParentCycles } from './groups.ts';
 export { wmtsTileTemplate } from './wmts.ts';
 export { isWebMercatorQuadLike, ogcTilesTemplate } from './ogc-tiles.ts';
 
-export type { CogRenderParams } from './cog.ts';
-export { cogRenderParams } from './cog.ts';
+export type { CogRenderParams, CogSampleLayout } from './cog.ts';
+export { cogFloatTextureFormat, cogRenderParams, MAX_NORMALIZED_BITS, SAMPLE_FORMAT, shaderRescale } from './cog.ts';
 
 export type { Issue, ValidationResult } from './validate.ts';
 export { formatIssues, overlays, parseMapDocument, styleApplies, THUMBNAIL_WARN_BYTES, validateMapDocument } from './validate.ts';
@@ -86,7 +86,7 @@ export type { LayerOutcome, LayerState, LayerStateKind } from './status.ts';
 export { basemapCover, failureReason, groupHolder, layerState } from './status.ts';
 
 export type { Delivery } from './delivery.ts';
-export { chooseDelivery, deliveries, isDegradingPurpose, layerAsDelivered, withAlternate } from './delivery.ts';
+export { chooseDelivery, deliveries, deliveryAfter, deliveryOrder, isDegradingPurpose, layerAsDelivered, withAlternate, withDelivery } from './delivery.ts';
 
 export type { ThumbnailOptions } from './thumbnail.ts';
 export { canvasToThumbnail, extractDataThumbnail, isDataThumbnail, isSuspectThumbnail, THUMBNAIL_HEIGHT, THUMBNAIL_MAX_BYTES, THUMBNAIL_MIN_BYTES, THUMBNAIL_WIDTH, withoutDataThumbnail } from './thumbnail.ts';
