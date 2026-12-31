@@ -40,6 +40,19 @@ test('groupHolder names the visible member', () => {
   assert.equal(groupHolder(plan, 'agea')?.layer.id, 'osm');
 });
 
+test('a hidden layer in an independent group is plain hidden, not hidden-by-group', () => {
+  const independent = doc();
+  independent.groups = [{ id: 'imagery', title: 'Imagery' }];
+  independent.layers = [
+    { ...structuredClone(agea), group: 'imagery', visible: false },
+    { ...structuredClone(osm), visible: true, group: 'imagery' },
+  ];
+  const plan = buildRenderPlan(independent);
+  assert.equal(groupHolder(plan, 'agea'), undefined);
+  const entry = plan.entries.find((e) => e.layer.id === 'agea');
+  assert.equal(layerState(plan, entry, undefined).kind, 'hidden');
+});
+
 test('a drawn layer just says so, and a loading one says loading', () => {
   const plan = buildRenderPlan(doc());
   const entry = plan.entries.find((e) => e.layer.id === 'osm');
