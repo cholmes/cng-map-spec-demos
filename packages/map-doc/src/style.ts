@@ -165,6 +165,13 @@ export interface BindingResult {
   layers: StyleLayer[];
   /** Style layers dropped by the binding rules, with the reason. */
   dropped: { id: string; reason: string }[];
+  /**
+   * How many of the stylesheet's layers the `source_layers` restriction left
+   * unbound. The spec: "Clients SHOULD report how many of the stylesheet's
+   * layers the restriction left unbound, so a reader who sees less than they
+   * expected learns it was `source_layers` and not the style."
+   */
+  restrictionUnbound: number;
 }
 
 /**
@@ -181,28 +188,34 @@ export function bindStyleLayers(styleLayers: StyleLayer[], options: BindingOptio
   const available = options.availableSourceLayers;
   if (!available) {
     // A single feature set: `source-layer` is ignored outright.
-    return { layers: styleLayers.map((l) => ({ ...l, 'source-layer': undefined })), dropped };
+    return { layers: styleLayers.map((l) => ({ ...l, 'source-layer': undefined })), dropped, restrictionUnbound: 0 };
   }
-  const allowed = new Set(options.restrictTo?.length ? options.restrictTo.filter((n) => available.includes(n)) : available);
+  const restricted = Boolean(options.restrictTo?.length);
+  const allowed = new Set(restricted ? (options.restrictTo as string[]).filter((n) => available.includes(n)) : available);
   const layers: StyleLayer[] = [];
+  let restrictionUnbound = 0;
   for (const layer of styleLayers) {
     const name = layer['source-layer'];
     if (typeof name !== 'string') {
-      // A vector source with a style layer that names no source-layer: MapLibre
-      // itself refuses this, so it cannot draw. Report rather than crash.
-      dropped.push({ id: layer.id, reason: 'no source-layer, but the source delivers named layers' });
+      // "A style layer naming no `source-layer` at all is kept, even under a
+      // `source_layers` restriction": the restriction says which of the data's
+      // layers are in play, not that a style layer must name one, and the
+      // optimistic rule governs — an unbound layer is the one that loses the map.
+      layers.push({ ...layer });
       continue;
     }
     if (!allowed.has(name)) {
+      const excluded = restricted && available.includes(name);
+      if (excluded) restrictionUnbound += 1;
       dropped.push({
         id: layer.id,
-        reason: available.includes(name) ? `source-layer "${name}" is excluded by source_layers` : `source-layer "${name}" is not in the data`,
+        reason: excluded ? `source-layer "${name}" is excluded by source_layers` : `source-layer "${name}" is not in the data`,
       });
       continue;
     }
     layers.push({ ...layer });
   }
-  return { layers, dropped };
+  return { layers, dropped, restrictionUnbound };
 }
 
 /** The spec's RECOMMENDED namespaced id. */

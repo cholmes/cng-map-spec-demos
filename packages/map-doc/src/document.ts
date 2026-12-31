@@ -213,6 +213,69 @@ export function lineage(doc: MapDocument): LineageEntry[] {
   return out;
 }
 
+// --- carried fields ----------------------------------------------------------
+//
+// The spec's exporter conformance names three fates for a field: represented,
+// dropped (and surfaced), and *carried* — "a field the exporter stashed on
+// open and wrote back byte for byte, having never represented it and never let
+// the user edit it". "An exporter MUST surface carried fields too, distinct
+// from dropped, and one note per class of field is enough."
+//
+// The sets below are a statement about THIS client (remix): everything it
+// draws, edits, or honours. A key outside them is round-tripped untouched by
+// the `[key: string]: unknown` passthrough and never shown, which is exactly
+// the carried case.
+
+/** Document fields this client represents: drawn, edited, or honoured. */
+const REPRESENTED_DOC = new Set([
+  'map_version', 'type', 'id', 'title', 'description', 'attribution', 'license',
+  'created', 'updated', 'keywords', 'thumbnail', 'view', 'extent', 'interaction',
+  'projection', 'basemap', 'layers', 'groups', 'legend', 'links',
+]);
+
+/** Layer fields this client represents. `description` is notably absent. */
+const REPRESENTED_LAYER = new Set([
+  'id', 'title', 'attribution', 'bbox', 'source', 'provenance', 'style',
+  'opacity', 'visible', 'minzoom', 'maxzoom', 'slot', 'group',
+  'popup', 'tooltip', 'highlight', 'legend',
+]);
+
+/** Link relations this client gives a view: hosted-share and the lineage dialog. */
+const REPRESENTED_LINK_RELS = new Set(['self', 'derived_from', 'uses']);
+
+/**
+ * One note per class of field this client writes back without ever having
+ * shown it or let the user edit it — the spec's "carried" category, surfaced
+ * at export time distinct from dropped (this client drops nothing).
+ */
+export function carriedFieldNotes(doc: MapDocument): string[] {
+  const notes: string[] = [];
+  for (const key of Object.keys(doc).sort()) {
+    if (REPRESENTED_DOC.has(key) || doc[key] === undefined) continue;
+    notes.push(`\`${key}\`: written back exactly as given; this client holds no ${key} state.`);
+  }
+  const layers = doc.basemap ? [doc.basemap, ...overlays(doc)] : overlays(doc);
+  const counts = new Map<string, number>();
+  for (const layer of layers) {
+    for (const key of Object.keys(layer)) {
+      if (REPRESENTED_LAYER.has(key) || layer[key] === undefined) continue;
+      counts.set(key, (counts.get(key) ?? 0) + 1);
+    }
+  }
+  for (const [key, n] of [...counts.entries()].sort(([a], [b]) => a.localeCompare(b))) {
+    notes.push(`\`${key}\` on ${n} layer${n === 1 ? '' : 's'}: written back exactly as given; this client holds no ${key} state.`);
+  }
+  const rels = new Map<string, number>();
+  for (const link of linksOf(doc)) {
+    if (REPRESENTED_LINK_RELS.has(link.rel)) continue;
+    rels.set(link.rel, (rels.get(link.rel) ?? 0) + 1);
+  }
+  for (const [rel, n] of [...rels.entries()].sort(([a], [b]) => a.localeCompare(b))) {
+    notes.push(`${n} \`${rel}\` link${n === 1 ? '' : 's'}: written back exactly as given; this client has no view for the relation.`);
+  }
+  return notes;
+}
+
 /** An empty, valid map: the blank canvas an editor starts from. */
 export function blankMap(title = 'Untitled map', now: () => Date = () => new Date()): MapDocument {
   const stamp = now().toISOString();

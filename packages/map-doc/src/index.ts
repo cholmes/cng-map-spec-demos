@@ -51,6 +51,7 @@ export { extentZoomRange, normalizeCrsCode, normalizeMapDocument } from './norma
 export { groupParentCycles } from './groups.ts';
 
 export { wmtsTileTemplate } from './wmts.ts';
+export { isWebMercatorQuadLike, ogcTilesTemplate } from './ogc-tiles.ts';
 
 export type { CogRenderParams } from './cog.ts';
 export { cogRenderParams } from './cog.ts';
@@ -62,6 +63,7 @@ export type { ForkOptions, LineageEntry, StacItemOptions } from './document.ts';
 export {
   absolutizeMap,
   blankMap,
+  carriedFieldNotes,
   documentBase,
   effectiveBBox,
   flatten,

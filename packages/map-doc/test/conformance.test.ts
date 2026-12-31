@@ -91,12 +91,20 @@ function outcomeFor(entry: PlanEntry, dir: string): Unknown {
       message: 'Not drawn: a tiled vector source with no style and no source_layers names nothing to draw.',
     };
   }
-  if (delivery.canonical) return { status: 'ready' };
-  return { status: 'ready', deliveredAs: chosen.type, deliveredPurpose: delivery.purpose };
+  // "Clients SHOULD report how many of the stylesheet's layers the
+  // restriction left unbound" — drawn, but less than the stylesheet promised,
+  // so the reader learns it was `source_layers` and not the style.
+  const { bound, styleLayers } = bindingFor(entry, dir);
+  const unbound =
+    bound.restrictionUnbound > 0
+      ? { message: `source_layers left ${bound.restrictionUnbound} of the stylesheet's ${styleLayers.length} layers unbound.` }
+      : {};
+  if (delivery.canonical) return { status: 'ready', ...unbound };
+  return { status: 'ready', deliveredAs: chosen.type, deliveredPurpose: delivery.purpose, ...unbound };
 }
 
-/** The style layers one document layer expanded to, in order. */
-function styleLayersOf(entry: PlanEntry, dir: string): StyleLayer[] {
+/** The binding this client would compute for one document layer. */
+function bindingFor(entry: PlanEntry, dir: string): { bound: ReturnType<typeof bindStyleLayers>; styleLayers: StyleLayer[] } {
   const layer = entry.layer;
   const href = layer.style?.href;
   const styleDoc = href && !/^[a-z]+:/i.test(href) ? readJSON(join(dir, href)) : undefined;
@@ -118,7 +126,13 @@ function styleLayersOf(entry: PlanEntry, dir: string): StyleLayer[] {
       ? { restrictTo: (layer.source as Unknown)['source_layers'] as string[] }
       : {}),
   });
-  return mergeStyle(layer, bound.layers, { sourceId: layer.id, opacity: entry.opacity }).layers;
+  return { bound, styleLayers };
+}
+
+/** The style layers one document layer expanded to, in order. */
+function styleLayersOf(entry: PlanEntry, dir: string): StyleLayer[] {
+  const { bound } = bindingFor(entry, dir);
+  return mergeStyle(entry.layer, bound.layers, { sourceId: entry.layer.id, opacity: entry.opacity }).layers;
 }
 
 /**

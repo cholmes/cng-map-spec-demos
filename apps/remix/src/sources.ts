@@ -10,7 +10,7 @@
 // tile templates here, because that is the only form MapLibre takes.
 
 import { PMTiles } from 'pmtiles';
-import { localRef, providedLocalFile, wmtsTileTemplate, type Layer, type Source } from '@cng-map-remix/map-doc';
+import { isWebMercatorQuadLike, localRef, ogcTilesTemplate, providedLocalFile, wmtsTileTemplate, type Layer, type Source } from '@cng-map-remix/map-doc';
 import { loadFlatGeobuf, loadGeoJson, loadGeoParquet, type FeatureCollection } from './features.ts';
 
 export type SourceShape = 'vector' | 'raster' | 'features' | 'style';
@@ -103,19 +103,14 @@ export function unreadableReason(source: Source): string | undefined {
   if (source.type === 'wmts' && wmtsTileTemplate(source) === null) {
     return 'this client does not fetch WMTS capabilities, and the source carries no `template` to build tile URLs from';
   }
+  if (source.type === 'ogc-tiles' && !isWebMercatorQuadLike(source['tile_matrix_set'] as string | undefined)) {
+    // The spec: rewriting the template to XYZ "is valid only for
+    // WebMercatorQuad-like matrix sets"; without a real tile-matrix-set
+    // implementation the conforming answer is to skip, naming the set,
+    // "rather than drawing tiles in the wrong places".
+    return `this client has no tile-matrix-set implementation for “${String(source['tile_matrix_set'])}”, and rewriting its template to XYZ would draw tiles in the wrong places`;
+  }
   return undefined;
-}
-
-/** An OGC API — Tiles `item` link template, rewritten to MapLibre's {z}/{x}/{y}. */
-export function ogcTilesTemplate(tileset: Record<string, unknown>): string | null {
-  const links = Array.isArray(tileset['links']) ? (tileset['links'] as Record<string, unknown>[]) : [];
-  const item = links.find((l) => l['rel'] === 'item' && typeof l['href'] === 'string');
-  const href = typeof item?.['href'] === 'string' ? item['href'] : undefined;
-  if (!href) return null;
-  return href
-    .replace(/\{tileMatrix\}/gi, '{z}')
-    .replace(/\{tileRow\}/gi, '{y}')
-    .replace(/\{tileCol\}/gi, '{x}');
 }
 
 /** Resolve one layer's source into a MapLibre source definition. */
