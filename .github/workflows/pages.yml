@@ -49,7 +49,13 @@ jobs:
           cp -R remix/apps/remix/dist site/remix
           cp -R deckgl/dist-demo site/deckgl
           cp -R openlayers/dist-demo site/openlayers
+          cp -R maplibre site/maplibre
+          cp -R rustgis site/rustgis
+          # The wasm is past git's 100 MiB file limit, so it travels as a release asset.
+          gh release download rustgis-web --repo "$GITHUB_REPOSITORY" --dir site/rustgis --pattern '*.wasm'
           cp dist/qgis_cng_map.zip site/qgis_cng_map.zip
+        env:
+          GH_TOKEN: ${{ github.token }}
 
       - uses: actions/upload-pages-artifact@v3
         with:
