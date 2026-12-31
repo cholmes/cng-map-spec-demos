@@ -88,7 +88,7 @@ export type { LayerOutcome, LayerState, LayerStateKind } from './status.ts';
 export { basemapCover, failureReason, groupHolder, layerState } from './status.ts';
 
 export type { Delivery } from './delivery.ts';
-export { chooseDelivery, deliveries, deliveryAfter, deliveryOrder, isDegradingPurpose, layerAsDelivered, withAlternate, withDelivery } from './delivery.ts';
+export { actOnFailure, chooseDelivery, deliveries, deliveryAfter, deliveryOrder, isDegradingPurpose, layerAsDelivered, withAlternate, withDelivery } from './delivery.ts';
 
 export type { ThumbnailOptions } from './thumbnail.ts';
 export { canvasToThumbnail, extractDataThumbnail, isDataThumbnail, isSuspectThumbnail, THUMBNAIL_HEIGHT, THUMBNAIL_MAX_BYTES, THUMBNAIL_MIN_BYTES, THUMBNAIL_WIDTH, withoutDataThumbnail } from './thumbnail.ts';
