@@ -42,6 +42,12 @@ jobs:
           npm ci
           npm run build:demo
 
+      - name: Build the MapLibre plugin
+        working-directory: cng-map-maplibre
+        run: |
+          npm ci
+          npm run build
+
       - name: Assemble site
         run: |
           mkdir -p site
@@ -49,7 +55,8 @@ jobs:
           cp -R remix/apps/remix/dist site/remix
           cp -R deckgl/dist-demo site/deckgl
           cp -R openlayers/dist-demo site/openlayers
-          cp -R maplibre site/maplibre
+          # Stock maplibre-gl dist files plus the built plugin, beside the demo page.
+          ./maplibre/assemble.sh site/maplibre
           cp -R rustgis site/rustgis
           # The wasm is past git's 100 MiB file limit, so it travels as a release asset.
           gh release download rustgis-web --repo "$GITHUB_REPOSITORY" --dir site/rustgis --pattern '*.wasm'

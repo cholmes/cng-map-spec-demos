@@ -1,10 +1,10 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-    <title>Cloud-Native Map — MapLibre fork</title>
+    <title>Cloud-Native Map — MapLibre plugin</title>
     <meta charset='utf-8'>
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <link rel='stylesheet' href='./maplibre-gl.css' />
+    <link rel='stylesheet' href='./vendor/maplibre-gl.css' />
     <script src="https://unpkg.com/pmtiles@3.2.0/dist/pmtiles.js"></script>
     <style>
         body { margin: 0; padding: 0; font: 13px/1.4 system-ui, sans-serif; }
@@ -42,8 +42,17 @@
     <ul id="warnings"></ul>
 </div>
 
+<script type="importmap">
+    {
+        "imports": {
+            "maplibre-gl": "./vendor/maplibre-gl.mjs",
+            "cng-map-maplibre": "./cng-map-maplibre/index.js"
+        }
+    }
+</script>
 <script type="module">
-    import * as maplibregl from './maplibre-gl.mjs';
+    import * as maplibregl from 'maplibre-gl';
+    import {applyMapDocument} from 'cng-map-maplibre';
 
     maplibregl.addProtocol('pmtiles', new pmtiles.Protocol().tile);
 
@@ -212,7 +221,7 @@
 
     /** Shows one document and rebuilds the panel around what it turned into. */
     async function show(doc, baseUrl) {
-        current = await maplibregl.applyMapDocument(map, doc, {baseUrl});
+        current = await applyMapDocument(map, doc, {baseUrl});
         document.getElementById('map-title').textContent = current.document.title ?? '';
         document.getElementById('map-description').textContent = current.document.description ?? '';
         renderWarnings(current.warnings);
