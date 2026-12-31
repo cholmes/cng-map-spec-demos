@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import {
   absolutizeMap,
+  actOnFailure,
   chooseDelivery,
   deliveries,
   deliveryAfter,
@@ -15,7 +16,7 @@ import {
   withDelivery,
   wmtsTileTemplate,
 } from '../src/index.ts';
-import type { Layer, MapDocument, Source } from '../src/index.ts';
+import type { Delivery, Layer, MapDocument, Source } from '../src/index.ts';
 
 const SPEC_REPO = '/Users/cholmes/repos/cng-map-spec';
 
@@ -306,4 +307,80 @@ test('withDelivery swaps the source in and leaves the canonical layer alone', ()
   const swapped = withDelivery(layer, chooseDelivery(layer.source) as NonNullable<ReturnType<typeof chooseDelivery>>);
   assert.equal(swapped.source.href, tiles.href);
   assert.equal(swapped.source.alternates, undefined);
+});
+
+// --- failover echoes -------------------------------------------------------
+//
+// A failed load reaches the failover twice: the add call rejects AND the layer
+// manager fires its error event. These tests drive the same walk the engine
+// runs — act on a report, start the next delivery, then receive the echo —
+// with `actOnFailure` deciding, as the engine does, from the current attempt,
+// the position already failed over from, and the manager entry's status.
+
+test('the ring-of-fire faults source orders tilejson (faster) first, then the pmtiles primary, then the geoparquet fallback', () => {
+  // The shape of the live document: pmtiles canonical, tilejson marked
+  // `faster`, geoparquet marked `fallback`.
+  const source = withAlternate(withAlternate(archive, { ...tiles, purpose: 'faster' }), parquet);
+  assert.deepEqual(deliveryOrder(source).map((d) => d.source.type), ['tilejson', 'pmtiles', 'geoparquet']);
+  const first = chooseDelivery(source) as Delivery;
+  assert.equal(first.source.type, 'tilejson');
+  // The failed tilejson hands over to the HEALTHY canonical pmtiles, not to
+  // the geoparquet fallback two steps on.
+  assert.equal(deliveryAfter(source, first)?.source.type, 'pmtiles');
+});
+
+test('the echo of a failure does not tear down the next delivery (the skip that lost pmtiles)', () => {
+  const source = withAlternate(withAlternate(archive, { ...tiles, purpose: 'faster' }), parquet);
+  let attempt = chooseDelivery(source) as Delivery;
+  let handled: number | undefined;
+  const attempted = [attempt.source.type];
+
+  // Report 1 of the tilejson failure (the manager marked the entry failed).
+  assert.equal(actOnFailure(attempt, handled, 'error'), true);
+  handled = attempt.position;
+  attempt = deliveryAfter(source, attempt) as Delivery; // pmtiles starts loading
+  attempted.push(attempt.source.type);
+
+  // Report 2 — the echo of the SAME tilejson failure, arriving while the
+  // pmtiles attempt is loading under the same layer id. Before the fix this
+  // acted (handled position 1 ≠ pmtiles position 0), removed the healthy
+  // pmtiles mid-load, and landed on the geoparquet fallback with 0 features.
+  assert.equal(actOnFailure(attempt, handled, 'loading'), false);
+  // And once pmtiles is up, a still-later echo changes nothing either.
+  assert.equal(actOnFailure(attempt, handled, 'ready'), false);
+
+  assert.deepEqual(attempted, ['tilejson', 'pmtiles']);
+});
+
+test('a genuine failure of the second delivery still walks on to the fallback', () => {
+  const source = withAlternate(withAlternate(archive, { ...tiles, purpose: 'faster' }), parquet);
+  let attempt = chooseDelivery(source) as Delivery;
+  let handled: number | undefined;
+
+  assert.equal(actOnFailure(attempt, handled, 'error'), true);
+  handled = attempt.position;
+  attempt = deliveryAfter(source, attempt) as Delivery;
+  assert.equal(attempt.source.type, 'pmtiles');
+
+  // pmtiles then fails for real: its own entry is marked `error`.
+  assert.equal(actOnFailure(attempt, handled, 'error'), true);
+  handled = attempt.position;
+  attempt = deliveryAfter(source, attempt) as Delivery;
+  assert.equal(attempt.source.type, 'geoparquet');
+
+  // The geoparquet fallback fails too; nothing is left, so its dead entry
+  // stays listed as `error` — the echo is told apart by position alone.
+  assert.equal(actOnFailure(attempt, handled, 'error'), true);
+  handled = attempt.position;
+  assert.equal(deliveryAfter(source, attempt), undefined);
+  assert.equal(actOnFailure(attempt, handled, 'error'), false);
+});
+
+test('an attempt that never reached the manager list may act', () => {
+  // The add threw while validating, before the manager inserted an entry:
+  // only the current attempt can explain a missing entry, because a failed
+  // LOAD stays in the list as an error.
+  const source = withAlternate(archive, { ...tiles, purpose: 'faster' });
+  const first = chooseDelivery(source) as Delivery;
+  assert.equal(actOnFailure(first, undefined, undefined), true);
 });

@@ -152,6 +152,37 @@ export function deliveryAfter(source: Source, failed: Delivery, supports: (candi
   };
 }
 
+/**
+ * Whether a failure report is about the delivery currently being attempted —
+ * or the echo of one an earlier failover already answered.
+ *
+ * A failed load is reported twice: the add call rejects AND the manager fires
+ * its error event, and both routes converge on the failover. The first report
+ * acts — it removes the dead attempt and starts the next delivery in
+ * `deliveryOrder` — so by the time the second arrives, the attempt it
+ * describes is gone and a NEW delivery is loading under the same layer id.
+ * Acting again on that echo tears down a delivery that never failed: the
+ * ring-of-fire faults layer lost its perfectly healthy pmtiles primary to the
+ * echo of the tilejson failure before it, and landed on the geoparquet
+ * fallback the order puts last.
+ *
+ * `entryStatus` is the manager's CURRENT entry for the layer. A failure the
+ * manager has recorded leaves the entry `'error'`; an entry that is
+ * `'loading'` or `'ready'` is a newer attempt the report cannot be about, so
+ * the report is stale. No entry at all means the current attempt never
+ * reached the manager's list (it threw while validating), which only the
+ * current attempt can explain — a failed LOAD stays listed as an error.
+ *
+ * `handledPosition` is the delivery position already failed over FROM. It
+ * catches the one echo `entryStatus` cannot: a failure with no delivery left
+ * after it removes nothing, so its dead entry is still `'error'` when the
+ * twin report arrives.
+ */
+export function actOnFailure(attempt: Delivery, handledPosition: number | undefined, entryStatus: 'loading' | 'ready' | 'error' | undefined): boolean {
+  if (entryStatus === 'loading' || entryStatus === 'ready') return false;
+  return handledPosition !== attempt.position;
+}
+
 /** The layer as one named delivery will draw it: source replaced, alternates dropped. */
 export function withDelivery(layer: Layer, delivery: Delivery): Layer {
   if (delivery.canonical) return layer;

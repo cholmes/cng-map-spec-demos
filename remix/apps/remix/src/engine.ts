@@ -15,6 +15,7 @@ import maplibregl, { type Map as MapLibreMap, type StyleSpecification } from 'ma
 import { Protocol } from 'pmtiles';
 import { LayerManager, type LayerEntry } from '@cngeo/maplibre';
 import {
+  actOnFailure,
   buildRenderPlan,
   canvasToThumbnail,
   chooseDelivery,
@@ -548,8 +549,14 @@ export class MapEngine {
     const attempt = this.attempts.get(id);
     if (!attempt || attempt.epoch !== this.styleEpoch) return;
     // `add()` rejecting and the manager's `error` event are the same failure
-    // reported twice; whichever arrives first is the one that acts on it.
-    if (this.failedOver.get(id) === attempt.delivery.position) return;
+    // reported twice. The first report acts; by the time its echo arrives the
+    // NEXT delivery is already loading under this id, and acting again would
+    // tear down a delivery that never failed (the ring-of-fire faults layer
+    // lost its healthy pmtiles primary to the echo of the tilejson failure).
+    // The manager's entry says which it is: only a recorded failure (status
+    // `error`), or an attempt that never reached the list, is acted on.
+    const listed = attempt.manager.list().find((e) => e.id === id);
+    if (!actOnFailure(attempt.delivery, this.failedOver.get(id), listed?.status)) return;
     this.failedOver.set(id, attempt.delivery.position);
     const next = deliveryAfter(attempt.entry.layer.source, attempt.delivery, SUPPORTED_DELIVERY);
     if (!next) return;
