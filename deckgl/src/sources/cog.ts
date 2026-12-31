@@ -32,6 +32,8 @@ export interface CogTileSource {
 export interface CogUnsupported {
   kind: 'unsupported';
   reason: string;
+  /** `skipped` (a fact about this client) or `failed` (one about the server). */
+  status?: 'skipped' | 'failed';
 }
 
 const HALF = 20037508.342789244;
@@ -79,6 +81,31 @@ export const COG_PARAMETERS = {
   }
 };
 
+/**
+ * `resampling` is one of the four render parameters a COG-rendering client
+ * MUST honour, and "a client that cannot honour one of the four MUST report
+ * the layer as approximated, naming it". GeoTIFFRasterSource offers nearest
+ * and bilinear only, so cubic, lanczos, average and the rest were silently
+ * bilinear — the same loss the GPU path already reports.
+ */
+export function resampleMethodFor(
+  resampling: string | undefined,
+  scope: string,
+  diagnostics: Diagnostic[]
+): 'nearest' | 'bilinear' {
+  if (resampling && !['nearest', 'bilinear'].includes(resampling)) {
+    diagnostics.push({
+      scope,
+      kind: 'approximated',
+      construct: 'resampling',
+      message:
+        `resampling "${resampling}" is not available in this reader (nearest and bilinear ` +
+        'only); bilinear is used.'
+    });
+  }
+  return resampling === 'nearest' ? 'nearest' : 'bilinear';
+}
+
 export async function openCog(
   source: CogSource,
   scope: string,
@@ -88,13 +115,13 @@ export async function openCog(
 
   for (const [key, reason] of Object.entries(COG_PARAMETERS.dropped)) {
     if (key in source) {
-      diagnostics.push({ scope, kind: 'dropped', construct: key, message: reason });
+      diagnostics.push({ scope, kind: 'approximated', construct: key, message: reason });
     }
   }
 
   const raster = new GeoTIFFRasterSource(source.href, {
     geotiff: {
-      resampleMethod: source.resampling === 'nearest' ? 'nearest' : 'bilinear',
+      resampleMethod: resampleMethodFor(source.resampling, scope, diagnostics),
       rangeCacheProps: { maxEntries: 256, maxBytes: 32 << 20 }
     }
   });
@@ -102,14 +129,16 @@ export async function openCog(
   const md = await raster.getMetadata();
   const crs = crsCode(md.crs);
   const bb = md.boundingBox as [[number, number], [number, number]] | undefined;
-  if (!bb) return { kind: 'unsupported', reason: 'the GeoTIFF has no georeferencing' };
+  if (!bb) {
+    return { kind: 'unsupported', reason: 'the GeoTIFF has no georeferencing', status: 'failed' };
+  }
 
   const is4326 = /(^|:)4326$/.test(crs) || /CRS84/i.test(crs);
   const is3857 = /(^|:)(3857|900913)$/.test(crs);
   if (!is4326 && !is3857) {
     diagnostics.push({
       scope,
-      kind: 'unsupported',
+      kind: 'skipped',
       construct: `cog CRS ${crs}`,
       message:
         `the COG is in ${crs}. GeoTIFFRasterSource v1 refuses a request whose CRS differs ` +
@@ -177,7 +206,7 @@ export async function openCog(
   } else if (!rgb && bandCount >= 3) {
     diagnostics.push({
       scope,
-      kind: 'info',
+      kind: 'loaded',
       construct: 'cog',
       message: `${bandCount}-band COG with no bidx and no colormap; drawing band 1 in greyscale`
     });
@@ -189,7 +218,7 @@ export async function openCog(
   if (!source.rescale && !explicit) {
     diagnostics.push({
       scope,
-      kind: 'info',
+      kind: 'loaded',
       construct: 'rescale',
       message:
         `no rescale given; the ${md.dtype} range is assumed to be ` +

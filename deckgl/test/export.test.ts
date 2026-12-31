@@ -82,13 +82,16 @@ describe('exportMapDocument', () => {
     expect(out.layers![1]!.visible).toBe(false);
   });
 
-  it('strips a data-URI thumbnail but keeps a URL one', () => {
+  it('drops the thumbnail whatever form it took', () => {
+    // "A client that forks a map SHOULD drop `thumbnail` or regenerate it, and
+    // MUST NOT carry it over as the fork's own." A URL thumbnail is the worse
+    // half: it keeps resolving, so a stale picture never looks broken.
     expect(
       exportMapDocument(doc({ thumbnail: 'data:image/png;base64,AAAA' })).thumbnail
     ).toBeUndefined();
-    expect(exportMapDocument(doc({ thumbnail: 'https://example.com/t.png' })).thumbnail).toBe(
-      'https://example.com/t.png'
-    );
+    expect(
+      exportMapDocument(doc({ thumbnail: 'https://example.com/t.png' })).thumbnail
+    ).toBeUndefined();
   });
 
   it('deep-clones: the input document is not mutated', () => {
@@ -135,8 +138,14 @@ describe('parseMapDocument', () => {
     expect(() => parseMapDocument('"hi"')).toThrow('not a map document: not an object');
   });
 
-  it('rejects documents without a layers array', () => {
-    expect(() => parseMapDocument('{"title":"x"}')).toThrow('not a map document: layers missing');
+  it('accepts a layer-less document: a blank canvas is valid', () => {
+    // "`layers` MAY be omitted or empty \u2014 a map with no layers and no
+    // basemap is a valid blank canvas (editors start there)."
+    expect(parseMapDocument('{"title":"x"}')).toEqual({ title: 'x' });
+  });
+
+  it('still rejects a layers that is not an array', () => {
+    expect(() => parseMapDocument('{"layers":3}')).toThrow('not a map document: layers is not an array');
   });
 
   it('accepts a minimal document', () => {

@@ -17,8 +17,8 @@ import type {
   MapLibreStyleLayer,
   Popup,
   ProjectionObject,
-  StyleObject,
-  View
+  ResolvedView,
+  StyleObject
 } from './types.js';
 
 /** Keys of a referenced style document that the spec says apply. */
@@ -59,7 +59,7 @@ export async function loadMapDocument(
   if (doc.type !== 'Map') {
     diagnostics.push({
       scope: 'map',
-      kind: 'info',
+      kind: 'loaded',
       construct: 'type',
       message: `document "type" is ${JSON.stringify(doc.type)}, expected "Map"`
     });
@@ -68,7 +68,7 @@ export async function loadMapDocument(
   if (major !== null && major !== '0.1') {
     diagnostics.push({
       scope: 'map',
-      kind: 'info',
+      kind: 'loaded',
       construct: 'map_version',
       message:
         `document declares map_version ${doc.map_version}; this client implements 0.1.x. ` +
@@ -83,7 +83,7 @@ export async function loadMapDocument(
     if (relatives.length > 0) {
       diagnostics.push({
         scope: 'map',
-        kind: 'unsupported',
+        kind: 'skipped',
         construct: 'relative references',
         message:
           'the document has no `self` link and was not fetched from a URL, so relative ' +
@@ -108,7 +108,21 @@ export function majorVersion(v: unknown): string | null {
  * `thumbnail` is a bare URL rather than an `href`, so it needs naming here —
  * a client that only walks `href` keys silently leaves it relative.
  */
-const REF_KEYS = new Set(['href', 'thumbnail']);
+const REF_KEYS = new Set(['href', 'thumbnail', 'template']);
+
+/**
+ * The URL-template carve-out: "An `xyz` `href` containing `{z}`, `{x}`, `{y}`
+ * or `{s}` is a template, not a URL. If it is relative, a client resolves it
+ * as a URL and then **restores the braces** — percent-encoding them, as a URL
+ * parser will, breaks the template." The same applies to a `wmts` `template`.
+ *
+ * `URL.toString()` writes `%7B`/`%7D`, and some paths upper- or lower-case the
+ * escape, so the restore is case-insensitive. An absolute template never
+ * reaches this function: `absolutize` leaves it untouched.
+ */
+function restoreBraces(url: string): string {
+  return url.replace(/%7B/gi, '{').replace(/%7D/gi, '}');
+}
 
 function collectRelativeRefs(doc: MapDocument): string[] {
   const out: string[] = [];
@@ -138,7 +152,7 @@ export function absolutize(doc: MapDocument, base?: string): MapDocument {
       const v = obj[k];
       if (REF_KEYS.has(k) && typeof v === 'string' && !isAbsolute(v) && !isDataUri(v)) {
         try {
-          obj[k] = new URL(v, base).toString();
+          obj[k] = restoreBraces(new URL(v, base).toString());
         } catch {
           /* leave it be; a diagnostic was already raised */
         }
@@ -195,7 +209,7 @@ export async function resolveStyle(
     if (!res.ok) {
       diagnostics.push({
         scope,
-        kind: 'unsupported',
+        kind: 'failed',
         construct: 'style.href',
         message: `could not fetch stylesheet ${style.href}: ${res.status} ${res.statusText}`
       });
@@ -211,7 +225,7 @@ export async function resolveStyle(
       if (ignored.length > 0) {
         diagnostics.push({
           scope,
-          kind: 'info',
+          kind: 'loaded',
           construct: 'style document keys',
           message: `ignored per the four-key rule: ${ignored.join(', ')}`
         });
@@ -219,7 +233,7 @@ export async function resolveStyle(
       if (sprite) {
         diagnostics.push({
           scope,
-          kind: 'dropped',
+          kind: 'approximated',
           construct: 'sprite',
           message:
             'the stylesheet declares a sprite. This implementation does not load sprite ' +
@@ -229,7 +243,7 @@ export async function resolveStyle(
       if (glyphs) {
         diagnostics.push({
           scope,
-          kind: 'dropped',
+          kind: 'approximated',
           construct: 'glyphs',
           message:
             'the stylesheet declares a glyphs template. deck.gl TextLayer rasterises local ' +
@@ -239,11 +253,26 @@ export async function resolveStyle(
     }
   }
 
-  const layers = patchLayers(referenced, style.layers ?? []);
+  const inline = style.layers ?? [];
+  const layers = patchLayers(referenced, inline, !!style.href);
+  if (style.href && inline.length > 0) {
+    const ignored = unmatchedOverrides(referenced, inline);
+    if (ignored.length > 0) {
+      diagnostics.push({
+        scope,
+        kind: 'loaded',
+        construct: 'style.layers',
+        message:
+          `inline override layer(s) ${ignored.join(', ')} name ids the referenced style does ` +
+          'not contain, so they are ignored rather than appended: an override is a statement ' +
+          'about something that exists.'
+      });
+    }
+  }
   if (layers.length === 0) {
     diagnostics.push({
       scope,
-      kind: 'info',
+      kind: 'loaded',
       construct: 'style',
       message: 'style resolved to zero layers; falling back to the default portrayal'
     });
@@ -251,34 +280,87 @@ export async function resolveStyle(
   return { layers, sprite, glyphs, fontFaces, diagnostics };
 }
 
-/** The Style Object patch rule. Exported for tests. */
+/**
+ * The Style Object patch rule. Exported for tests.
+ *
+ * "The patch is an RFC 7396 JSON Merge Patch, with one exception: `layers`
+ * merges by each layer's `id`, and an override layer whose `id` the referenced
+ * style does not contain is ignored." So an inline layer merges into the
+ * referenced layer of the same id property by property, an explicit `null`
+ * member deletes the member it names, and arrays and scalars replace.
+ *
+ * `hasReference` is whether the Style Object carried an `href` at all: the
+ * inline-only form is the whole style and keeps every layer, while under a
+ * reference an override naming an id the style lacks is dropped — "an override
+ * is a statement about something that exists". A reference that resolved to
+ * zero layers is still a reference, which is why this is a separate argument
+ * rather than `referenced.length > 0`.
+ */
 export function patchLayers(
   referenced: MapLibreStyleLayer[],
-  inline: MapLibreStyleLayer[]
+  inline: MapLibreStyleLayer[],
+  hasReference = referenced.length > 0
 ): MapLibreStyleLayer[] {
+  if (!hasReference) return [...inline];
   if (inline.length === 0) return [...referenced];
-  if (referenced.length === 0) return [...inline];
   const byId = new Map(inline.map((l) => [l.id, l]));
-  const used = new Set<string>();
-  const out = referenced.map((l) => {
-    const replacement = byId.get(l.id);
-    if (replacement) {
-      used.add(l.id);
-      return replacement;
-    }
-    return l;
+  return referenced.map((l) => {
+    const patch = byId.get(l.id);
+    return patch ? (mergePatch(l, patch) as MapLibreStyleLayer) : l;
   });
-  for (const l of inline) if (!used.has(l.id)) out.push(l);
+}
+
+/** Ids of inline layers the referenced style does not contain: ignored. */
+export function unmatchedOverrides(
+  referenced: MapLibreStyleLayer[],
+  inline: MapLibreStyleLayer[]
+): string[] {
+  const ids = new Set(referenced.map((l) => l.id));
+  return inline.map((l) => l.id).filter((id) => !ids.has(id));
+}
+
+/** RFC 7396 JSON Merge Patch. Objects merge recursively; `null` deletes. */
+export function mergePatch(target: unknown, patch: unknown): unknown {
+  if (!isPlainObject(patch)) return patch;
+  const out: Record<string, unknown> = isPlainObject(target) ? { ...target } : {};
+  for (const [k, v] of Object.entries(patch)) {
+    if (v === null) delete out[k];
+    else out[k] = mergePatch(out[k], v);
+  }
   return out;
+}
+
+function isPlainObject(v: unknown): v is Record<string, unknown> {
+  return typeof v === 'object' && v !== null && !Array.isArray(v);
 }
 
 /* ------------------------------------------------------------------ *
  * View and groups
  * ------------------------------------------------------------------ */
 
-/** `extent.bbox`, else the union of layer bboxes, else the world. */
-export function defaultView(doc: MapDocument): View {
-  if (doc.view) return doc.view;
+/**
+ * The opening camera, resolved.
+ *
+ * A `view` with a `bbox` is fitted to the viewport, and **`bbox` wins when
+ * both are present**: "a document carrying both is one an editor re-saved, and
+ * the box is the authored intent". `bearing` and `pitch` apply to either form.
+ * With no `view` at all: `extent.bbox`, else the union of layer bboxes, else
+ * the world.
+ */
+export function defaultView(doc: MapDocument): ResolvedView {
+  const view = doc.view;
+  if (view) {
+    const camera =
+      view.bbox && view.bbox.length >= 4
+        ? viewForBbox(view.bbox)
+        : { center: view.center ?? [0, 0], zoom: view.zoom ?? 1 };
+    return {
+      center: camera.center,
+      zoom: camera.zoom,
+      ...(view.bearing !== undefined ? { bearing: view.bearing } : {}),
+      ...(view.pitch !== undefined ? { pitch: view.pitch } : {})
+    };
+  }
   const bbox = doc.extent?.bbox ?? unionLayerBboxes(doc.layers ?? []);
   if (!bbox) return { center: [0, 0], zoom: 1 };
   return viewForBbox(bbox);
@@ -295,7 +377,7 @@ export function unionLayerBboxes(layers: MapLayer[]): Bbox | null {
 }
 
 /** A rough fit: deck.gl's WebMercatorViewport.fitBounds needs a viewport size. */
-export function viewForBbox(bbox: Bbox, padding = 0.9): View {
+export function viewForBbox(bbox: Bbox, padding = 0.9): ResolvedView {
   const [w, s] = [bbox[0], bbox[1]];
   const [e, n] = bbox.length === 6 ? [bbox[3], bbox[4]] : [bbox[2], bbox[3]];
   const center: [number, number] = [(w + e) / 2, (s + n) / 2];
@@ -313,7 +395,20 @@ export function viewForBbox(bbox: Bbox, padding = 0.9): View {
  * Returns a map of layer id -> initial visibility.
  */
 export function initialVisibility(doc: MapDocument): Map<string, boolean> {
+  const vis = new Map<string, boolean>();
+  for (const l of doc.layers ?? []) vis.set(l.id, l.visible !== false);
+  for (const [loser] of exclusiveGroupLosers(doc)) vis.set(loser, false);
+  return vis;
+}
+
+/**
+ * Which layers an exclusive group turned off at load, and which member took
+ * the slot — the reason a `hidden-by-group` status "SHOULD name that member".
+ * Returns loser id -> winner id.
+ */
+export function exclusiveGroupLosers(doc: MapDocument): Map<string, string> {
   const layers = doc.layers ?? [];
+  const out = new Map<string, string>();
   const vis = new Map<string, boolean>();
   for (const l of layers) vis.set(l.id, l.visible !== false);
 
@@ -323,10 +418,11 @@ export function initialVisibility(doc: MapDocument): Map<string, boolean> {
     const members = layers.filter((l) => l.group === gid);
     const visibleMembers = members.filter((l) => vis.get(l.id));
     if (visibleMembers.length > 1) {
-      for (const m of visibleMembers.slice(0, -1)) vis.set(m.id, false);
+      const winner = visibleMembers[visibleMembers.length - 1]!.id;
+      for (const m of visibleMembers.slice(0, -1)) out.set(m.id, winner);
     }
   }
-  return vis;
+  return out;
 }
 
 /* ------------------------------------------------------------------ *

@@ -9,6 +9,7 @@ import {
   layerInteraction,
   loadMapDocument,
   majorVersion,
+  mergePatch,
   patchLayers,
   projectionCode,
   resolveStyle,
@@ -16,7 +17,7 @@ import {
   viewForBbox
 } from '../src/document.js';
 import { resolveSource } from '../src/sources/index.js';
-import { findLabelBoundary } from '../src/basemap.js';
+import { findLabelBoundary, LABEL_BOUNDARY_ID } from '../src/basemap.js';
 import { chooseDelivery, supportability } from '../src/sources/alternates.js';
 import { bindSourceLayer, firstPosition, layerActiveAtZoom } from '../src/layers.js';
 import { selectFeatures } from '../src/sources/features.js';
@@ -79,7 +80,56 @@ describe('relative references', () => {
   it('warns when a relative reference has no base at all', async () => {
     const loaded = await loadMapDocument(doc({ layers: [layer()] }));
     const d = loaded.diagnostics.find((x) => x.construct === 'relative references');
-    expect(d?.kind).toBe('unsupported');
+    expect(d?.kind).toBe('skipped');
+  });
+});
+
+describe('URL template carve-out', () => {
+  it('restores braces a URL parser percent-encoded', () => {
+    // "If it is relative, a client resolves it as a URL and then restores the
+    // braces \u2014 percent-encoding them, as a URL parser will, breaks the
+    // template."
+    const d = absolutize(
+      doc({ layers: [layer({ source: { type: 'xyz', href: 'tiles/{z}/{x}/{y}.png' } })] }),
+      'https://e.org/maps/a.map.json'
+    );
+    expect(d.layers![0]!.source.href).toBe('https://e.org/maps/tiles/{z}/{x}/{y}.png');
+  });
+
+  it('restores {s} and a wmts template too', () => {
+    const d = absolutize(
+      doc({
+        layers: [
+          layer({
+            id: 'a',
+            source: { type: 'xyz', href: '{s}/t/{z}/{x}/{y}.png', servers: ['a', 'b'] } as Source
+          }),
+          layer({
+            id: 'b',
+            source: {
+              type: 'wmts',
+              href: 'caps.xml',
+              layer: 'L',
+              template: 'wmts/{TileMatrix}/{TileRow}/{TileCol}.png'
+            } as Source
+          })
+        ]
+      }),
+      'https://e.org/maps/a.map.json'
+    );
+    expect(d.layers![0]!.source.href).toBe('https://e.org/maps/{s}/t/{z}/{x}/{y}.png');
+    expect((d.layers![1]!.source as { template: string }).template).toBe(
+      'https://e.org/maps/wmts/{TileMatrix}/{TileRow}/{TileCol}.png'
+    );
+  });
+
+  it('leaves an absolute template untouched', () => {
+    const href = 'https://tiles.e.org/{z}/{x}/{y}.png';
+    const d = absolutize(
+      doc({ layers: [layer({ source: { type: 'xyz', href } })] }),
+      'https://e.org/a.map.json'
+    );
+    expect(d.layers![0]!.source.href).toBe(href);
   });
 });
 
@@ -89,19 +139,85 @@ describe('style patch rule', () => {
     { id: 'b', type: 'line' }
   ];
 
-  it('replaces a referenced layer in place when ids match', () => {
-    const out = patchLayers(referenced, [{ id: 'a', type: 'fill', paint: { 'fill-color': '#00f' } }]);
-    expect(out.map((l) => l.id)).toEqual(['a', 'b']);
-    expect(out[0]!.paint!['fill-color']).toBe('#00f');
+  it('merges property by property, keeping what the publisher wrote', () => {
+    // "An inline layer therefore merges into the referenced layer of the same
+    // id property by property \u2014 {"id": "roads", "paint": {"line-color":
+    // "#f00"}} changes the colour and keeps every other paint and layout
+    // property the publisher wrote."
+    const sheet = [
+      {
+        id: 'roads',
+        type: 'line',
+        minzoom: 5,
+        layout: { 'line-cap': 'round' },
+        paint: { 'line-color': '#999', 'line-width': 2 }
+      }
+    ];
+    const out = patchLayers(sheet, [{ id: 'roads', type: 'line', paint: { 'line-color': '#f00' } }]);
+    expect(out).toEqual([
+      {
+        id: 'roads',
+        type: 'line',
+        minzoom: 5,
+        layout: { 'line-cap': 'round' },
+        paint: { 'line-color': '#f00', 'line-width': 2 }
+      }
+    ]);
   });
 
-  it('appends inline layers that match nothing', () => {
+  it('deletes a member an override sets to null, per RFC 7396', () => {
+    const out = patchLayers(
+      [{ id: 'a', type: 'fill', minzoom: 4, paint: { 'fill-color': '#f00', 'fill-opacity': 0.5 } }],
+      [{ id: 'a', type: 'fill', minzoom: null, paint: { 'fill-opacity': null } } as never]
+    );
+    expect(out[0]).toEqual({ id: 'a', type: 'fill', paint: { 'fill-color': '#f00' } });
+  });
+
+  it('replaces arrays and scalars rather than merging them', () => {
+    const out = patchLayers(
+      [{ id: 'a', type: 'line', filter: ['==', 'a', 1], paint: { 'line-dasharray': [1, 2, 3] } }],
+      [{ id: 'a', type: 'line', filter: ['==', 'b', 2], paint: { 'line-dasharray': [4, 5] } }]
+    );
+    expect(out[0]!.filter).toEqual(['==', 'b', 2]);
+    expect(out[0]!.paint!['line-dasharray']).toEqual([4, 5]);
+  });
+
+  it('ignores an override naming an id the referenced style does not contain', () => {
+    // 0.1.0 said replace-and-append; it is now ignore. "An override is a
+    // statement about something that exists, and a publisher who has since
+    // removed a layer has made a change the override has no standing to undo."
     const out = patchLayers(referenced, [{ id: 'c', type: 'circle' }]);
-    expect(out.map((l) => l.id)).toEqual(['a', 'b', 'c']);
+    expect(out.map((l) => l.id)).toEqual(['a', 'b']);
   });
 
-  it('uses inline layers alone when there is no referenced sheet', () => {
+  it('ignores an unmatched override even when the reference resolved to nothing', async () => {
+    const resolved = await resolveStyle({ href: 'https://e.org/s.json', layers: [{ id: 'c', type: 'circle' }] }, 'L', async () =>
+      json({ version: 8, layers: [] })
+    );
+    expect(resolved!.layers).toEqual([]);
+  });
+
+  it('names the overrides it ignored', async () => {
+    const resolved = await resolveStyle(
+      { href: 'https://e.org/s.json', layers: [{ id: 'c', type: 'circle' }] },
+      'L',
+      async () => json({ version: 8, layers: [{ id: 'a', type: 'fill' }] })
+    );
+    const note = resolved!.diagnostics.find((d) => d.construct === 'style.layers');
+    expect(note?.message).toContain('c');
+  });
+
+  it('keeps every inline layer when there is no href: that form is the whole style', () => {
     expect(patchLayers([], [{ id: 'c', type: 'circle' }]).map((l) => l.id)).toEqual(['c']);
+    expect(
+      patchLayers([], [{ id: 'c', type: 'circle' }], false).map((l) => l.id)
+    ).toEqual(['c']);
+  });
+
+  it('merges nested objects recursively', () => {
+    expect(
+      mergePatch({ a: { b: 1, c: 2 }, d: 3 }, { a: { c: 9, e: 4 } })
+    ).toEqual({ a: { b: 1, c: 9, e: 4 }, d: 3 });
   });
 
   it('applies the four-key rule and reports what it ignored', async () => {
@@ -124,13 +240,44 @@ describe('style patch rule', () => {
     const resolved = await resolveStyle({ href: 'https://e.org/s.json' }, 'L', async () =>
       json({ version: 8, sprite: 'https://e.org/sprite', layers: [{ id: 'a', type: 'fill' }] })
     );
-    expect(resolved!.diagnostics.find((d) => d.construct === 'sprite')?.kind).toBe('dropped');
+    expect(resolved!.diagnostics.find((d) => d.construct === 'sprite')?.kind).toBe('approximated');
   });
 });
 
 describe('default view', () => {
   it('prefers an explicit view', () => {
     expect(defaultView(doc({ view: { center: [1, 2], zoom: 7 } })).zoom).toBe(7);
+  });
+
+  it('fits a view given as a bbox', () => {
+    const v = defaultView(doc({ view: { bbox: [0, 0, 10, 10] } }));
+    expect(v.center).toEqual([5, 5]);
+    expect(v.zoom).toBeGreaterThan(1);
+  });
+
+  it('lets view.bbox win over center and zoom when both are present', () => {
+    // "`bbox` wins when both are present: a document carrying both is one an
+    // editor re-saved, and the box is the authored intent."
+    const v = defaultView(doc({ view: { bbox: [0, 0, 10, 10], center: [-100, 40], zoom: 12 } }));
+    expect(v.center).toEqual([5, 5]);
+    expect(v.zoom).not.toBe(12);
+  });
+
+  it('applies bearing and pitch to either form', () => {
+    expect(defaultView(doc({ view: { bbox: [0, 0, 10, 10], bearing: 30, pitch: 45 } }))).toMatchObject(
+      { bearing: 30, pitch: 45 }
+    );
+    expect(
+      defaultView(doc({ view: { center: [1, 2], zoom: 7, bearing: 30, pitch: 45 } }))
+    ).toMatchObject({ bearing: 30, pitch: 45 });
+  });
+
+  it('does not let extent.bbox stand in for a bbox-only view', () => {
+    // The bug this closes: a bbox-only view opened the world at [0,0] z1 while
+    // extent.bbox went on clamping the pan.
+    const v = defaultView(doc({ view: { bbox: [4, 4, 6, 6] }, extent: { bbox: [0, 0, 10, 10] } }));
+    expect(v.center).toEqual([5, 5]);
+    expect(v.zoom).toBeGreaterThan(defaultView(doc({ extent: { bbox: [0, 0, 10, 10] } })).zoom);
   });
 
   it('falls back to extent.bbox', () => {
@@ -218,6 +365,26 @@ describe('label boundary', () => {
   it('falls back to the end when there is no symbol layer at all', () => {
     expect(findLabelBoundary([{ id: 'bg', type: 'background' }])).toEqual({ index: 1, id: undefined });
   });
+
+  it('prefers a declared cng:label-boundary to the text-field heuristic', () => {
+    // "Clients that interleave insert overlay layers immediately before this
+    // layer when present, and MUST prefer it to the `text-field` heuristic."
+    const layers = [
+      { id: 'bg', type: 'background' },
+      { id: LABEL_BOUNDARY_ID, type: 'symbol', layout: { visibility: 'none' } },
+      { id: 'labels', type: 'symbol', layout: { 'text-field': '{name}' } }
+    ];
+    expect(findLabelBoundary(layers)).toEqual({ index: 1, id: LABEL_BOUNDARY_ID });
+  });
+
+  it('finds the declared boundary by id wherever it sits, never by index', () => {
+    const layers = [
+      { id: 'labels', type: 'symbol', layout: { 'text-field': '{name}' } },
+      { id: 'more-labels', type: 'symbol', layout: { 'text-field': '{ref}' } },
+      { id: LABEL_BOUNDARY_ID, type: 'symbol', layout: { visibility: 'none' } }
+    ];
+    expect(findLabelBoundary(layers)).toEqual({ index: 2, id: LABEL_BOUNDARY_ID });
+  });
 });
 
 describe('alternates', () => {
@@ -281,8 +448,16 @@ describe('alternates', () => {
     expect(d.some((x) => x.message.includes('forbids'))).toBe(true);
   });
 
-  it('scores a wmts delivery as unsupported', () => {
+  it('scores a wmts delivery by whether it carries a template', () => {
     expect(supportability({ type: 'wmts', href: 'a', layer: 'x' } as Source)).toBe(0);
+    expect(
+      supportability({
+        type: 'wmts',
+        href: 'a',
+        layer: 'x',
+        template: 'https://e.org/{TileMatrix}/{TileRow}/{TileCol}.png'
+      } as Source)
+    ).toBe(3);
     expect(supportability({ type: 'pmtiles', href: 'a' })).toBeGreaterThan(
       supportability({ type: 'geoparquet', href: 'a' })
     );
@@ -557,9 +732,7 @@ describe('local sources and alternates purpose', () => {
       diagnostics
     );
     expect(resolved.kind).toBe('unsupported');
-    expect(diagnostics).toMatchObject([
-      { kind: 'unsupported', construct: 'local', scope: 'l' }
-    ]);
+    expect(diagnostics).toMatchObject([{ kind: 'skipped', construct: 'local', scope: 'l' }]);
     expect(diagnostics[0]!.message).toContain('rivers.shp');
   });
 

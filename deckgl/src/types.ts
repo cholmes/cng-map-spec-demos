@@ -10,7 +10,24 @@ export type Bbox =
   | [number, number, number, number]
   | [number, number, number, number, number, number];
 
+/**
+ * The opening camera: either `bbox`, or `center` **and** `zoom`.
+ *
+ * `bbox` wins when both are present ("a document carrying both is one an
+ * editor re-saved, and the box is the authored intent"), and `bearing`/`pitch`
+ * apply to either form — so `center`/`zoom` are optional here.
+ */
 export interface View {
+  /** The opening view as a bounding box in WGS 84, 4 numbers. Clients fit it. */
+  bbox?: Bbox;
+  center?: [number, number];
+  zoom?: number;
+  bearing?: number;
+  pitch?: number;
+}
+
+/** A View with the camera resolved: what `defaultView` hands the renderer. */
+export interface ResolvedView {
   center: [number, number];
   zoom: number;
   bearing?: number;
@@ -140,10 +157,21 @@ export interface WmsSource extends SourceBase {
 
 export interface WmtsSource extends SourceBase {
   type: 'wmts';
+  /** The **GetCapabilities** URL, not a tile URL. */
   href: string;
   layer: string;
   style?: string;
+  /** Media type, for parity with `wms`; a client without it asks for `image/png`. */
+  format?: string;
   tile_matrix_set?: string;
+  /**
+   * A RESTful tile URL template — `.../{TileMatrix}/{TileRow}/{TileCol}.png`,
+   * or an XYZ-shaped one — that makes the capabilities fetch unnecessary.
+   * "A client with a `template` SHOULD use it and skip the capabilities
+   * document; a client without one MUST fetch capabilities or report the layer
+   * skipped."
+   */
+  template?: string;
   dimensions?: Record<string, string>;
 }
 
@@ -361,17 +389,42 @@ export interface MapDocument {
   [k: string]: unknown;
 }
 
-/** A thing this implementation could not do faithfully. */
+/**
+ * The spec's [Layer status](https://github.com/cholmes/cng-map-spec#layer-status)
+ * vocabulary: "The vocabulary is closed and deliberately small", so that one
+ * broken map opened in two clients is described the same way. These seven
+ * terms and no others — in particular there is no private `unsupported`,
+ * `dropped` or `info`, which is what this client used to report and what made
+ * its diagnostics incomparable with anyone else's.
+ *
+ * - `loading` — the layer's source or style is being fetched.
+ * - `loaded` — drawn as the document asks. Used here for notes that cost the
+ *   reader nothing: a field the spec says to ignore, a count of features read.
+ * - `approximated` — drawn, but not as authored. Carries a reason.
+ * - `hidden` — not drawn because `visible` is `false`, or the reader turned it off.
+ * - `hidden-by-group` — an exclusive group gave the slot to another member,
+ *   which the reason names.
+ * - `skipped` — not drawn and not attempted. A fact about this client.
+ * - `failed` — attempted and did not load. A fact about the server.
+ */
+export type LayerStatus =
+  | 'loading'
+  | 'loaded'
+  | 'approximated'
+  | 'hidden'
+  | 'hidden-by-group'
+  | 'skipped'
+  | 'failed';
+
+/**
+ * One reported thing, per layer or at map level. "Map-level status … Clients
+ * SHOULD report these at map level with the same vocabulary … The vocabulary
+ * does not grow a second spelling for the document; only the subject changes."
+ */
 export interface Diagnostic {
   /** Where: `layer.id`, or `layer.id/style-layer.id`, or `map`. */
   scope: string;
-  /**
-   * `unsupported` — skipped entirely (the spec's skip-with-warning rule).
-   * `dropped`     — a style construct that has no deck.gl equivalent.
-   * `approximated`— translated, but it will not look identical.
-   * `info`        — a decision worth surfacing.
-   */
-  kind: 'unsupported' | 'dropped' | 'approximated' | 'info';
+  kind: LayerStatus;
   /** The construct: a paint property name, a source type, an expression operator. */
   construct: string;
   message: string;

@@ -18,7 +18,12 @@ measurable list of exceptions**, and that list — the
 [translation-loss table](#translation-loss-table) — is the main deliverable.
 
 Everything the implementation could not do faithfully is surfaced at runtime as
-a **diagnostic**, not swallowed. The demo page shows them.
+a **diagnostic**, not swallowed. The demo page shows them. Each one carries a
+status from the spec's closed
+[Layer status](https://github.com/cholmes/cng-map-spec#layer-status)
+vocabulary — `loading`, `loaded`, `approximated`, `hidden`, `hidden-by-group`,
+`skipped`, `failed` — at layer or map scope, so a broken map described here
+and in another client is described the same way.
 
 ---
 
@@ -27,7 +32,7 @@ a **diagnostic**, not swallowed. The demo page shows them.
 ```bash
 npm install
 npm run dev        # demo at http://localhost:5173
-npm run check      # typecheck + 118 tests + library build
+npm run check      # typecheck + 241 tests + library build
 ```
 
 Other scripts: `npm run build` (library → `dist/`), `npm run build:demo`
@@ -132,7 +137,9 @@ map document
    │       projection/terrain/sky/light
    │     • xyz / pmtiles-raster / tilejson-raster / wms synthesised into a
    │       minimal raster style
-   │     • label boundary = first symbol layer with a text-field
+   │     • label boundary = the layer with the reserved id
+   │       `cng:label-boundary` if the style declares one, else the first
+   │       symbol layer with a text-field
    │
    └── layers[] ─────────────► deck.gl via MapboxOverlay (interleaved)
          • source  → sources/*.ts  → features[] or a tile getter
@@ -191,8 +198,10 @@ path below. Three consequences, all deliberate:
 ## Translation-loss table
 
 Per MapLibre construct: **faithful** (indistinguishable from MapLibre at pitch
-0), **approximated** (drawn, but it will not match), **dropped** (silently
-absent, with a diagnostic). Every row is reported at runtime.
+0), **approximated** (drawn, but it will not match), **dropped** (absent, with
+a diagnostic). Every row is reported at runtime; a dropped construct reports as
+`approximated` — the layer is still drawn, just not as authored — and a style
+layer that cannot be drawn at all reports as `skipped`.
 
 ### Expressions (`src/style/expressions.ts`)
 
@@ -327,7 +336,7 @@ same applies to the Layer Object's `opacity`.
 | `cog` | supported, **any CRS**, portrayed on the GPU; a portrayal the shader chain cannot reproduce exactly falls back to the CPU path, which is EPSG:4326/3857 only — see friction #7 |
 | `ogc-tiles` | supported for `WebMercatorQuad` only — see friction #8 |
 | `wms` | approximated — requests synthesised without reading GetCapabilities |
-| `wmts` | **unsupported** — see friction #9 |
+| `wmts` | supported with a `template` (rewritten to `{z}/{y}/{x}` and drawn through the `xyz` path, as an overlay or a basemap); **skipped** without one, which needs a GetCapabilities parse — see friction #9 |
 | `maplibre-style` as basemap | supported |
 | `maplibre-style` as an overlay | unsupported by this architecture |
 | `source.alternates` | supported, including fall-through when the preferred delivery fails to open |
@@ -449,13 +458,15 @@ implement. Two options worth considering:
 2. Keep the default and state plainly that clients which cannot interleave MUST
    report it, so a reader knows the map is not as authored.
 
-A third, better, option is the one the Known-gaps section already names: a
-style-declared label boundary rather than a first-labelled-symbol-layer
-heuristic. That heuristic worked on every basemap tried here (OpenFreeMap
-Liberty and Positron, MapLibre demotiles), but it is still a guess about
-someone else's stylesheet, and a basemap that puts a labelled symbol layer
-early — a one-off `text-field` on a shield layer, say — would silently push
-every overlay to the bottom of the stack.
+A third, better, option is the one the spec now reserves: a style-declared
+label boundary rather than a first-labelled-symbol-layer heuristic. That
+heuristic worked on every basemap tried here (OpenFreeMap Liberty and Positron,
+MapLibre demotiles), but it is still a guess about someone else's stylesheet,
+and a basemap that puts a labelled symbol layer early — a one-off `text-field`
+on a shield layer, say — would silently push every overlay to the bottom of the
+stack. This client interleaves, so the spec's MUST applies to it: a basemap
+layer with the reserved id `cng:label-boundary` is preferred to the heuristic,
+and it is located by id, never by index.
 
 ---
 
@@ -584,11 +595,13 @@ require a custom tiling scheme, not a parameter.
 document, and no second specification to implement"; Source Object → `wmts`.)
 A `wmts` source gives a layer name, a style and a matrix set but no URL
 template, so a client must fetch and parse WMTS GetCapabilities XML. That is
-precisely a capabilities document and a second specification. *Decision:* skip
-`wmts` layers with a warning. *Suggestion:* either drop `wmts` (a WMTS
-RESTful endpoint is already expressible as `xyz`, and `alternates` now makes
-publishing both trivial), or require a `template` field on the source so the
-document really does stand alone. `wms` has the same shape but is salvageable,
+precisely a capabilities document and a second specification. *Resolved in the
+spec by `template`*, a RESTful tile URL template that makes the capabilities
+fetch unnecessary: this client uses it where present — mapping
+`{TileMatrix}`/`{TileRow}`/`{TileCol}` onto `{z}`/`{y}`/`{x}` and filling any
+other placeholder from `dimensions`, `style` and `tile_matrix_set` — and
+reports the layer `skipped` where it is absent, which is what the spec
+requires of a client that will not parse capabilities. `wms` has the same shape but is salvageable,
 because a GetMap URL can be synthesised from defaults — which this client does,
 while reporting that the server may refuse the CRS, format or dimensions it
 guessed.
@@ -656,12 +669,14 @@ bug that only appears at exactly one zoom level.
 given for a data source, clients use a default portrayal".) Two conforming
 clients will render the same style-less layer in different colours, which
 undercuts the spec's portability goal for exactly the documents most likely to
-be machine-generated. *Decision:* synthesise MapLibre style layers (a fill, a
-line, a circle) and run them through the same translator, so the default path
-is tested by the same tests as the authored path. *Suggestion:* publish a
-normative default portrayal as a Layer Style profile document in the spec repo.
-It costs one JSON file and removes a class of "why does it look different"
-reports.
+be machine-generated. *Resolved in the spec* by
+`examples/default-portrayal.style.json`, a normative Layer Style profile
+document: this client transcribes its four layers literally (fill, polygon
+outline, line, circle, each filtered on geometry type) and runs them through
+the same translator as an authored style, so the default path is tested by the
+same tests as the authored path. A *tiled* vector source with no `style` and no
+`source_layers` has nothing to default to and is reported `skipped`; with
+`source_layers`, the portrayal is applied once per named layer.
 
 ---
 

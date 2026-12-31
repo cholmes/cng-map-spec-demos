@@ -8,6 +8,7 @@
  */
 
 import type { Diagnostic, MapDocument, MapLayer, Source } from './types.js';
+import { fillWmtsTemplate } from './sources/tiles.js';
 
 export interface BasemapResult {
   /** A MapLibre style object, ready for `new Map({style})`. */
@@ -63,7 +64,7 @@ export async function buildBasemapStyle(
       if (!res.ok) {
         diagnostics.push({
           scope: basemap.id,
-          kind: 'unsupported',
+          kind: 'failed',
           construct: 'maplibre-style',
           message: `could not fetch basemap style ${source.href}: ${res.status} ${res.statusText}`
         });
@@ -76,7 +77,7 @@ export async function buildBasemapStyle(
       if (present.length > 0) {
         diagnostics.push({
           scope: basemap.id,
-          kind: 'info',
+          kind: 'loaded',
           construct: 'basemap style keys',
           message: `ignored per the rendering algorithm: ${present.join(', ')}`
         });
@@ -94,7 +95,7 @@ export async function buildBasemapStyle(
       if ((source as { format?: string }).format === 'mvt') {
         diagnostics.push({
           scope: basemap.id,
-          kind: 'unsupported',
+          kind: 'skipped',
           construct: 'xyz/mvt basemap',
           message:
             'a vector-tile basemap carries no style of its own. The spec forbids `style` on ' +
@@ -110,7 +111,7 @@ export async function buildBasemapStyle(
       if ((source as { data_type?: string }).data_type === 'vector') {
         diagnostics.push({
           scope: basemap.id,
-          kind: 'unsupported',
+          kind: 'skipped',
           construct: 'pmtiles vector basemap',
           message: 'a vector PMTiles archive as basemap has no stylesheet; use `maplibre-style`'
         });
@@ -137,7 +138,7 @@ export async function buildBasemapStyle(
       if ((source as { data_type?: string }).data_type === 'vector') {
         diagnostics.push({
           scope: basemap.id,
-          kind: 'unsupported',
+          kind: 'skipped',
           construct: 'tilejson vector basemap',
           message: 'a vector TileJSON basemap has no stylesheet; use `maplibre-style`'
         });
@@ -166,11 +167,55 @@ export async function buildBasemapStyle(
       break;
     }
 
-    case 'wmts':
+    case 'wmts': {
+      // A `template` is the spec's way out of the capabilities fetch, and it
+      // works for a basemap exactly as it does for an overlay.
+      const s = source as {
+        template?: string;
+        layer?: string;
+        style?: string;
+        tile_matrix_set?: string;
+        dimensions?: Record<string, string>;
+      };
+      const filled = s.template ? fillWmtsTemplate(s.template, s) : null;
+      const tms = s.tile_matrix_set ?? 'WebMercatorQuad';
+      if (!filled || filled.unresolved.length > 0 || !/^(WebMercatorQuad|GoogleMapsCompatible)/i.test(tms)) {
+        diagnostics.push({
+          scope: basemap.id,
+          kind: 'skipped',
+          construct: 'wmts',
+          message: !s.template
+            ? 'this `wmts` basemap gives no `template`, so resolving it needs a GetCapabilities ' +
+              'fetch and XML parse this implementation does not do; blank canvas used'
+            : filled && filled.unresolved.length > 0
+              ? `the \`template\` has unfilled placeholder(s) ${filled.unresolved.join(', ')}; ` +
+                'blank canvas used'
+              : `tile matrix set "${tms}" is not the Web Mercator quadtree; blank canvas used`
+        });
+        style = { ...EMPTY_STYLE };
+        break;
+      }
+      const level = /_Level(\d+)\b/i.exec(tms);
+      style = rasterStyle(
+        [filled.url],
+        { ...(source as Record<string, unknown>), max_tile_zoom: level ? Number(level[1]) : undefined },
+        basemap
+      );
+      diagnostics.push({
+        scope: basemap.id,
+        kind: 'loaded',
+        construct: 'wmts.template',
+        message:
+          'used the RESTful `template` and skipped GetCapabilities; ' +
+          `{TileMatrix}/{TileRow}/{TileCol} map onto {z}/{y}/{x} of the ${tms} matrix set.`
+      });
+      break;
+    }
+
     case 'ogc-tiles': {
       diagnostics.push({
         scope: basemap.id,
-        kind: 'unsupported',
+        kind: 'skipped',
         construct: source.type,
         message:
           `resolving a ${source.type} basemap needs a capabilities/tileset document fetch and ` +
@@ -183,7 +228,7 @@ export async function buildBasemapStyle(
     default: {
       diagnostics.push({
         scope: basemap.id,
-        kind: 'unsupported',
+        kind: 'skipped',
         construct: source.type,
         message: `source type '${source.type}' cannot be a basemap in this implementation`
       });
@@ -213,13 +258,29 @@ function withBoundary(
   };
 }
 
+/** The reserved id a basemap style uses to declare where its labels begin. */
+export const LABEL_BOUNDARY_ID = 'cng:label-boundary';
+
 /**
- * "the index of the basemap style's first `symbol` layer whose layout has a
- * `text-field`, falling back to the first `symbol` layer, else the end".
+ * The label boundary: the layer overlay style layers are inserted before.
+ *
+ * A style-declared boundary wins. "Clients that interleave insert overlay
+ * layers immediately before this layer when present, and MUST prefer it to the
+ * `text-field` heuristic. Clients MUST locate it by its id, and MUST NOT
+ * locate it by position or index." This client interleaves (deck.gl inside
+ * MapLibre's layer stack, with `beforeId`), so that MUST applies here — the
+ * boundary is looked up by id, never by counting layers.
+ *
+ * Failing that, the heuristic: "the index of the basemap style's first
+ * `symbol` layer whose layout has a `text-field`, falling back to the first
+ * `symbol` layer, else the end".
  */
 export function findLabelBoundary(
   layers: Array<Record<string, unknown>>
 ): { index: number; id?: string } {
+  const declared = layers.findIndex((l) => l.id === LABEL_BOUNDARY_ID);
+  if (declared !== -1) return { index: declared, id: LABEL_BOUNDARY_ID };
+
   let firstSymbol = -1;
   for (let i = 0; i < layers.length; i++) {
     const l = layers[i]!;
@@ -291,7 +352,7 @@ function applyMapLibreExtension(doc: MapDocument, diagnostics: Diagnostic[]): Re
   if (usesExtension && !declared.some((u) => u.includes('extensions/maplibre'))) {
     diagnostics.push({
       scope: 'map',
-      kind: 'info',
+      kind: 'loaded',
       construct: 'extensions',
       message: 'document uses `maplibre:` fields without listing the extension schema in `extensions`'
     });
@@ -319,7 +380,7 @@ function applyMapLibreExtension(doc: MapDocument, diagnostics: Diagnostic[]): Re
   if (doc['maplibre:projection'] && (doc['maplibre:projection'] as { type?: string }).type === 'globe') {
     diagnostics.push({
       scope: 'map',
-      kind: 'unsupported',
+      kind: 'approximated',
       construct: 'maplibre:projection globe',
       message:
         'the basemap renders on a globe but deck.gl`s MapboxOverlay shares a Web Mercator ' +
