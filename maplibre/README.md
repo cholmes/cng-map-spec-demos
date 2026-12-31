@@ -9,6 +9,7 @@ committed production bundle (`maplibre-gl.mjs` + worker + css, built with
 the bundle, rebuild in the fork and copy `dist/maplibre-gl.mjs`,
 `dist/maplibre-gl-worker.mjs` and `dist/maplibre-gl.css` here.
 
-Known gap, deliberate: the fork does not walk `alternates`, so the
-GeoParquet-primary samples report their layer skipped instead of falling
-back to the PMTiles delivery.
+The fork walks `alternates` (weighing `purpose`), honours `view.bbox`,
+`extent.zoom_range`, `interaction`, `cng:label-boundary`, the RFC 7396
+style merge-patch, the normative default portrayal, and reports layer
+statuses in the spec's seven-term vocabulary.
