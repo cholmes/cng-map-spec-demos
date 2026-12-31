@@ -19,8 +19,8 @@ interface TileJsonDoc {
 /**
  * `tilejson` source. Raster TileJSON uses `ol/source/TileJSON`, which
  * fetches and parses the document itself. There is no vector equivalent in
- * OL core, so for vector TileJSON (declared `data_type: "vector"`, or
- * inferred from the presence of `vector_layers`) we fetch the document
+ * OL core, so for vector TileJSON (the document's own `vector_layers`,
+ * else a declared `data_type: "vector"`) we fetch the document
  * ourselves and build an `ol/source/VectorTile` + `MVT` from its `tiles`
  * template — `vector_layers` ids become the known `source_layers` for
  * style binding.
@@ -31,7 +31,17 @@ export async function buildTilejsonSource(source: TilejsonSource, ctx: SourceBui
   if (!res.ok) throw new Error(`tilejson: could not fetch ${source.href} (${res.status})`);
   const doc = (await res.json()) as TileJsonDoc;
 
-  const dataType = source.data_type ?? (doc.vector_layers ? 'vector' : 'raster');
+  // Precedence: "the archive's or document's own header wins at runtime —
+  // ... a TileJSON's `vector_layers`". `vector_layers` present is the
+  // service saying "these are vector tiles", so it beats the declaration;
+  // its absence proves nothing, so there the declaration stands.
+  const reportedType = doc.vector_layers ? 'vector' : undefined;
+  if (reportedType && source.data_type && source.data_type !== reportedType) {
+    warnings.push(
+      `tilejson: approximated — the document declares data_type "${source.data_type}" but the TileJSON at ${source.href} advertises vector_layers; the service's own metadata wins, so it is rendered as "${reportedType}" and the document is wrong.`,
+    );
+  }
+  const dataType = reportedType ?? source.data_type ?? 'raster';
   const extent = doc.bounds ? (transformExtent(doc.bounds, 'EPSG:4326', ctx.projection) as [number, number, number, number]) : undefined;
 
   if (dataType === 'vector') {

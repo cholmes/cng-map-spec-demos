@@ -5,6 +5,7 @@ import { Style, Fill, Stroke, Circle as CircleStyle } from 'ol/style.js';
 import type { FeatureLike } from 'ol/Feature.js';
 import type { LayerObject, StyleObject } from './types.js';
 import { resolveHref } from './resolve.js';
+import { SourceBuildError } from './sources/common.js';
 
 interface MinimalGlStyleLayer {
   id: string;
@@ -23,10 +24,41 @@ interface MinimalGlStyleDoc {
 }
 
 /**
+ * RFC 7396 JSON Merge Patch: objects merge recursively, a `null` member
+ * deletes the member it names, and everything else (arrays, scalars)
+ * replaces.
+ */
+export function mergePatch<T>(target: T, patch: unknown): T {
+  if (!isPlainObject(patch)) return patch as T;
+  const out: Record<string, unknown> = isPlainObject(target) ? { ...(target as Record<string, unknown>) } : {};
+  for (const [key, value] of Object.entries(patch)) {
+    if (value === null) delete out[key];
+    else out[key] = mergePatch(out[key], value);
+  }
+  return out as T;
+}
+
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+/**
  * Resolve a Style Object per the spec's "Style Object" rules: fetch
- * `href` if given, take inline `layers`, and patch — an inline layer whose
- * `id` matches a referenced style layer's `id` replaces it in place; other
- * inline layers are appended after the referenced ones.
+ * `href` if given, take inline `layers`, and patch.
+ *
+ * **The patch is an RFC 7396 JSON Merge Patch, with one exception:
+ * `layers` merges by each layer's `id`, and an override layer whose `id`
+ * the referenced style does not contain is ignored.** So an inline layer
+ * merges into the referenced layer of the same id property by property
+ * (`{"id": "roads", "paint": {"line-color": "#f00"}}` changes the colour
+ * and keeps every other paint and layout property the publisher wrote),
+ * an explicit `null` member deletes the member it names, and an inline
+ * layer naming an id the style lacks is dropped rather than appended —
+ * "an override is a statement about something that exists". 0.1.0's
+ * replace-and-append rule is revoked, and this is what revoked it.
+ *
+ * With no `href`, the inline `layers` *are* the style, so every one of
+ * them is kept: there is nothing for them to be an override of.
  *
  * Only `layers`, `sprite`, `glyphs` and `font-faces` are read from a
  * referenced document (the Layer Style profile's four keys); `sources`,
@@ -35,8 +67,9 @@ interface MinimalGlStyleDoc {
 export async function resolveStyleLayers(
   style: StyleObject | undefined,
   baseUrl: string | undefined,
-): Promise<{ layers: MinimalGlStyleLayer[]; sprite?: string; glyphs?: string; fontFaces?: unknown[] }> {
-  if (!style) return { layers: [] };
+): Promise<{ layers: MinimalGlStyleLayer[]; sprite?: string; glyphs?: string; fontFaces?: unknown[]; warnings: string[] }> {
+  const warnings: string[] = [];
+  if (!style) return { layers: [], warnings };
 
   let referenced: MinimalGlStyleLayer[] = [];
   let sprite: string | undefined;
@@ -57,39 +90,149 @@ export async function resolveStyleLayers(
   }
 
   const inline = (style.layers ?? []) as MinimalGlStyleLayer[];
-  const merged = [...referenced];
-  const byId = new Map(merged.map((l, i) => [l.id, i]));
-  const appended: MinimalGlStyleLayer[] = [];
-  for (const layer of inline) {
-    const idx = layer.id !== undefined ? byId.get(layer.id) : undefined;
-    if (idx !== undefined) {
-      merged[idx] = layer;
-    } else {
-      appended.push(layer);
-    }
+  if (!style.href) {
+    // Inline-only: the layers are the style, not overrides of one.
+    return { layers: inline, sprite, glyphs, fontFaces, warnings };
   }
 
-  return { layers: [...merged, ...appended], sprite, glyphs, fontFaces };
+  const merged = [...referenced];
+  const byId = new Map(merged.map((l, i) => [l.id, i]));
+  for (const layer of inline) {
+    const idx = layer.id !== undefined ? byId.get(layer.id) : undefined;
+    if (idx === undefined) {
+      warnings.push(
+        `style override layer "${layer.id}" names an id the referenced style (${styleDocUrl}) does not contain; per spec the override is ignored, not appended.`,
+      );
+      continue;
+    }
+    merged[idx] = mergePatch(merged[idx], layer);
+  }
+
+  return { layers: merged, sprite, glyphs, fontFaces, warnings };
 }
 
 /**
- * A minimal default portrayal for a data source with no `style`, picked by
- * geometry type — the spec requires *some* default, but does not define
- * one; this mirrors common cartographic defaults (translucent blue fill,
- * blue line, blue dot) rather than attempting to match any one renderer's
- * built-in default.
+ * The spec's **normative** default portrayal, translated to OL styles:
+ * `examples/default-portrayal.style.json` — "a Layer Style profile
+ * document with a fill, a line and a circle layer keyed on geometry type,
+ * in neutral colours", which clients rendering a feature source with no
+ * `style` MUST draw "up to their own translation loss".
+ *
+ * The values, verbatim from that document: fill `#4a6f8a` at
+ * `fill-opacity` 0.35; the polygon outline `line-color` `#2c4557`,
+ * `line-width` 1; lines `#2c4557` at width 1.5 (round cap/join); points a
+ * `#4a6f8a` circle of radius 4 with a `#ffffff` stroke of width 1.
+ *
+ * The one translation: the document's polygon fill and polygon outline are
+ * two style layers, which OL draws as the `fill` and `stroke` of a single
+ * `Style` — same pixels, one object.
  */
+export const DEFAULT_PORTRAYAL = {
+  fillColor: '#4a6f8a',
+  fillOpacity: 0.35,
+  outlineColor: '#2c4557',
+  outlineWidth: 1,
+  lineColor: '#2c4557',
+  lineWidth: 1.5,
+  circleColor: '#4a6f8a',
+  circleRadius: 4,
+  circleStrokeColor: '#ffffff',
+  circleStrokeWidth: 1,
+} as const;
+
+/**
+ * The same normative default portrayal as MapLibre style layers, for a
+ * tiled vector source whose `source_layers` name what to draw. These are
+ * `examples/default-portrayal.style.json`'s four layers verbatim, with
+ * `source-layer` filled in.
+ */
+export function defaultPortrayalGlLayers(sourceLayer: string): MinimalGlStyleLayer[] {
+  const common = { source: 'data', 'source-layer': sourceLayer };
+  return [
+    {
+      ...common,
+      id: `default-fill:${sourceLayer}`,
+      type: 'fill',
+      filter: ['==', ['geometry-type'], 'Polygon'],
+      paint: { 'fill-color': DEFAULT_PORTRAYAL.fillColor, 'fill-opacity': DEFAULT_PORTRAYAL.fillOpacity },
+    },
+    {
+      ...common,
+      id: `default-fill-outline:${sourceLayer}`,
+      type: 'line',
+      filter: ['==', ['geometry-type'], 'Polygon'],
+      layout: { 'line-join': 'round' },
+      paint: { 'line-color': DEFAULT_PORTRAYAL.outlineColor, 'line-width': DEFAULT_PORTRAYAL.outlineWidth },
+    },
+    {
+      ...common,
+      id: `default-line:${sourceLayer}`,
+      type: 'line',
+      filter: ['==', ['geometry-type'], 'LineString'],
+      layout: { 'line-cap': 'round', 'line-join': 'round' },
+      paint: { 'line-color': DEFAULT_PORTRAYAL.lineColor, 'line-width': DEFAULT_PORTRAYAL.lineWidth },
+    },
+    {
+      ...common,
+      id: `default-circle:${sourceLayer}`,
+      type: 'circle',
+      filter: ['==', ['geometry-type'], 'Point'],
+      paint: {
+        'circle-color': DEFAULT_PORTRAYAL.circleColor,
+        'circle-radius': DEFAULT_PORTRAYAL.circleRadius,
+        'circle-stroke-color': DEFAULT_PORTRAYAL.circleStrokeColor,
+        'circle-stroke-width': DEFAULT_PORTRAYAL.circleStrokeWidth,
+      },
+    },
+  ];
+}
+
+/**
+ * Build the one-source style document handed to `ol-mapbox-style`: every
+ * style layer's id namespaced `<layer.id>:<style-layer.id>` and its
+ * `source` rewritten to the reserved `data` (the spec's source
+ * substitution), around a single synthetic source matching the OL layer's
+ * class.
+ *
+ * `sprite`, `glyphs` and **`font-faces`** travel with it. `font-faces` is
+ * read off a referenced Layer Style document — one of the profile's own
+ * optional keys — and dropping it renders a stylesheet's labels in a
+ * different font than the publisher shipped, silently.
+ */
+export function synthesizeGlStyle(
+  layerId: string,
+  styleLayers: MinimalGlStyleLayer[],
+  isVectorTile: boolean,
+  extras: { sprite?: string; glyphs?: string; fontFaces?: unknown[] } = {},
+): MinimalGlStyleDoc & { sources: Record<string, unknown> } {
+  return {
+    version: 8,
+    sources: { data: { type: isVectorTile ? 'vector' : 'geojson' } },
+    sprite: extras.sprite,
+    glyphs: extras.glyphs,
+    ...(extras.fontFaces ? { 'font-faces': extras.fontFaces } : {}),
+    layers: styleLayers.map((l) => ({ ...l, id: `${layerId}:${l.id}`, source: 'data' })),
+  };
+}
+
 function defaultStyleFunction(): (feature: FeatureLike) => Style | Style[] {
   const fillStyle = new Style({
-    fill: new Fill({ color: 'rgba(51, 136, 255, 0.35)' }),
-    stroke: new Stroke({ color: '#3388ff', width: 1.5 }),
+    fill: new Fill({ color: 'rgba(74, 111, 138, 0.35)' }), // #4a6f8a @ fill-opacity 0.35
+    stroke: new Stroke({ color: DEFAULT_PORTRAYAL.outlineColor, width: DEFAULT_PORTRAYAL.outlineWidth }),
   });
-  const lineStyle = new Style({ stroke: new Stroke({ color: '#3388ff', width: 2 }) });
+  const lineStyle = new Style({
+    stroke: new Stroke({
+      color: DEFAULT_PORTRAYAL.lineColor,
+      width: DEFAULT_PORTRAYAL.lineWidth,
+      lineCap: 'round',
+      lineJoin: 'round',
+    }),
+  });
   const pointStyle = new Style({
     image: new CircleStyle({
-      radius: 5,
-      fill: new Fill({ color: '#3388ff' }),
-      stroke: new Stroke({ color: '#ffffff', width: 1 }),
+      radius: DEFAULT_PORTRAYAL.circleRadius,
+      fill: new Fill({ color: DEFAULT_PORTRAYAL.circleColor }),
+      stroke: new Stroke({ color: DEFAULT_PORTRAYAL.circleStrokeColor, width: DEFAULT_PORTRAYAL.circleStrokeWidth }),
     }),
   });
   return (feature: FeatureLike) => {
@@ -134,6 +277,15 @@ function defaultStyleFunction(): (feature: FeatureLike) => Style | Style[] {
  * every resolved style layer is passed through unfiltered — the spec's
  * "tested against the data itself" ideal would need a decoded tile, which
  * we don't fetch just to compute a style filter.
+ *
+ * **No style**: a *feature* source (`geojson`, `flatgeobuf`,
+ * `geoparquet`) gets the normative geometry-keyed default portrayal; a
+ * *tiled vector* source with no `source_layers` gets nothing, because
+ * "the document never names the layers inside the archive, so a client
+ * cannot write even a geometry-keyed style" — the spec's answer is to
+ * report the layer `skipped` with that as the reason, which this does by
+ * throwing a `skipped` `SourceBuildError`. With `source_layers` given,
+ * the default portrayal is applied to each named layer.
  */
 export async function applyLayerStyle(
   olLayer: BaseLayer,
@@ -141,35 +293,47 @@ export async function applyLayerStyle(
   baseUrl: string | undefined,
   sourceLayers: string[] | undefined,
 ): Promise<string[]> {
-  const warnings: string[] = [];
   const isVectorTile = olLayer instanceof VectorTileLayer;
 
-  const { layers, sprite, glyphs } = await resolveStyleLayers(layerObject.style, baseUrl);
+  const { layers, sprite, glyphs, fontFaces, warnings } = await resolveStyleLayers(layerObject.style, baseUrl);
+  const hasAuthoredStyle = layers.length > 0;
 
   let namedLayers = layers;
   if (sourceLayers?.length) {
     namedLayers = layers.filter((l) => !l['source-layer'] || sourceLayers.includes(l['source-layer'] as string));
   }
 
-  const namespaced: MinimalGlStyleLayer[] = namedLayers.map((l) => ({
-    ...l,
-    id: `${layerObject.id}:${l.id}`,
-    source: 'data',
-  }));
-
-  if (namespaced.length === 0) {
-    const vectorOrTileLayer = olLayer as unknown as { setStyle: (s: unknown) => void };
-    vectorOrTileLayer.setStyle(defaultStyleFunction());
-    return warnings;
+  if (namedLayers.length === 0) {
+    if (hasAuthoredStyle) {
+      // A style *was* given and `source_layers` filtered every layer of it
+      // out. Substituting a default here would draw something the document
+      // does not describe and call it the document; the honest report is
+      // that this layer's stylesheet binds to no source-layer it may use.
+      warnings.push(
+        `layer "${layerObject.id}": approximated — none of the style's ${layers.length} style layer(s) bind to a source-layer this source offers (${sourceLayers!.join(', ')}), so nothing is drawn. The default portrayal is NOT substituted: a style was authored.`,
+      );
+      return warnings;
+    }
+    if (isVectorTile && !sourceLayers?.length) {
+      throw new SourceBuildError(
+        `tiled vector source with no "style" and no "source_layers": the document never names the layers inside the archive, so no portrayal — not even a geometry-keyed default — can be written for it`,
+        'skipped',
+      );
+    }
+    if (isVectorTile) {
+      // `source_layers` given, no style: "apply the default portrayal to
+      // each named layer" — as real style layers, since a vector tile
+      // layer's style function has no geometry-keyed shortcut that knows
+      // which source-layer a feature came from.
+      namedLayers = sourceLayers!.flatMap((sourceLayer) => defaultPortrayalGlLayers(sourceLayer));
+    } else {
+      const vectorOrTileLayer = olLayer as unknown as { setStyle: (s: unknown) => void };
+      vectorOrTileLayer.setStyle(defaultStyleFunction());
+      return warnings;
+    }
   }
 
-  const glStyle = {
-    version: 8,
-    sources: { data: { type: isVectorTile ? 'vector' : 'geojson' } },
-    sprite,
-    glyphs,
-    layers: namespaced,
-  };
+  const glStyle = synthesizeGlStyle(layerObject.id, namedLayers, isVectorTile, { sprite, glyphs, fontFaces });
 
   await applyStyle(olLayer as never, glStyle as never, {
     source: 'data',

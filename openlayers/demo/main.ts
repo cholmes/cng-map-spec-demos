@@ -151,7 +151,13 @@ exportBtn.addEventListener('click', () => {
     const id = layer.get('cng-id');
     if (id !== undefined) visibility[id] = layer.getVisible();
   }
-  const exported = exportMapDocument(doc, { view: getCurrentView(map), visibility });
+  // Re-saving to a new location absolutizes every relative reference
+  // against the document's own base, per the spec's General rules.
+  const exported = exportMapDocument(doc, {
+    view: getCurrentView(map),
+    visibility,
+    baseUrl: map.get('cng-base-url'),
+  });
   const blob = new Blob([serializeMapDocument(exported)], { type: 'application/json' });
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
@@ -183,6 +189,7 @@ async function doLoadExample(pathOrKey: string): Promise<void> {
   try {
     const imported = importedDocs.get(pathOrKey);
     const result = await applyMapDocument(map, imported ?? pathOrKey);
+    map.set('cng-base-url', result.baseUrl);
     renderMeta(result.doc);
     renderWarnings(result.warnings, result.skippedLayerIds);
     renderSwitcher(result.doc);

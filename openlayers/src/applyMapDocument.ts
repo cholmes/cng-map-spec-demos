@@ -1,13 +1,14 @@
 import type Map from 'ol/Map.js';
 import type BaseLayer from 'ol/layer/Base.js';
-import type { MapDocument } from './types.js';
+import type { MapDocument, StatusEntry } from './types.js';
 import { getBaseUrl } from './resolve.js';
 import { resolveBasemap } from './basemap.js';
 import { buildOverlayLayer } from './layer.js';
 import { applyView } from './view.js';
-import { applyGroupExclusivity } from './groups.js';
+import { applyGroupExclusivity, buildGroupTree } from './groups.js';
 import { applyInteraction } from './interaction.js';
-import { projectionCode, projectionWarnings } from './projection.js';
+import { resolvedProjectionCode, projectionWarnings } from './projection.js';
+import { statusOfError } from './sources/index.js';
 
 export interface ApplyMapDocumentResult {
   doc: MapDocument;
@@ -16,6 +17,16 @@ export interface ApplyMapDocumentResult {
   skippedLayerIds: string[];
   /** Every warning surfaced while building the map, including skipped-layer reasons. */
   warnings: string[];
+  /**
+   * The same report in the spec's closed [status
+   * vocabulary](#layer-status): one entry per overlay layer, plus
+   * map-level entries (no `layerId`) for conditions with no layer to
+   * report against — an ignored `projection`, an unhonoured `view.pitch`,
+   * a cycle in `groups`. `warnings` and `skippedLayerIds` are kept
+   * alongside it; this is the machine-readable form of the same facts, so
+   * that "one broken map opened in two clients is described the same way".
+   */
+  statuses: StatusEntry[];
 }
 
 /**
@@ -54,10 +65,15 @@ export async function applyMapDocument(map: Map, docOrUrl: MapDocument | string)
   }
 
   const baseUrl = getBaseUrl(doc, retrievedFrom);
-  const projection = projectionCode(doc.projection);
+  const projection = resolvedProjectionCode(doc.projection);
   const warnings: string[] = [];
   const skippedLayerIds: string[] = [];
-  warnings.push(...projectionWarnings(doc.projection));
+  const statuses: StatusEntry[] = [];
+  const mapWarning = (message: string): void => {
+    warnings.push(message);
+    statuses.push({ status: 'approximated', reason: message });
+  };
+  for (const message of projectionWarnings(doc.projection)) mapWarning(message);
 
   const basemapResult = await resolveBasemap(doc.basemap, baseUrl, projection);
   warnings.push(...basemapResult.warnings);
@@ -68,13 +84,37 @@ export async function applyMapDocument(map: Map, docOrUrl: MapDocument | string)
     try {
       const built = await buildOverlayLayer(layerObject, baseUrl, projection);
       warnings.push(...built.warnings);
-      (layerObject.slot === 'above-labels' ? aboveLabels : belowLabels).push(built.layer);
+      const slot = layerObject.slot ?? 'below-labels';
+      const reasons = [...built.warnings];
+      // Degraded placement: a `below-labels` overlay this client had to
+      // put above the whole basemap is `approximated`, named per layer —
+      // "a silent approximation is not [conforming]".
+      if (slot === 'below-labels' && basemapResult.placementDegraded) {
+        const reason = `layer "${layerObject.id}": ${basemapResult.placementDegraded}`;
+        warnings.push(reason);
+        reasons.push(reason);
+      }
+      (slot === 'above-labels' ? aboveLabels : belowLabels).push(built.layer);
+
+      if (layerObject.visible === false) {
+        statuses.push({ layerId: layerObject.id, status: 'hidden', reason: '"visible" is false in the document.' });
+      } else if (reasons.length) {
+        statuses.push({ layerId: layerObject.id, status: 'approximated', reason: reasons.join(' ') });
+      } else {
+        statuses.push({ layerId: layerObject.id, status: 'loaded' });
+      }
     } catch (err) {
+      const status = statusOfError(err);
       skippedLayerIds.push(layerObject.id);
-      warnings.push(`layer "${layerObject.id}" skipped: ${(err as Error).message}`);
+      const reason = (err as Error).message;
+      warnings.push(`layer "${layerObject.id}" ${status}: ${reason}`);
+      statuses.push({ layerId: layerObject.id, status, reason });
     }
   }
 
+  // When the slot could not be honoured, `labelSplitIndex` is the end of
+  // the basemap and both slots land above it — never spliced under the
+  // basemap's own fills and lines, which the spec forbids outright.
   const finalLayers = [
     ...basemapResult.layers.slice(0, basemapResult.labelSplitIndex),
     ...belowLabels,
@@ -85,14 +125,23 @@ export async function applyMapDocument(map: Map, docOrUrl: MapDocument | string)
   map.getLayers().clear();
   for (const layer of finalLayers) map.addLayer(layer);
 
-  applyGroupExclusivity(map, doc.groups);
-  applyView(map, doc);
+  // An exclusive group's losers were `loaded`/`hidden` a moment ago;
+  // `hidden-by-group` is the more specific answer and replaces it.
+  for (const entry of applyGroupExclusivity(map, doc.groups)) {
+    const previous = statuses.findIndex((s) => s.layerId === entry.layerId);
+    if (previous >= 0) statuses.splice(previous, 1, entry);
+    else statuses.push(entry);
+  }
+  const groupTree = buildGroupTree(doc.groups);
+  for (const message of groupTree.warnings) mapWarning(message);
+  for (const message of applyView(map, doc)) mapWarning(message);
   applyInteraction(map, doc.interaction);
 
   map.set('cng-doc', doc);
   map.set('cng-groups', doc.groups ?? []);
+  map.set('cng-group-tree', groupTree.roots);
   map.set('cng-legend', doc.legend);
   map.set('cng-attribution', doc.attribution);
 
-  return { doc, baseUrl, skippedLayerIds, warnings };
+  return { doc, baseUrl, skippedLayerIds, warnings, statuses };
 }
