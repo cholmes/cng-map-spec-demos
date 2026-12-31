@@ -35,11 +35,16 @@ import {
   resolveStyle,
   type Fetcher
 } from './document.js';
-import { buildBasemapStyle } from './basemap.js';
+import { buildBasemapStyle, placementDiagnostics } from './basemap.js';
 import { deliversData, resolveSource } from './sources/index.js';
 import { defaultPortrayalFor } from './style/defaults.js';
 import { type TranslatedStyleLayer } from './style/translate.js';
-import { buildDeckLayers, prepareStyleLayers, type PreparedLayer } from './layers.js';
+import {
+  buildDeckLayers,
+  prepareStyleLayers,
+  unboundStyleLayers,
+  type PreparedLayer
+} from './layers.js';
 
 export * from './types.js';
 export { compile, convertLegacyFilter, isLegacyFilter } from './style/expressions.js';
@@ -53,7 +58,7 @@ export {
   GEOMETRY_FOR_TYPE
 } from './style/translate.js';
 export { defaultPortrayal, defaultPortrayalFor } from './style/defaults.js';
-export { findLabelBoundary, buildBasemapStyle } from './basemap.js';
+export { findLabelBoundary, buildBasemapStyle, placementDiagnostics } from './basemap.js';
 export {
   loadMapDocument,
   patchLayers,
@@ -77,6 +82,7 @@ export {
   cachedSelectFeatures,
   layerActiveAtZoom,
   prepareStyleLayers,
+  unboundStyleLayers,
   firstPosition
 } from './layers.js';
 export {
@@ -233,26 +239,7 @@ export async function applyMapDocument(
     map.setTerrain({ source: 'cng-terrain-dem', exaggeration: t.exaggeration ?? 1 });
   }
 
-  if (!interleaved) {
-    diagnostics.push({
-      scope: 'map',
-      kind: 'approximated',
-      construct: 'slot',
-      message:
-        'overlaid mode: deck.gl draws in a separate canvas above the whole MapLibre map, so ' +
-        'every overlay sits above basemap labels. `slot: "below-labels"` — the spec default — ' +
-        'cannot be honoured at all in this mode.'
-    });
-  } else if (!basemap.labelBoundaryLayerId) {
-    diagnostics.push({
-      scope: 'map',
-      kind: 'loaded',
-      construct: 'slot',
-      message:
-        'the basemap style has no labelled symbol layer, so there is no label boundary and ' +
-        '`below-labels` and `above-labels` are indistinguishable.'
-    });
-  }
+  diagnostics.push(...placementDiagnostics(doc, interleaved, basemap.labelBoundaryLayerId));
 
   /* ---- step 2: overlays ---- */
   const visibility = initialVisibility(doc);
@@ -305,6 +292,30 @@ export async function applyMapDocument(
         defaultPortrayalFor(delivery, resolved.kind === 'vector-tiles', layer.id, diagnostics);
       styleLayers = prepareStyleLayers(layer, mlLayers);
       for (const t of styleLayers) diagnostics.push(...t.diagnostics);
+
+      /*
+       * "Clients SHOULD report how many of the stylesheet's layers the
+       * restriction left unbound, so a reader who sees less than they expected
+       * learns it was `source_layers` and not the style." Only for an authored
+       * stylesheet under a `source_layers` restriction: the default portrayal
+       * is generated *from* `source_layers`, so it can never be unbound by it.
+       */
+      const restrict = (delivery as { source_layers?: string[] }).source_layers;
+      if (authored && resolved.kind === 'vector-tiles' && restrict && restrict.length > 0) {
+        const unbound = unboundStyleLayers(styleLayers, resolved.availableLayers);
+        if (unbound.length > 0) {
+          diagnostics.push({
+            scope: layer.id,
+            kind: 'loaded',
+            construct: 'source_layers',
+            message:
+              `\`source_layers\` (${restrict.join(', ')}) left ${unbound.length} of ` +
+              `${styleLayers.length} stylesheet layers unbound — they name ` +
+              `${[...new Set(unbound)].join(', ')}, which the source does not put in play. ` +
+              'Those layers are not drawn; the restriction is authoritative, not the style.'
+          });
+        }
+      }
     } else if (resolved.kind === 'raster-tiles' && layer['maplibre:paint-overrides']) {
       diagnostics.push({
         scope: layer.id,

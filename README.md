@@ -310,7 +310,7 @@ non-MapLibre renderer honour MapLibre style JSON": yes for *values*, not for
 | `filter` | evaluated in JS before the data reaches deck.gl | **faithful** |
 | `layout.visibility` | `visible` | faithful |
 | style-layer `minzoom`/`maxzoom` | computed per rebuild, `[min, max)` | faithful |
-| `source-layer` binding | per-style-layer tile filtering | faithful |
+| `source-layer` binding | per-style-layer tile filtering; `source_layers` is the restriction on every tiled vector delivery, a style layer naming no `source-layer` is kept, and the layers the restriction leaves unbound are counted in a report | faithful |
 | Sprites (merge rule 4) | — | **dropped** — no atlas is loaded, so the multi-sprite merge and icon-name rewriting never happen |
 | Glyphs (merge rule 3) | — | **dropped** — the `glyphs` template is unused |
 | Id namespacing (merge rule 1) | `<layer.id>:<style-layer.id>` | faithful |
@@ -468,6 +468,11 @@ stack. This client interleaves, so the spec's MUST applies to it: a basemap
 layer with the reserved id `cng:label-boundary` is preferred to the heuristic,
 and it is located by id, never by index.
 
+The report is owed only where there is something to lose: with no `basemap` in
+the document there are no labels for `below-labels` to be below, so
+`placementDiagnostics` returns nothing at all on a basemap-less map rather
+than degrading `slot` on every overlay of a blank canvas.
+
 ---
 
 ## Spec friction list
@@ -578,17 +583,19 @@ learn it cannot draw the layer. A `proj:code`-style hint on `cog` sources would
 let any client decide before the round trip, and would also let a document say
 which of its alternates is the already-reprojected one.
 
-**8. `ogc-tiles` says "its JSON carries the URL template" without saying
-where.** (Source Object.) OGC API — Tiles puts the template on a link, but the
-spec does not name the relation. This implementation guesses `rel: "item"`, and
-maps `{tileMatrix}`/`{tileRow}`/`{tileCol}` to `{z}`/`{x}`/`{y}` — which is
-only valid because the matrix set is WebMercatorQuad *and* its matrix
-identifiers happen to be the zoom levels. Nothing in the document guarantees
-either. *Decision:* implement the guess, support `WebMercatorQuad` only, and
-refuse other matrix sets rather than draw them wrong. *Suggestion:* name the
-link relation, and say that `tile_matrix_set` values other than
-`WebMercatorQuad` MAY be refused — because for a Web Mercator renderer they
-require a custom tiling scheme, not a parameter.
+**8. `ogc-tiles` said "its JSON carries the URL template" without saying
+where.** (Source Object.) OGC API — Tiles puts the template on a link, and 0.1.0
+did not name the relation; this implementation guessed `rel: "item"` by
+inspection. *Resolved in the spec*, which now requires the **templated `item`
+link** — the first `item` link whose href carries
+`{tileMatrix}`/`{tileRow}`/`{tileCol}` or the XYZ spelling — and forbids
+guessing a path from `href`. So the relation picks the candidates and the
+placeholders pick among them, and a tileset listing only untemplated `item`
+links is reported `skipped` rather than drawn from a synthesised URL. The
+`{tileMatrix}`→`{z}` rewrite is only valid because the matrix set is
+WebMercatorQuad and its matrix identifiers are the zoom levels; the spec now
+says so too, and allows a client without a real tile-matrix-set implementation
+to skip any other `tile_matrix_set` naming it, which is what this client does.
 
 **9. `wmts` is the one source type that breaks the spec's opening promise.**
 (README opening: "resolvable from the document alone… no capabilities

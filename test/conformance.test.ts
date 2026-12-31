@@ -9,14 +9,15 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 
-import { openWmts, fillWmtsTemplate } from '../src/sources/tiles.js';
+import { openWmts, fillWmtsTemplate, openOgcTiles } from '../src/sources/tiles.js';
 import { resampleMethodFor } from '../src/sources/cog.js';
 import { reportMissingDataType, resolveSource } from '../src/sources/index.js';
-import { buildBasemapStyle } from '../src/basemap.js';
+import { buildBasemapStyle, placementDiagnostics } from '../src/basemap.js';
 import { defaultPortrayalFor } from '../src/style/defaults.js';
 import { chooseDelivery } from '../src/sources/alternates.js';
 import { exclusiveGroupLosers } from '../src/document.js';
-import type { Diagnostic, MapDocument, Source } from '../src/types.js';
+import { bindSourceLayer, prepareStyleLayers, unboundStyleLayers } from '../src/layers.js';
+import type { Diagnostic, MapDocument, MapLayer, Source } from '../src/types.js';
 
 const sample = (name: string): MapDocument =>
   JSON.parse(
@@ -342,5 +343,155 @@ describe('skipped versus failed', () => {
     const failures = d.filter((x) => x.kind === 'failed');
     expect(failures.length).toBeGreaterThan(0);
     expect(failures.some((x) => x.message.includes('CORS'))).toBe(true);
+  });
+});
+
+describe('degraded placement', () => {
+  const doc = (basemap?: unknown): MapDocument =>
+    ({ layers: [], ...(basemap ? { basemap } : {}) }) as unknown as MapDocument;
+  const withBasemap = doc({ id: 'b', source: { type: 'xyz', href: 'https://e.org/{z}/{x}/{y}.png' } });
+
+  it('reports the overlaid canvas as approximated when there is a basemap', () => {
+    // "Such a client MUST place every overlay above the whole basemap and MUST
+    // report each affected layer as approximated with a reason saying the slot
+    // could not be honoured."
+    const d = placementDiagnostics(withBasemap, false, undefined);
+    expect(d).toMatchObject([{ scope: 'map', kind: 'approximated', construct: 'slot' }]);
+    expect(d[0]!.message).toContain('below-labels');
+  });
+
+  it('reports nothing at all on a basemap-less map', () => {
+    // "With no `basemap` in the document there are no labels for below-labels
+    // to be below … a client MUST NOT report `slot` degraded on a basemap-less
+    // map." Read literally the rule above "fires on every overlay of every
+    // basemap-less map, which trains readers to ignore the report".
+    expect(placementDiagnostics(doc(), false, undefined)).toEqual([]);
+    expect(placementDiagnostics(doc(), true, undefined)).toEqual([]);
+    expect(placementDiagnostics(doc(), true, 'labels')).toEqual([]);
+  });
+
+  it('notes a missing label boundary only when a basemap could have had one', () => {
+    expect(placementDiagnostics(withBasemap, true, undefined)).toMatchObject([
+      { kind: 'loaded', construct: 'slot' }
+    ]);
+    expect(placementDiagnostics(withBasemap, true, 'labels')).toEqual([]);
+  });
+});
+
+describe('source_layers binding', () => {
+  const layerWith = (sourceLayers?: string[]) =>
+    ({
+      id: 'l',
+      source: {
+        type: 'xyz',
+        href: 'https://e.org/{z}/{x}/{y}.pbf',
+        format: 'mvt',
+        ...(sourceLayers ? { source_layers: sourceLayers } : {})
+      }
+    }) as unknown as MapLayer;
+
+  const translated = (sourceLayers: Array<string | undefined>) =>
+    prepareStyleLayers(
+      layerWith(),
+      sourceLayers.map((sl, i) => ({
+        id: `s${i}`,
+        type: 'line',
+        source: 'src',
+        ...(sl ? { 'source-layer': sl } : {})
+      })) as never
+    );
+
+  it('makes `source_layers` the restriction, without fetching anything', async () => {
+    // "`source_layers`, when present, is authoritative: a client MUST restrict
+    // binding to it without fetching anything, which is the whole reason to
+    // publish it."
+    const d: Diagnostic[] = [];
+    const out = await resolveSource(layerWith(['roads']), d, async () => {
+      throw new Error('no fetch should happen');
+    });
+    expect(out.kind).toBe('vector-tiles');
+    expect((out as { availableLayers?: string[] }).availableLayers).toEqual(['roads']);
+  });
+
+  it('keeps a style layer that names no source-layer at all', () => {
+    // "A style layer naming no `source-layer` at all is kept, even under a
+    // `source_layers` restriction … an unbound layer is the one that loses the
+    // map."
+    const [t] = translated([undefined]);
+    expect(bindSourceLayer(t!, ['roads'])).toBeUndefined();
+    expect(unboundStyleLayers(translated([undefined]), ['roads'])).toEqual([]);
+  });
+
+  it('counts the stylesheet layers the restriction left unbound', () => {
+    // "Clients SHOULD report how many of the stylesheet's layers the
+    // restriction left unbound."
+    const ts = translated(['roads', 'buildings', 'places', undefined]);
+    expect(unboundStyleLayers(ts, ['roads'])).toEqual(['buildings', 'places']);
+    expect(unboundStyleLayers(ts, undefined)).toEqual([]);
+  });
+});
+
+describe('ogc-tiles', () => {
+  const tileset = (links: unknown[], fetched: string[] = []) =>
+    (async (u: string) => {
+      fetched.push(u);
+      return { ok: true, json: async () => ({ links }) } as unknown as Response;
+    });
+
+  const source = (over: Record<string, unknown> = {}) =>
+    ({ type: 'ogc-tiles', href: 'https://e.org/tiles/WebMercatorQuad', data_type: 'raster', ...over }) as never;
+
+  it('picks the templated `item` link by relation, past an untemplated one', async () => {
+    // "clients MUST read the templated `item` link — the first `item` link
+    // whose href carries {tileMatrix}/{tileRow}/{tileCol} (or the XYZ
+    // spelling) — and MUST NOT guess a path from `href`."
+    const d: Diagnostic[] = [];
+    const out = await openOgcTiles(
+      source(),
+      'l',
+      d,
+      tileset([
+        { rel: 'self', href: 'https://e.org/tiles/WebMercatorQuad' },
+        { rel: 'item', href: 'https://e.org/tiles/WebMercatorQuad/metadata.json' },
+        { rel: 'item', href: '{tileMatrix}/{tileRow}/{tileCol}.png', templated: true }
+      ])
+    );
+    expect(out.kind).toBe('raster-tiles');
+    // The braces survive `new URL`, which would otherwise percent-encode them
+    // and hand TileLayer a template with nothing left to fill.
+    expect((out as { urlTemplate?: string }).urlTemplate).toBe(
+      'https://e.org/tiles/{z}/{y}/{x}.png'
+    );
+  });
+
+  it('skips the layer when no `item` link is templated, rather than guessing', async () => {
+    const d: Diagnostic[] = [];
+    const out = await openOgcTiles(
+      source(),
+      'l',
+      d,
+      tileset([{ rel: 'item', href: 'https://e.org/tiles/WebMercatorQuad/0/0/0.png' }])
+    );
+    expect(out.kind).toBe('unsupported');
+    expect((out as { status?: string }).status).toBeUndefined(); // defaults to skipped
+    expect((out as { reason: string }).reason).toContain('MUST NOT guess');
+  });
+
+  it('skips a matrix set it cannot index, naming it, and fetches nothing', async () => {
+    // "For any other `tile_matrix_set`, a client without a real
+    // tile-matrix-set implementation MAY report the layer skipped naming the
+    // matrix set, which is the conforming answer rather than drawing tiles in
+    // the wrong places."
+    const d: Diagnostic[] = [];
+    const out = await openOgcTiles(
+      source({ tile_matrix_set: 'EuropeanETRS89_LAEAQuad' }),
+      'l',
+      d,
+      async () => {
+        throw new Error('no fetch should happen');
+      }
+    );
+    expect(out.kind).toBe('unsupported');
+    expect((out as { reason: string }).reason).toContain('EuropeanETRS89_LAEAQuad');
   });
 });

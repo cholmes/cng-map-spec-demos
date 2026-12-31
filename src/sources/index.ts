@@ -83,6 +83,24 @@ export function reportMissingDataType(source: Source, scope: string, diagnostics
   });
 }
 
+/**
+ * `source_layers` is the binding restriction, taken from the delivery rather
+ * than from the bytes.
+ *
+ * "`source_layers`, when present, is **authoritative**: a client MUST restrict
+ * binding to it without fetching anything, which is the whole reason to
+ * publish it." So it replaces whatever layer list an opener learned from an
+ * archive's metadata: the document's word beats the header's, and a client
+ * that has no metadata to read (an `xyz` or `ogc-tiles` vector tileset) gets
+ * the same restriction as one that does.
+ */
+function restrictBinding(resolved: ResolvedSource, source: Source): ResolvedSource {
+  if (resolved.kind !== 'vector-tiles') return resolved;
+  const restrict = (source as { source_layers?: string[] }).source_layers;
+  if (!restrict || restrict.length === 0) return resolved;
+  return { ...resolved, availableLayers: restrict };
+}
+
 export async function resolveSource(
   layer: MapLayer,
   diagnostics: Diagnostic[],
@@ -144,7 +162,7 @@ export async function resolveSource(
   for (let i = 0; i < ordered.length; i++) {
     const source = ordered[i]!;
     const result = await openOne(source, scope, diagnostics, fetcher, bbox);
-    if (result.kind !== 'unsupported') return { ...result, delivery: source };
+    if (result.kind !== 'unsupported') return { ...restrictBinding(result, source), delivery: source };
     lastReason = result.reason;
     lastStatus = result.status ?? 'skipped';
     lastType = source.type;
