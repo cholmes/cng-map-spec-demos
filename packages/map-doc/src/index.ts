@@ -56,6 +56,8 @@ export { isWebMercatorQuadLike, ogcTilesTemplate } from './ogc-tiles.ts';
 export type { CogRenderParams, CogSampleLayout } from './cog.ts';
 export { cogFloatTextureFormat, cogRenderParams, MAX_NORMALIZED_BITS, SAMPLE_FORMAT, shaderRescale } from './cog.ts';
 
+export { COLORMAP_NAMES, colormapTable } from './colormaps.ts';
+
 export type { Issue, ValidationResult } from './validate.ts';
 export { formatIssues, overlays, parseMapDocument, styleApplies, THUMBNAIL_WARN_BYTES, validateMapDocument } from './validate.ts';
 

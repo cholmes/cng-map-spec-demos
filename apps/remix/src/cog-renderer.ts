@@ -48,7 +48,7 @@
 // each time, with the SAME id and the SAME `source` string — a changed
 // `source` would reopen the file.
 
-import { cogFloatTextureFormat, MAX_NORMALIZED_BITS, SAMPLE_FORMAT, shaderRescale, type CogSampleLayout } from '@cng-map-remix/map-doc';
+import { cogFloatTextureFormat, colormapTable, MAX_NORMALIZED_BITS, SAMPLE_FORMAT, shaderRescale, type CogSampleLayout } from '@cng-map-remix/map-doc';
 import { CngError } from '@cngeo/spec';
 import { decodePoolFor, registerKnownProjections, type LayerRenderer, type RendererContext } from '@cngeo/maplibre';
 
@@ -65,7 +65,7 @@ export interface CogSpecSource {
   rescale?: [number, number];
   /** The declared no-data value, used when the file's own tags carry none. */
   nodata?: number;
-  /** The palette the document asks for. Reported, not applied (see below). */
+  /** The palette the document asks for: applied when it is a ramp this client carries, reported otherwise. */
   colormapName?: string;
 }
 
@@ -158,6 +158,17 @@ export function cogSupportsStretch(deck: DeckModules | null | undefined): boolea
   const gpuModules = deck?.['gpuModules'] as Record<string, unknown> | undefined;
   const COGLayer = deck?.['COGLayer'] as { prototype?: Record<string, unknown> } | undefined;
   return Boolean(gpuModules?.['LinearRescale']) && typeof COGLayer?.prototype?.['_renderTileCallback'] === 'function';
+}
+
+/**
+ * True when this deck module set can apply a palette: its `Colormap` shader
+ * stage samples a 256×1 texture by the (rescaled) grey value, and
+ * `createColormapTexture` builds that texture from a plain RGBA table.
+ */
+export function cogSupportsColormap(deck: DeckModules | null | undefined): boolean {
+  const gpuModules = deck?.['gpuModules'] as Record<string, unknown> | undefined;
+  const COGLayer = deck?.['COGLayer'] as { prototype?: Record<string, unknown> } | undefined;
+  return Boolean(gpuModules?.['Colormap']) && typeof gpuModules?.['createColormapTexture'] === 'function' && typeof COGLayer?.prototype?.['_renderTileCallback'] === 'function';
 }
 
 /** The gpu modules the hand-built float pipeline needs, or null without them. */
@@ -253,10 +264,11 @@ export function floatSourcePipeline(deck: DeckModules, tags: Record<string, unkn
 }
 
 /**
- * `COGLayer` with two extra props: `cngRescale`, a `[min, max]` pair clamped
- * onto the colour after every stage deck.gl-raster inferred for the file, and
- * `cngNodata`, the document's own no-data value for a file whose tags carry
- * none.
+ * `COGLayer` with three extra props: `cngRescale`, a `[min, max]` pair clamped
+ * onto the colour after every stage deck.gl-raster inferred for the file,
+ * `cngColormap`, a 256-entry RGBA table applied as a palette after the
+ * stretch, and `cngNodata`, the document's own no-data value for a file whose
+ * tags carry none.
  *
  * It also catches the one thing the library refuses outright — a file whose
  * samples are not unsigned — and substitutes the float pipeline above.
@@ -274,7 +286,10 @@ export function rescalingCogLayer(deck: DeckModules): unknown {
     layerName?: string;
   };
   if (!cogSupportsStretch(deck)) return COGLayer;
-  const LinearRescale = (deck['gpuModules'] as Record<string, unknown>)['LinearRescale'];
+  const gpu = deck['gpuModules'] as Record<string, unknown>;
+  const LinearRescale = gpu['LinearRescale'];
+  const Colormap = gpu['Colormap'];
+  const createColormapTexture = gpu['createColormapTexture'] as ((device: Device, image: { width: number; height: number; data: Uint8Array }) => unknown) | undefined;
   // `any` because COGLayer is an untyped runtime value from the vendored
   // bundle: there is no class type to extend against.
   const Base = COGLayer as unknown as { new (props: Record<string, unknown>): unknown; prototype: Record<string, unknown>; defaultProps: Record<string, unknown> };
@@ -283,8 +298,35 @@ export function rescalingCogLayer(deck: DeckModules): unknown {
     static defaultProps = {
       ...Base.defaultProps,
       cngRescale: { type: 'array', value: null, compare: true, optional: true },
+      // The same Uint8Array object across redescriptions, so reference
+      // comparison only changes it once: null until the file's tags say the
+      // palette applies (one band, no colour table of the file's own).
+      cngColormap: { type: 'object', value: null, compare: true, optional: true },
       cngNodata: { type: 'number', value: null, optional: true },
     };
+
+    /**
+     * The palette as a texture, built once from the `cngColormap` table and
+     * kept in `state` (deck.gl carries `state` across prop updates, and
+     * `finalizeState` is where it ends). deck.gl-raster's own sprite is 107
+     * ramps deep and indexed by a uniform; one layer needs one ramp, so this
+     * is a depth-1 slice of the same shape.
+     */
+    _cngColormapTexture(table: Uint8Array): unknown {
+      const state = this['state'] as Record<string, unknown>;
+      if (!state['cngColormapTexture']) {
+        const device = (this['context'] as { device?: Device } | undefined)?.device;
+        if (!device || !createColormapTexture) return null;
+        state['cngColormapTexture'] = createColormapTexture(device, { width: 256, height: 1, data: table });
+      }
+      return state['cngColormapTexture'];
+    }
+
+    finalizeState(context: unknown): void {
+      (super.finalizeState as (c: unknown) => void)(context);
+      const texture = (this['state'] as Record<string, unknown> | undefined)?.['cngColormapTexture'] as { destroy?: () => void } | undefined;
+      texture?.destroy?.();
+    }
 
     /**
      * The library reads the opened file's tags here and throws for any
@@ -307,14 +349,21 @@ export function rescalingCogLayer(deck: DeckModules): unknown {
 
     _renderTileCallback(): unknown {
       const base = (super._renderTileCallback as () => unknown)();
-      const rescale = (this['props'] as { cngRescale?: unknown }).cngRescale;
-      if (typeof base !== 'function' || !Array.isArray(rescale) || rescale.length !== 2) return base;
-      const [rescaleMin, rescaleMax] = rescale as [number, number];
+      const props = this['props'] as { cngRescale?: unknown; cngColormap?: unknown };
+      const rescale = Array.isArray(props.cngRescale) && props.cngRescale.length === 2 ? (props.cngRescale as [number, number]) : null;
+      const table = Colormap && props.cngColormap instanceof Uint8Array && props.cngColormap.length === 1024 ? props.cngColormap : null;
+      if (typeof base !== 'function' || (!rescale && !table)) return base;
       return (tile: unknown) => {
         const built = (base as (t: unknown) => { renderPipeline?: unknown[] } | undefined)(tile);
         const pipeline = built?.renderPipeline;
         if (!Array.isArray(pipeline)) return built;
-        return { ...built, renderPipeline: [...pipeline, { module: LinearRescale, props: { rescaleMin, rescaleMax } }] };
+        const appended = [...pipeline];
+        if (rescale) appended.push({ module: LinearRescale, props: { rescaleMin: rescale[0], rescaleMax: rescale[1] } });
+        // After the stretch: the palette is indexed by the DISPLAY value, the
+        // same 0–1 a tiler hands its colormap after applying `rescale`.
+        const colormapTexture = table ? this._cngColormapTexture(table) : null;
+        if (colormapTexture) appended.push({ module: Colormap, props: { colormapTexture, colormapIndex: 0, reversed: false } });
+        return { ...built, renderPipeline: appended };
       };
     }
   }
@@ -335,12 +384,15 @@ export function cogRenderer(ctx: RendererContext): LayerRenderer {
   /** The file is opened once; so is this. */
   let examined = false;
   let canStretch = false;
+  let canColormap = false;
+  /** The ramp as a 256-entry RGBA table, when the document names one this client carries. */
+  const colormapLut = source.colormapName ? colormapTable(source.colormapName) : null;
+  /** The table the layer actually draws with, set once the file's tags say the palette applies. */
+  let colormap: Uint8Array | null = null;
 
   /** Everything this draw is not drawing as the document asks, said once. */
   const notes: string[] = [];
-  const colormapNote = source.colormapName
-    ? `The “${source.colormapName}” colormap is approximated: the band is drawn in greyscale, which this client can apply on the GPU without a palette texture.`
-    : null;
+  let colormapNote: string | null = null;
   function report(note?: string): void {
     if (note) notes.push(note);
     const all = [...notes, ...(colormapNote ? [colormapNote] : [])];
@@ -364,8 +416,25 @@ export function cogRenderer(ctx: RendererContext): LayerRenderer {
     // its bit depth never decides anything, and 8-bit float is not a thing.
     const float = layout.sampleFormat === SAMPLE_FORMAT.float;
     const samples = float ? 'floating-point' : `${bits}-bit`;
+    // The palette decision needed the tags: a colormap maps ONE band, and a
+    // file with a colour table of its own (photometric Palette) is already
+    // drawn with it by deck.gl-raster's own `Colormap` stage.
+    if (colormapLut && canColormap) {
+      const perPixel = layout.samplesPerPixel;
+      const single = !Number.isFinite(perPixel) || perPixel === 1;
+      const palette = Number(tags?.['photometric']) === 3;
+      if (single && !palette) {
+        colormap = colormapLut;
+        ctx.redraw();
+      } else {
+        colormapNote = `The “${source.colormapName}” colormap is not applied: it maps a single band, and this file ${palette ? 'carries a colour table of its own' : `has ${perPixel} bands`}.`;
+      }
+    }
     if (!float) {
-      if (!Number.isFinite(bits) || bits <= 8) return; // 8-bit: deck.gl's inference is right
+      if (!Number.isFinite(bits) || bits <= 8) {
+        report(); // 8-bit: deck.gl's inference is right; only the palette decision may need saying
+        return;
+      }
       if (bits > MAX_NORMALIZED_BITS) {
         report(`This image has ${samples} samples, which this client cannot stretch; it may draw very dark.`);
         return;
@@ -439,12 +508,19 @@ export function cogRenderer(ctx: RendererContext): LayerRenderer {
       registerKnownProjections(deck);
       pool = (await decodePoolFor(deck)) as object | undefined;
       canStretch = cogSupportsStretch(deck);
+      canColormap = cogSupportsColormap(deck);
       Layer = rescalingCogLayer(deck) as new (props: Record<string, unknown>) => object;
-      // A colormap the document asks for is never applied: deck.gl-raster's
-      // `Colormap` module wants a 256-pixel palette sprite texture, which this
-      // client has no source for. Said once, up front, rather than waiting for
-      // the file's tags — it is true whatever they say.
-      if (colormapNote) report();
+      // A ramp this client does not carry, or a deck build without the
+      // `Colormap` stage, is approximated as greyscale. Said once, up front,
+      // rather than waiting for the file's tags — it is true whatever they
+      // say. A ramp this client DOES carry waits for the tags: it applies to
+      // one band, and only the file says how many it has.
+      if (source.colormapName && (!colormapLut || !canColormap)) {
+        colormapNote = `The “${source.colormapName}” colormap is approximated: ${
+          colormapLut ? 'this build of deck.gl-raster cannot apply a palette' : 'this client does not carry that ramp'
+        }, so the band is drawn in greyscale.`;
+        report();
+      }
     },
     remove() {
       /* nothing of its own on the map: the manager rebuilds the overlay's layer list */
@@ -466,6 +542,8 @@ export function cogRenderer(ctx: RendererContext): LayerRenderer {
           // null until the file has been looked at; a changed value is a
           // compared prop, so setting it redraws the tiles with the stretch.
           cngRescale: rescale,
+          // null until the tags confirm the palette applies (one band).
+          cngColormap: colormap,
           // Only read when the file's own tags carry no nodata, and only by the
           // float pipeline — the library reads the tag itself for everything else.
           cngNodata: source.nodata ?? null,
