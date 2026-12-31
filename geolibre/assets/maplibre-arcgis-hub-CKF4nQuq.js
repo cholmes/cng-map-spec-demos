@@ -1,0 +1,1 @@
+import{r as s}from"./plugin-ids-C6Rh7k6H.js";import{i as a,n as i,r,t as e}from"./maplibre-arcgis-hub-DB3ZYPG1.js";export{s as ARCGIS_HUB_PLUGIN_ID,e as DEFAULT_ARCGIS_HUB_LABELS,i as createArcGisHubPlugin,r as default,r as maplibreArcGisHubPlugin,a as setArcGisHubLabels};

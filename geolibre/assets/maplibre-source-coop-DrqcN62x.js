@@ -1,0 +1,1 @@
+import{$ as r,I as o}from"./plugin-ids-C6Rh7k6H.js";import{i as s,n as _,r as a,t as e}from"./maplibre-source-coop-DjbwmIyO.js";export{e as DEFAULT_SOURCE_COOP_LABELS,o as NATURAL_EARTH_PLUGIN_ID,r as SOURCE_COOP_PLUGIN_ID,a as default,a as maplibreSourceCoopPlugin,_ as maplibreNaturalEarthPlugin,s as setSourceCoopLabels};

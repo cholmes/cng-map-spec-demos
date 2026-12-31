@@ -1,0 +1,1 @@
+import{b as r}from"./plugin-ids-C6Rh7k6H.js";import{n as l,t as e}from"./maplibre-fields-of-the-world-C-zvCAiT.js";export{r as FIELDS_OF_THE_WORLD_PLUGIN_ID,e as default,e as maplibreFieldsOfTheWorldPlugin,l as setFieldsOfTheWorldFileSaver};

@@ -1,0 +1,1 @@
+import{X as t}from"./plugin-ids-C6Rh7k6H.js";import{n as a,t as e}from"./maplibre-satellite-embeddings-pWiPQfM1.js";export{t as SATELLITE_EMBEDDINGS_PLUGIN_ID,e as default,e as maplibreSatelliteEmbeddingsPlugin,a as setSatelliteEmbeddingsFileSaver};

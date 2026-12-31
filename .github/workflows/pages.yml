@@ -58,6 +58,8 @@ jobs:
           # Stock maplibre-gl dist files plus the built plugin, beside the demo page.
           ./maplibre/assemble.sh site/maplibre
           cp -R rustgis site/rustgis
+          # GeoLibre fork build (relative base, no file over GitHub's size limit).
+          cp -R geolibre site/geolibre
           # The wasm is past git's 100 MiB file limit, so it travels as a release asset.
           gh release download rustgis-web --repo "$GITHUB_REPOSITORY" --dir site/rustgis --pattern '*.wasm'
           cp dist/qgis_cng_map.zip site/qgis_cng_map.zip
