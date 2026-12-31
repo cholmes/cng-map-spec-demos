@@ -1,4 +1,8 @@
+import { get as getProjection } from 'ol/proj.js';
 import type { ProjectionObject } from './types.js';
+
+/** The display projection used when the document's one cannot be resolved. */
+export const FALLBACK_PROJECTION = 'EPSG:3857';
 
 /**
  * Normalize the document's `projection` field — a string authority code
@@ -15,19 +19,58 @@ export function projectionCode(projection: string | ProjectionObject | undefined
 }
 
 /**
- * Warnings for the parts of a Projection Object this library does not
- * honour: OL ships with only EPSG:3857/4326 (and their aliases)
- * registered, and we do not bundle proj4, so a `def` (PROJ/WKT2) cannot
- * be registered here. Callers surface these through the usual warnings
- * channel; per spec a display-only client reports `approximated` at map
- * level naming the projection.
+ * True when OpenLayers can actually resolve the code — `ol/proj`'s
+ * registry holds EPSG:3857/4326 and their aliases out of the box, and
+ * anything else only once the embedder has registered it (e.g. via proj4
+ * + `ol/proj/proj4`, which this library deliberately does not bundle).
+ */
+export function isProjectionRegistered(code: string): boolean {
+  try {
+    return getProjection(code) !== null && getProjection(code) !== undefined;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * The code to hand OpenLayers: `projectionCode`'s normalized value when
+ * OL can resolve it, else `EPSG:3857`.
+ *
+ * Handing `new View({projection})` an unregistered code throws (`Cannot
+ * read properties of null`) and takes the whole map with it, which no
+ * reading of the spec allows: a client that cannot honour `projection`
+ * reports `approximated` at map level naming it (see
+ * `projectionWarnings`) and still draws the map.
+ */
+export function resolvedProjectionCode(projection: string | ProjectionObject | undefined): string {
+  const code = projectionCode(projection);
+  return isProjectionRegistered(code) ? code : FALLBACK_PROJECTION;
+}
+
+/**
+ * Warnings for the parts of `projection` this library does not honour:
+ * OL ships with only EPSG:3857/4326 (and their aliases) registered, and we
+ * do not bundle proj4, so a `def` (PROJ/WKT2) cannot be registered here
+ * and a bare unregistered code has nothing behind it either. Callers
+ * surface these through the usual warnings channel; per spec a
+ * display-only client reports `approximated` at map level naming the
+ * projection.
  */
 export function projectionWarnings(projection: string | ProjectionObject | undefined): string[] {
-  if (typeof projection !== 'object' || projection === null) return [];
+  if (projection === undefined) return [];
   const warnings: string[] = [];
-  if (projection.def) {
+  const code = projectionCode(projection);
+  const def = typeof projection === 'object' && projection !== null ? projection.def : undefined;
+
+  if (!isProjectionRegistered(code)) {
     warnings.push(
-      `projection "${projection.code}": "def" (custom CRS definition) is not registered by this library; the code is passed to OpenLayers as-is. Register the CRS (e.g. via proj4 + ol/proj/proj4) before applyMapDocument if the code is not built in.`,
+      `map: approximated — projection "${code}" is not registered with OpenLayers${def ? ' (its "def" cannot be registered by this library)' : ''}; the map is drawn in ${FALLBACK_PROJECTION} instead. Register the CRS (e.g. via proj4 + ol/proj/proj4) before applyMapDocument to honour it.`,
+    );
+    return warnings;
+  }
+  if (def) {
+    warnings.push(
+      `projection "${code}": "def" (custom CRS definition) is not registered by this library; the code resolved against OpenLayers' own registry instead, which may differ from the definition the document carries.`,
     );
   }
   return warnings;

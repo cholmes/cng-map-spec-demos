@@ -1,7 +1,7 @@
 import type Map from 'ol/Map.js';
 import type BaseLayer from 'ol/layer/Base.js';
 import type { LayerObject, Source } from './types.js';
-import { buildSourceLayerWithAlternates } from './sources/index.js';
+import { buildSourceLayerWithAlternates, statusOfError } from './sources/index.js';
 import { applyLayerStyle } from './style.js';
 import { resolveHref } from './resolve.js';
 import { specMinZoomToOl, specMaxZoomToOl } from './zoom.js';
@@ -46,7 +46,10 @@ export async function buildOverlayLayer(
   try {
     built = await buildSourceLayerWithAlternates(layerObject.source, { baseUrl, projection }, resolveSourceHref);
   } catch (err) {
-    throw Object.assign(new Error(`layer "${layerObject.id}": ${(err as Error).message}`), { layerId: layerObject.id });
+    throw Object.assign(new Error(`layer "${layerObject.id}": ${(err as Error).message}`), {
+      layerId: layerObject.id,
+      cngStatus: statusOfError(err),
+    });
   }
   warnings.push(...built.warnings);
 

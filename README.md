@@ -39,8 +39,13 @@ the dropdown as `(imported) <title>` for the session. **Export** downloads
 the loaded document as `<slugified-title>.map.json` with the current
 camera written back into `view` (OL's Web Mercator center converted to
 lon/lat, zoom as-is, rotation to `bearing`), the switcher's visibility
-toggles written back to layer `visible`, and any data-URI `thumbnail`
-stripped. The helpers (`getCurrentView`, `exportMapDocument`,
+toggles written back to layer `visible`, every relative reference
+absolutized against the document's own base URL (a re-save to a new
+location MUST do this), and `thumbnail` dropped — a fork "MUST NOT carry
+it over as the fork's own", and this library cannot regenerate one.
+`exportMapDocumentWithReport` returns the same document plus the list of
+what did not survive, which is what exporter conformance asks for. The
+helpers (`getCurrentView`, `exportMapDocument`,
 `serializeMapDocument`, `parseMapDocument`, `slugifyTitle`) are exported
 by the library.
 
@@ -205,6 +210,25 @@ individual style-layer granularity) would make the field's guarantees
 honest across renderer families, the same way `alternates` already makes
 honest the gap between "every client speaks GeoTIFF" and "almost none do."
 
+**Resolved: the spec took this finding and this implementation follows
+it.** [Degraded placement](https://github.com/cholmes/cng-map-spec#degraded-placement)
+now names this exact renderer family ("OpenLayers via `ol-mapbox-style`:
+OpenFreeMap Liberty's 111 style layers collapse to 3 layers, run sizes
+1/1/109, with the label boundary buried inside the 109") and settles what
+to do: place every overlay **above the whole basemap** and report each
+affected layer `approximated` — never splice under the basemap's fills
+and lines, because "a `below-labels` overlay spliced in at the only
+available boundary disappears under buildings and casings, which is worse
+than ignoring the field". That is exactly the silent-invisibility bug
+described above, which is why the examples had to be rewritten by hand.
+`labelSplit()` in `src/basemap.ts` now takes the seam only when the label
+boundary *starts* a run that maps one-to-one onto an OL layer, and
+otherwise returns a reason that `applyMapDocument` reports once per
+`below-labels` layer in `statuses`. A basemap publisher can get exact
+placement back by declaring the boundary: an empty `symbol` layer with the
+reserved id `cng:label-boundary`, which `findLabelBoundaryLayer` prefers
+to the `text-field` heuristic.
+
 ### 4. COG `colormap_name`/`colormap`/`color_formula`/`expression` are not applied
 
 `ol/layer/WebGLTile`'s `style` option can express all of these (as an
@@ -280,7 +304,8 @@ tile-by-tile, at paint time, with no single moment to call "this source
 failed." Only the source types that eagerly fetch *something* during
 build can meaningfully participate:
 
-- `wmts` (always fetches GetCapabilities),
+- `wmts` (fetches GetCapabilities, unless `source.template` lets it skip
+  that document entirely, which the spec now says a client SHOULD do),
 - `tilejson` (fetches the TileJSON document itself),
 - `geoparquet` (fetches/parses the whole file),
 - `maplibre-style` basemaps (fetch the style document),
@@ -291,7 +316,10 @@ build can meaningfully participate:
   rather than throwing. That silently defeated `alternates` for PMTiles
   entirely — a completely unreachable archive would still "build
   successfully." Fixed to always probe the header first (even when
-  `data_type` is given, to cross-check it) and throw on failure.
+  `data_type` is given, to cross-check it) and throw on failure. Per the
+  spec's `data_type` precedence rule the header is also what the archive is
+  *rendered* as — "`data_type` is a declaration, not the truth" — with the
+  mismatch surfaced as a warning rather than an error.
 
 Everything else — `xyz`, `wms`, `geojson`-by-`href`, `flatgeobuf`, plain
 `ogc-tiles` — builds synchronously or near-synchronously and will not

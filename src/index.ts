@@ -6,24 +6,29 @@ export type { PopupController } from './popup.js';
 
 export { applyInteraction, interactionActive, interactionField } from './interaction.js';
 
-export { projectionCode, projectionWarnings } from './projection.js';
+export { projectionCode, resolvedProjectionCode, isProjectionRegistered, projectionWarnings } from './projection.js';
 
 export { getLegendPanels } from './legend.js';
 export type { LegendPanel } from './legend.js';
 
-export { applyGroupExclusivity, setExclusiveLayer } from './groups.js';
+export { applyGroupExclusivity, setExclusiveLayer, buildGroupTree } from './groups.js';
+export type { GroupNode } from './groups.js';
+
+export { findLabelBoundaryLayer, labelSplit, LABEL_BOUNDARY_ID } from './basemap.js';
+export { mergePatch, resolveStyleLayers, DEFAULT_PORTRAYAL } from './style.js';
 
 export { findLayerById, getLayerPopup } from './layer.js';
 
 export {
   getCurrentView,
   exportMapDocument,
+  exportMapDocumentWithReport,
   serializeMapDocument,
   slugifyTitle,
   parseMapDocument,
 } from './export.js';
 
-export { resolveHref, getBaseUrl } from './resolve.js';
+export { resolveHref, getBaseUrl, restoreTemplateBraces } from './resolve.js';
 export { resolutionAtZoom, specExtentZoomToOlView } from './zoom.js';
 
 export type {
@@ -47,4 +52,6 @@ export type {
   LocalSource,
   Provenance,
   Bbox,
+  LayerStatus,
+  StatusEntry,
 } from './types.js';

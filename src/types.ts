@@ -13,11 +13,42 @@ export type Bbox4 = [number, number, number, number];
 export type Bbox6 = [number, number, number, number, number, number];
 export type Bbox = Bbox4 | Bbox6;
 
+/**
+ * The opening camera: either `bbox`, or `center` **and** `zoom`.
+ * Per spec, **`bbox` wins when both are present** ("a document carrying
+ * both is one an editor re-saved, and the box is the authored intent").
+ */
 export interface MapView {
-  center: [number, number];
-  zoom: number;
+  /** The opening view as a bounding box in WGS 84, 4 numbers; clients fit it to the viewport. */
+  bbox?: Bbox4;
+  center?: [number, number];
+  zoom?: number;
   bearing?: number;
   pitch?: number;
+}
+
+/**
+ * The spec's closed per-layer status vocabulary (see "Layer status").
+ * A status is a client-side report, never written into a document.
+ */
+export type LayerStatus =
+  | 'loading'
+  | 'loaded'
+  | 'approximated'
+  | 'hidden'
+  | 'hidden-by-group'
+  | 'skipped'
+  | 'failed';
+
+/**
+ * One status report. `layerId` absent means the subject is the map itself
+ * (the spec's "map-level status", same vocabulary, only the subject
+ * changes). `approximated`, `skipped` and `failed` always carry a reason.
+ */
+export interface StatusEntry {
+  layerId?: string;
+  status: LayerStatus;
+  reason?: string;
 }
 
 export interface MapExtent {
@@ -177,11 +208,20 @@ export interface WmsSource extends SourceBase {
 
 export interface WmtsSource extends SourceBase {
   type: 'wmts';
+  /** The GetCapabilities URL (the type's one exception to "no capabilities document"). */
   href: string;
   layer: string;
   style?: string;
   tile_matrix_set?: string;
   dimensions?: Record<string, unknown>;
+  /**
+   * A RESTful tile URL template (`.../{TileMatrix}/{TileRow}/{TileCol}.png`,
+   * or an XYZ-shaped one) that "makes the capabilities fetch unnecessary":
+   * a client with one SHOULD use it and skip the capabilities document.
+   */
+  template?: string;
+  /** Requested image media type; a client without one "asks for `image/png` and may be refused". */
+  format?: string;
 }
 
 export interface MaplibreStyleSource extends SourceBase {

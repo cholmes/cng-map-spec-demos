@@ -26,15 +26,34 @@ export interface BasemapResult {
    * layers").
    */
   labelSplitIndex: number;
+  /**
+   * Set when the `below-labels` slot cannot be honoured at all for this
+   * basemap (see "Degraded placement"): the reason to report, per
+   * affected overlay, as `approximated`. When set, `labelSplitIndex` is
+   * `layers.length` — every overlay goes above the whole basemap.
+   */
+  placementDegraded?: string;
   warnings: string[];
 }
 
+/** The reserved id a basemap style uses to declare where its labels begin. */
+export const LABEL_BOUNDARY_ID = 'cng:label-boundary';
+
 /**
- * Find the spec's "label boundary": the index of the basemap style's first
- * `symbol` layer whose `layout` has a `text-field`, falling back to the
- * first `symbol` layer, else the end of the layers array.
+ * Find the spec's "label boundary".
+ *
+ * A style MAY **declare** the boundary with an empty `symbol` layer whose
+ * id is exactly `cng:label-boundary`; clients "MUST prefer it to the
+ * `text-field` heuristic", "MUST locate it by its id, and MUST NOT locate
+ * it by position or index". So the reserved id wins outright — whatever
+ * the layer's `type` or `layout` — and only then does the heuristic run:
+ * the first `symbol` layer whose `layout` has a `text-field`, falling back
+ * to the first `symbol` layer, else nothing.
  */
 export function findLabelBoundaryLayer(layers: GlStyleLayerLite[]): GlStyleLayerLite | undefined {
+  const declared = layers.find((layer) => layer.id === LABEL_BOUNDARY_ID);
+  if (declared) return declared;
+
   let firstSymbol: GlStyleLayerLite | undefined;
   for (const layer of layers) {
     if (layer.type === 'symbol') {
@@ -83,19 +102,18 @@ export function groupIntoRuns(layers: GlStyleLayerLite[]): GlStyleLayerLite[][] 
  * group's layers (in that same order) into the main layer array, so
  * `applyMapDocument` can splice `below-labels` overlays in at that seam.
  *
- * **Known fidelity gap** (documented in the README, and explicitly called
- * out because the task asked for an honest assessment): if the basemap
- * style's labels and non-label layers for the *same* source are
- * interleaved (e.g. one vector source backs both road casings below
- * labels and road-name `symbol` layers above them — a common real-world
- * basemap shape, OpenFreeMap Liberty included), both end up on the one OL
- * layer OL built for that source, and nothing can be inserted between
- * them: the overlay lands either fully below or fully above that entire
- * source's rendering, not truly "below this basemap's labels" in the
- * pixel-perfect MapLibre-GL sense. For most real basemaps, label layers
- * cluster in their own one or two sources near the top of the style, so
- * this is usually unnoticeable, but it is a real divergence from the
- * MapLibre reference implementation's layer-granularity insertion.
+ * **Degraded placement.** If the basemap style's labels and non-label
+ * layers for the *same* source are interleaved (e.g. one vector source
+ * backs both road casings below labels and road-name `symbol` layers above
+ * them — a common real-world basemap shape, OpenFreeMap Liberty included),
+ * both end up on the one OL layer `apply()` built for that source and
+ * nothing can be inserted between them. The spec names this exact case and
+ * forbids splicing anyway: an overlay spliced in at the only available
+ * boundary "disappears under buildings and casings, which is worse than
+ * ignoring the field". So when the seam is not exact we set
+ * `labelSplitIndex` to `layers.length` (every overlay above the whole
+ * basemap) and return `placementDegraded`, which `applyMapDocument`
+ * reports as `approximated` once per affected `below-labels` layer.
  */
 /**
  * Try building the basemap from exactly one Source Object candidate
@@ -148,20 +166,51 @@ async function resolveOneBasemapCandidate(
     if (tooltip) l.set('cng-tooltip', tooltip);
   });
 
+  const { labelSplitIndex, placementDegraded } = labelSplit(glLayers, layers.length);
+  return { layers, labelSplitIndex, placementDegraded, warnings };
+}
+
+/**
+ * Where `below-labels` overlays go, given a basemap style's layers and the
+ * number of OL layers `ol-mapbox-style` built from them.
+ *
+ * The seam is exact only when the label boundary *starts* a run and the
+ * runs map one-to-one onto the OL layers: then "immediately before the
+ * boundary" and "before this OL layer" are the same place. Otherwise this
+ * is the spec's own third renderer family — "a renderer whose basemap
+ * pipeline merges runs of style layers sharing a source (OpenLayers via
+ * `ol-mapbox-style`: OpenFreeMap Liberty's 111 style layers collapse to 3
+ * layers, run sizes 1/1/109, with the label boundary buried inside the
+ * 109)" — which "MUST place every overlay above the whole basemap" and
+ * "MUST NOT silently place overlays below the basemap's fills and lines".
+ * So the split goes to the end of the basemap and a reason comes back for
+ * every affected layer to be reported `approximated` with.
+ */
+export function labelSplit(
+  glLayers: GlStyleLayerLite[],
+  olLayerCount: number,
+): { labelSplitIndex: number; placementDegraded?: string } {
   const boundaryLayer = findLabelBoundaryLayer(glLayers);
-  const runs = groupIntoRuns(glLayers);
-  let labelSplitIndex = layers.length; // fallback: end of basemap layers
-  if (boundaryLayer) {
-    const runIdx = runs.findIndex((run) => run.some((l) => l.id === boundaryLayer.id));
-    if (runIdx >= 0 && runIdx < layers.length) labelSplitIndex = runIdx;
-  }
-  if (layers.length !== runs.length) {
-    warnings.push(
-      `basemap: computed ${runs.length} style-layer runs but ol-mapbox-style produced ${layers.length} OL layers; label-boundary splicing may be off by a few layers for this basemap style.`,
-    );
+  if (!boundaryLayer) {
+    // No labels at all: below and above coincide, which is not a
+    // degradation — there is nothing the slot asked for that is lost.
+    return { labelSplitIndex: olLayerCount };
   }
 
-  return { layers, labelSplitIndex, warnings };
+  const runs = groupIntoRuns(glLayers);
+  const runIdx = runs.findIndex((run) => run.some((l) => l.id === boundaryLayer.id));
+  if (runIdx >= 0 && runs.length === olLayerCount && runs[runIdx][0].id === boundaryLayer.id) {
+    return { labelSplitIndex: runIdx };
+  }
+
+  const position =
+    runIdx >= 0
+      ? `inside the run of ${runs[runIdx].length} style layer(s) ol-mapbox-style merged into one`
+      : 'in no run this client could locate';
+  return {
+    labelSplitIndex: olLayerCount,
+    placementDegraded: `the "below-labels" slot could not be honoured: ol-mapbox-style merged this basemap's ${glLayers.length} style layers into ${olLayerCount} OpenLayers layer(s), leaving the label boundary ("${boundaryLayer.id}") ${position}, so there is no seam to insert before. The layer is drawn above the whole basemap instead of below its labels.`,
+  };
 }
 
 /**

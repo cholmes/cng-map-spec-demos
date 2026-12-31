@@ -26,6 +26,30 @@ export interface SourceBuildResult {
   warnings: string[];
 }
 
+/**
+ * A build failure that knows which of the spec's status words describes
+ * it: `skipped` ("not drawn and not attempted — an unsupported source
+ * type, a CRS the client cannot reproject, a tiled source with no style
+ * and no `source_layers`") versus `failed` ("attempted and did not load —
+ * 404, CORS, a corrupt archive"). The spec keeps them apart because "one
+ * is a fact about the client and the other a fact about the server", so
+ * the two cannot be collapsed into one warning string on the way out.
+ */
+export class SourceBuildError extends Error {
+  readonly cngStatus: 'skipped' | 'failed';
+  constructor(message: string, status: 'skipped' | 'failed' = 'failed') {
+    super(message);
+    this.name = 'SourceBuildError';
+    this.cngStatus = status;
+  }
+}
+
+/** Read the status a thrown build error carries, defaulting to `failed`. */
+export function statusOfError(err: unknown): 'skipped' | 'failed' {
+  const status = (err as { cngStatus?: unknown })?.cngStatus;
+  return status === 'skipped' ? 'skipped' : 'failed';
+}
+
 export function warn(warnings: string[], message: string): void {
   warnings.push(message);
   // eslint-disable-next-line no-console

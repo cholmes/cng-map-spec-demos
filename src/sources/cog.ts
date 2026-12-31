@@ -2,7 +2,8 @@ import WebGLTileLayer from 'ol/layer/WebGLTile.js';
 import GeoTIFFSource from 'ol/source/GeoTIFF.js';
 import type { CogSource } from '../types.js';
 import type { SourceBuildContext, SourceBuildResult } from './common.js';
-import { warn } from './common.js';
+import { warn, SourceBuildError } from './common.js';
+import { isProjectionRegistered } from '../projection.js';
 
 /**
  * `cog` source -> `ol/source/GeoTIFF` under `ol/layer/WebGLTile`. This is
@@ -64,6 +65,23 @@ export async function buildCogSource(source: CogSource): Promise<SourceBuildResu
   const warnings: string[] = [];
   const bands = source.bidx;
 
+  // "A client that cannot reproject MUST report the layer skipped with the
+  // CRS as the reason, rather than drawing it in the wrong place" — and
+  // `crs` exists so that decision can be made "*before* fetching the file
+  // rather than after reading its header", which "for the UTM COG case is
+  // the difference between a fast honest skip and a wasted range read".
+  // OL renders a GeoTIFF in the file's own projection, so an unregistered
+  // one has no view to put it in. (OL 10 ships a UTM projection factory,
+  // so `ol/proj`'s `get()` *does* resolve `EPSG:326xx`/`327xx` — the
+  // spec's headline UTM COG case is supported, not skipped. What this
+  // catches is the national grid with nothing behind the code.)
+  if (source.crs && !isProjectionRegistered(source.crs)) {
+    throw new SourceBuildError(
+      `cog: source CRS "${source.crs}" is not registered with OpenLayers, which cannot reproject the GeoTIFF into the map's projection; the layer is not drawn rather than drawn in the wrong place. Register the CRS (e.g. via proj4 + ol/proj/proj4) before applyMapDocument.`,
+      'skipped',
+    );
+  }
+
   let min: number | (number | undefined)[] | undefined;
   let max: number | (number | undefined)[] | undefined;
   if (source.rescale?.length) {
@@ -92,6 +110,17 @@ export async function buildCogSource(source: CogSource): Promise<SourceBuildResu
     warn(
       warnings,
       `cog layer: colormap_name/colormap/color_formula/expression are not applied (OL WebGLTile style expressions for these are not implemented yet); rendering raw bands instead.`,
+    );
+  }
+
+  // `resampling` is one of the four REQUIRED core fields ("a client that
+  // cannot honour one of the four MUST report the layer as approximated,
+  // naming it"), and OL's GeoTIFF source has one boolean for it: nearest
+  // or linear. Anything else is silently bilinear unless we say so.
+  if (source.resampling && !/^(?:nearest|bilinear|linear)$/i.test(source.resampling)) {
+    warn(
+      warnings,
+      `cog layer: approximated — resampling "${source.resampling}" has no OpenLayers equivalent (its GeoTIFF source offers nearest or bilinear only); the tiles are resampled bilinearly instead.`,
     );
   }
 

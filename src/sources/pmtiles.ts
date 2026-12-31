@@ -14,9 +14,12 @@ import { warn } from './common.js';
  *
  * We always read the PMTiles header first (one small HTTP range request),
  * even when `data_type` is given: it tells us the archive's actual
- * `tileType` for free (cross-checked against a declared `data_type`, with
- * a warning on mismatch — the declared value still wins, since
- * `source_layers`/style binding decisions elsewhere trust it), and,
+ * `tileType` for free, and per the spec's `data_type` **Precedence** rule
+ * — "`data_type` is a declaration, not the truth. The archive's or
+ * document's own header wins at runtime — a PMTiles `tile_type` ... A
+ * mismatch between the two is a warning, not an error: the client renders
+ * what the data actually is, and says the document is wrong" — the header
+ * is what we render from, with the mismatch surfaced as a warning. And,
  * because most OL tile sources are lazy (building one never touches the
  * network — failures only surface per-tile, later, with nothing for us to
  * catch), it is the only place a *build-time* failure for an unreachable
@@ -36,12 +39,13 @@ export async function buildPmtilesSource(source: PmtilesSource): Promise<SourceB
     throw new Error(`pmtiles: could not read header at ${source.href}: ${(err as Error).message}`);
   }
   const headerType = header.tileType === TileType.Mvt ? 'vector' : 'raster';
-  let dataType = source.data_type;
-  if (!dataType) {
-    dataType = headerType;
-  } else if (dataType !== headerType) {
-    warn(warnings, `pmtiles: declared data_type "${dataType}" does not match the archive's header tileType ("${headerType}"); using the declared value.`);
+  if (source.data_type && source.data_type !== headerType) {
+    warn(
+      warnings,
+      `pmtiles: approximated — the document declares data_type "${source.data_type}" but the archive's header says its tiles are "${headerType}"; the header wins, so the archive is rendered as "${headerType}" and the document is wrong.`,
+    );
   }
+  const dataType = headerType;
 
   if (dataType === 'raster') {
     const layer = new WebGLTileLayer({

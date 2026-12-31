@@ -1,5 +1,6 @@
 import type { Source } from '../types.js';
 import type { SourceBuildContext, SourceBuildResult } from './common.js';
+import { SourceBuildError, statusOfError } from './common.js';
 import { buildPmtilesSource } from './pmtiles.js';
 import { buildTilejsonSource } from './tilejson.js';
 import { buildXyzSource } from './xyz.js';
@@ -12,6 +13,7 @@ import { buildWmsSource } from './wms.js';
 import { buildWmtsSource } from './wmts.js';
 
 export type { SourceBuildContext, SourceBuildResult } from './common.js';
+export { SourceBuildError, statusOfError } from './common.js';
 
 /**
  * Walk a source's `alternates` list: build the containing source first,
@@ -40,6 +42,7 @@ export async function buildSourceLayerWithAlternates(
 ): Promise<SourceBuildResult> {
   const candidates = [source, ...(source.alternates ?? [])];
   const errors: string[] = [];
+  const statuses: ('skipped' | 'failed')[] = [];
   for (let i = 0; i < candidates.length; i++) {
     const candidate = candidates[i];
     try {
@@ -61,9 +64,16 @@ export async function buildSourceLayerWithAlternates(
       return result;
     } catch (err) {
       errors.push(`${candidate.type}: ${(err as Error).message}`);
+      statuses.push(statusOfError(err));
     }
   }
-  throw new Error(`no usable source or alternate (tried ${candidates.length}): ${errors.join('; ')}`);
+  // `skipped` only if *no* delivery was ever attempted ("a fact about the
+  // client"); one reachable-but-broken delivery makes the whole thing
+  // `failed` ("a fact about the server").
+  throw new SourceBuildError(
+    `no usable source or alternate (tried ${candidates.length}): ${errors.join('; ')}`,
+    statuses.every((s) => s === 'skipped') ? 'skipped' : 'failed',
+  );
 }
 
 /**
@@ -104,8 +114,11 @@ export async function buildSourceLayer(source: Source, ctx: SourceBuildContext):
       // file's name as the reason, so the reader is told *which* file is
       // missing. Throwing here routes through the normal skip-with-warning
       // path in applyMapDocument.
-      throw new Error(`local source: the reader must supply the file "${source.name}" (not fetchable from the document)`);
+      throw new SourceBuildError(
+        `local source: the reader must supply the file "${source.name}" (not fetchable from the document)`,
+        'skipped',
+      );
     default:
-      throw new Error(`Unsupported source type: "${(source as { type: string }).type}"`);
+      throw new SourceBuildError(`Unsupported source type: "${(source as { type: string }).type}"`, 'skipped');
   }
 }
