@@ -12,14 +12,14 @@
 // - A new deploy's worker waits until the page asks it to take over (the "new version" notice in
 //   index.html) or every RustGIS window has closed, so the app never changes under the user.
 
-const VERSION = "646bf770a5afe728";
+const VERSION = "567a964c64a1ca61";
 const SHELL = [
   ".trunk-lock",
   "index.html",
   "manifest.webmanifest",
   "oauth-callback.html",
-  "rustgis-web-9eec829bc459894c_bg.wasm",
-  "rustgis-web-dce00d51380dff9d.js",
+  "rustgis-web-16baf3e5947f9d78.js",
+  "rustgis-web-a964631070714d5d_bg.wasm",
   "snippets/rustgis-web-9e32b19ca62ea588/inline0.js",
   "snippets/rustgis-web-9e32b19ca62ea588/src/worker.js",
 ];
