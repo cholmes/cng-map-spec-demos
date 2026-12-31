@@ -48,6 +48,9 @@ export { DATA_SOURCE_TYPES, DUAL_SOURCE_TYPES, IMAGERY_SOURCE_TYPES, MAP_MEDIA_T
 
 export { extentZoomRange, normalizeMapDocument } from './normalize.ts';
 
+export type { CogRenderParams } from './cog.ts';
+export { cogRenderParams } from './cog.ts';
+
 export type { Issue, ValidationResult } from './validate.ts';
 export { formatIssues, overlays, parseMapDocument, styleApplies, THUMBNAIL_WARN_BYTES, validateMapDocument } from './validate.ts';
 

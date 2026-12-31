@@ -17,6 +17,7 @@ import { LayerManager, type LayerEntry } from '@cngeo/maplibre';
 import {
   buildRenderPlan,
   canvasToThumbnail,
+  cogRenderParams,
   labelBoundary,
   layerAsDelivered,
   THUMBNAIL_HEIGHT,
@@ -35,6 +36,7 @@ import {
   type Unknown,
 } from '@cng-map-remix/map-doc';
 import { cngMapRenderer, paletteColor, providePayload, revokePayload, type CngPayload } from './renderer.ts';
+import { cogRenderer } from './cog-renderer.ts';
 
 export const LABEL_BOUNDARY_ID = 'cngmap-label-boundary';
 const BOUNDARY_SOURCE = 'cngmap-label-boundary-src';
@@ -252,8 +254,9 @@ export class MapEngine {
     if (epoch !== this.styleEpoch) return;
     this.ensureBoundary();
 
-    this.below = new LayerManager(this.map, { beforeId: LABEL_BOUNDARY_ID, renderers: { geojson: cngMapRenderer }, addProtocol });
-    this.above = new LayerManager(this.map, { beforeId: null, renderers: { geojson: cngMapRenderer }, addProtocol });
+    const renderers = { geojson: cngMapRenderer, cog: cogRenderer };
+    this.below = new LayerManager(this.map, { beforeId: LABEL_BOUNDARY_ID, renderers, addProtocol });
+    this.above = new LayerManager(this.map, { beforeId: null, renderers, addProtocol });
     for (const manager of [this.below, this.above]) {
       manager.on('change', () => this.syncStatuses());
       manager.on('error', () => this.syncStatuses());
@@ -407,13 +410,22 @@ export class MapEngine {
 
     try {
       if (layer.source.type === 'cog') {
+        // The render parameters ride along in `source`: `validateLayerSpec`
+        // structuredClones it and keeps every key, and cog-renderer.ts reads
+        // them back. `rescale` is what makes a >8-bit band visible at all.
+        const render = cogRenderParams(layer.source);
         await manager.add(
           {
             spec: 'cng-layer/1.0',
             id: layer.id,
             title: layer.title ?? layer.id,
             kind: 'cog',
-            source: { url: layer.source.href },
+            source: {
+              url: layer.source.href,
+              ...(render.rescale ? { rescale: render.rescale } : {}),
+              ...(render.nodata !== undefined ? { nodata: render.nodata } : {}),
+              ...(render.colormapName ? { colormapName: render.colormapName } : {}),
+            },
             attribution: layer.attribution ? [{ text: layer.attribution }] : [],
             ...(entry.layer.bbox?.length === 4 ? { bbox: entry.layer.bbox as [number, number, number, number] } : {}),
           },
