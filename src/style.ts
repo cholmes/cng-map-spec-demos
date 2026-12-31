@@ -278,6 +278,14 @@ function defaultStyleFunction(): (feature: FeatureLike) => Style | Style[] {
  * "tested against the data itself" ideal would need a decoded tile, which
  * we don't fetch just to compute a style filter.
  *
+ * **A style layer naming no `source-layer` at all is kept**, even under a
+ * `source_layers` restriction: "the restriction says which of the data's
+ * layers are in play, not that a style layer must name one", and an
+ * unbound layer is the one that loses the map. Where the restriction does
+ * leave some layers unbound, how many is reported — so "a reader who sees
+ * less than they expected learns it was `source_layers` and not the
+ * style".
+ *
  * **No style**: a *feature* source (`geojson`, `flatgeobuf`,
  * `geoparquet`) gets the normative geometry-keyed default portrayal; a
  * *tiled vector* source with no `source_layers` gets nothing, because
@@ -301,6 +309,16 @@ export async function applyLayerStyle(
   let namedLayers = layers;
   if (sourceLayers?.length) {
     namedLayers = layers.filter((l) => !l['source-layer'] || sourceLayers.includes(l['source-layer'] as string));
+    // "Clients SHOULD report how many of the stylesheet's layers the
+    // restriction left unbound, so a reader who sees less than they
+    // expected learns it was `source_layers` and not the style." Only when
+    // some were: a restriction that binds everything is not news.
+    const unbound = layers.length - namedLayers.length;
+    if (unbound > 0 && namedLayers.length > 0) {
+      warnings.push(
+        `layer "${layerObject.id}": approximated — "source_layers" left ${unbound} of the stylesheet's ${layers.length} style layer(s) unbound (the source offers ${sourceLayers.join(', ')}), so less is drawn than the style describes; the restriction, not the style, is why.`,
+      );
+    }
   }
 
   if (namedLayers.length === 0) {
