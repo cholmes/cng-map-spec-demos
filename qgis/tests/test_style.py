@@ -1,6 +1,12 @@
 from __future__ import annotations
 
-from qgis_cng_map.core.style import applicable, convert, filter_expression, merge
+from qgis_cng_map.core.style import (
+    applicable,
+    colour_expression,
+    convert,
+    filter_expression,
+    merge,
+)
 
 
 def circle_layer(**paint):
@@ -191,3 +197,84 @@ def test_simple_filters_become_qgis_expressions():
 def test_an_unconvertible_filter_is_reported():
     result = convert([{**circle_layer(), "filter": ["within", {"type": "Polygon"}]}])
     assert any("filter" in note for note in result.notes)
+
+
+# The hurricane-melissa sample's damage layer: a fill whose colour MapLibre
+# interpolates over a feature property. QGIS's own MapBox GL converter leaves
+# such a layer transparent with no data-defined colour, so the tiled layer
+# drew nothing until the plugin wrote the expression itself.
+DAMAGE_FILL = [
+    "interpolate",
+    ["linear"],
+    ["get", "share_damaged"],
+    0,
+    "#fff5eb",
+    0.5,
+    "#f16913",
+    1,
+    "#7f2704",
+]
+
+
+def test_an_interpolated_colour_becomes_a_qgis_expression():
+    driven = colour_expression(DAMAGE_FILL)
+    assert driven is not None
+    assert driven.attribute == "share_damaged"
+    assert driven.base == "#fff5eb"
+    assert driven.note is None
+    assert driven.expression == (
+        'CASE WHEN to_real("share_damaged") IS NULL THEN NULL '
+        "WHEN to_real(\"share_damaged\") <= 0 THEN '#fff5eb' "
+        'WHEN to_real("share_damaged") < 0.5 THEN '
+        "color_mix_rgb('#fff5eb', '#f16913', (to_real(\"share_damaged\") - 0) / 0.5) "
+        'WHEN to_real("share_damaged") < 1 THEN '
+        "color_mix_rgb('#f16913', '#7f2704', (to_real(\"share_damaged\") - 0.5) / 0.5) "
+        "ELSE '#7f2704' END"
+    )
+
+
+def test_a_stepped_colour_over_a_cast_property_becomes_an_expression():
+    driven = colour_expression(
+        ["step", ["to-number", ["get", "RADII"]], "#f9d976", 50, "#f08c42", 64, "#d7263d"]
+    )
+    assert driven is not None
+    assert driven.attribute == "RADII"
+    assert driven.expression == (
+        'CASE WHEN to_real("RADII") IS NULL THEN NULL '
+        "WHEN to_real(\"RADII\") < 50 THEN '#f9d976' "
+        "WHEN to_real(\"RADII\") < 64 THEN '#f08c42' "
+        "ELSE '#d7263d' END"
+    )
+
+
+def test_a_matched_colour_becomes_an_expression():
+    driven = colour_expression(["match", ["get", "kind"], "cafe", "#ff0000", "#cccccc"])
+    assert driven is not None
+    assert driven.expression == ("CASE WHEN \"kind\" = 'cafe' THEN '#ff0000' ELSE '#cccccc' END")
+
+
+def test_a_non_linear_interpolation_is_reported_as_drawn_linearly():
+    driven = colour_expression(
+        ["interpolate", ["exponential", 2], ["get", "x"], 0, "#000000", 1, "#ffffff"]
+    )
+    assert driven is not None
+    assert driven.note is not None and "linear" in driven.note
+
+
+def test_a_colour_that_is_not_data_driven_has_no_expression():
+    assert colour_expression("#ff0000") is None
+    assert colour_expression(["interpolate", ["linear"], ["zoom"], 4, "#000", 10, "#fff"]) is None
+    assert colour_expression(["step", ["get", "x"], 1, 5, 2]) is None
+
+
+def test_a_step_over_a_cast_property_still_becomes_graduated_classes():
+    result = convert(
+        [
+            circle_layer(
+                **{"circle-color": ["step", ["to-number", ["get", "cups"]], "#eee", 20, "#999"]}
+            )
+        ]
+    )
+    assert result.renderer is not None
+    assert result.renderer.kind == "graduated"
+    assert result.renderer.attribute == "cups"

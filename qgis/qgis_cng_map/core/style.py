@@ -9,6 +9,7 @@ anything else falls back to a constant and is written to the report.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from itertools import pairwise
 from typing import Any
 
 # MapLibre layer types this module can draw in QGIS.
@@ -20,6 +21,13 @@ GEOMETRY = {
     "line": "line",
     "fill": "fill",
     "fill-extrusion": "fill",
+}
+# The paint property carrying the main colour of each MapLibre layer type.
+COLOUR_KEYS = {
+    "circle": "circle-color",
+    "line": "line-color",
+    "fill": "fill-color",
+    "fill-extrusion": "fill-extrusion-color",
 }
 # The reserved source name of a Layer Style, per the spec's profile.
 DATA_SOURCE = "data"
@@ -204,7 +212,7 @@ def _renderer(layer: dict[str, Any], result: Conversion) -> Renderer:
     kind = str(layer.get("type"))
     paint = layer.get("paint") if isinstance(layer.get("paint"), dict) else {}
     geometry = GEOMETRY.get(kind, "point")
-    colour_key = {"circle": "circle-color", "line": "line-color"}.get(kind, "fill-color")
+    colour_key = COLOUR_KEYS.get(kind, "fill-color")
     driven = _data_driven(paint.get(colour_key))
     # A colour the renderer turns into classes is not a loss, so the base
     # symbol is read without it.
@@ -409,7 +417,7 @@ def _data_driven(value: object) -> tuple[str, list[tuple[Any, Any]], str | None,
     mode = value[0]
     if mode not in {"match", "step"}:
         return None
-    attribute = _property_name(value[1])
+    attribute = _input_field(value[1])
     if attribute is None:
         return None
     if mode == "match":
@@ -438,6 +446,134 @@ def _property_name(value: object) -> str | None:
     if isinstance(value, list) and len(value) == 2 and value[0] == "get":
         return str(value[1]) if isinstance(value[1], str) else None
     return None
+
+
+# Casts a document may wrap the input of a data-driven expression in. They say
+# what type the tiles hold, not what to draw, so the property underneath is
+# what a renderer keys on.
+_CASTS = ("to-number", "to-string", "to-boolean", "number", "string")
+
+
+def _input_field(value: object) -> str | None:
+    """Return the property an expression's input reads, through any cast."""
+    name = _property_name(value)
+    if name is not None:
+        return name
+    if isinstance(value, list) and len(value) == 2 and value[0] in _CASTS:
+        return _property_name(value[1])
+    return None
+
+
+@dataclass(frozen=True)
+class DataColour:
+    """A QGIS expression for a colour MapLibre drives from one feature property."""
+
+    expression: str
+    attribute: str
+    # The colour below the first stop, which a renderer can use as the static
+    # colour behind the expression so a legend swatch and a feature missing the
+    # property still show something.
+    base: str
+    note: str | None = None
+
+
+def colour_expression(value: object) -> DataColour | None:
+    """Return the QGIS expression of a colour driven by a feature property.
+
+    A tiled vector layer carries one symbol per style layer, so its colour has
+    to be a data-defined expression rather than a renderer's classes.
+    ``QgsMapBoxGlStyleConverter`` does not write one: for ``interpolate`` over
+    a property it leaves no data-defined colour at all and a transparent
+    symbol, and for ``step`` over one it writes a ``CASE`` whose colour
+    literals are empty. Either way the layer draws nothing. This builds the
+    expression from the document instead.
+
+    ``None`` means the value is not a colour that can be driven this way: a
+    constant, or an expression over something other than a single property.
+    """
+    if not isinstance(value, list) or not value:
+        return None
+    if value[0] == "interpolate":
+        return _interpolated_colour(value)
+    driven = _data_driven(value)
+    if driven is None:
+        return None
+    attribute, stops, default, mode = driven
+    reader = _quote_field(attribute)
+    branches: list[str] = []
+    if mode == "match":
+        for key, output in stops:
+            literal, operand = _colour_literal(output), _operand(key)
+            if literal is None or operand is None:
+                return None
+            branches.append(f"WHEN {reader} = {operand} THEN {literal}")
+        fallback = _colour_literal(default)
+        if fallback is None:
+            return None
+        return DataColour(_case(branches, fallback), attribute, default or DEFAULT_COLOR)
+    numeric = f"to_real({reader})"
+    below = _colour_literal(default)
+    if below is None:
+        return None
+    colour = below
+    for stop, output in stops:
+        literal = _colour_literal(output)
+        if literal is None or isinstance(stop, bool) or not isinstance(stop, int | float):
+            return None
+        branches.append(f"WHEN {numeric} < {float(stop):g} THEN {colour}")
+        colour = literal
+    return DataColour(
+        _case(branches, colour, guard=numeric), attribute, str(default or DEFAULT_COLOR)
+    )
+
+
+def _interpolated_colour(value: list[Any]) -> DataColour | None:
+    """Return the expression of ``["interpolate", method, input, stop, colour, ...]``."""
+    if len(value) < 7:
+        return None
+    attribute = _input_field(value[2])
+    if attribute is None:
+        return None
+    body = value[3:]
+    if len(body) % 2:
+        return None
+    stops: list[tuple[float, str]] = []
+    for index in range(0, len(body), 2):
+        stop, literal = body[index], _colour_literal(body[index + 1])
+        if literal is None or isinstance(stop, bool) or not isinstance(stop, int | float):
+            return None
+        if stops and float(stop) <= stops[-1][0]:
+            return None
+        stops.append((float(stop), literal))
+    numeric = f"to_real({_quote_field(attribute)})"
+    branches = [f"WHEN {numeric} <= {stops[0][0]:g} THEN {stops[0][1]}"]
+    for (low, low_colour), (high, high_colour) in pairwise(stops):
+        ratio = f"({numeric} - {low:g}) / {high - low:g}"
+        branches.append(
+            f"WHEN {numeric} < {high:g} THEN color_mix_rgb({low_colour}, {high_colour}, {ratio})"
+        )
+    method = value[1][0] if isinstance(value[1], list) and value[1] else None
+    note = None
+    if method != "linear":
+        note = f"{method or 'the'} interpolation is drawn as a linear one"
+    first = stops[0][1]
+    return DataColour(
+        _case(branches, stops[-1][1], guard=numeric), attribute, first[1:-1], note=note
+    )
+
+
+def _case(branches: list[str], fallback: str, guard: str | None = None) -> str:
+    """Return a QGIS ``CASE`` expression, NULL where the property is missing."""
+    if guard is not None:
+        branches = [f"WHEN {guard} IS NULL THEN NULL", *branches]
+    return "CASE " + " ".join(branches) + f" ELSE {fallback} END"
+
+
+def _colour_literal(value: object) -> str | None:
+    """Return a colour string as a quoted QGIS literal."""
+    if not isinstance(value, str):
+        return None
+    return "'" + value.replace("'", "''") + "'"
 
 
 def _labels(layer: dict[str, Any], result: Conversion) -> None:
