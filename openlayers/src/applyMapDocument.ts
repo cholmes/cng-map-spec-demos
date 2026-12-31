@@ -88,8 +88,14 @@ export async function applyMapDocument(map: Map, docOrUrl: MapDocument | string)
       const reasons = [...built.warnings];
       // Degraded placement: a `below-labels` overlay this client had to
       // put above the whole basemap is `approximated`, named per layer —
-      // "a silent approximation is not [conforming]".
-      if (slot === 'below-labels' && basemapResult.placementDegraded) {
+      // "a silent approximation is not [conforming]". But only where there
+      // *is* a basemap: "with no `basemap` in the document there are no
+      // labels for `below-labels` to be below", nothing is lost by placing
+      // every overlay above the empty basemap, and "a client MUST NOT
+      // report `slot` degraded on a basemap-less map". (`resolveBasemap`
+      // returns no `placementDegraded` for a missing basemap; the explicit
+      // test is here so the rule survives a change to either side.)
+      if (doc.basemap && slot === 'below-labels' && basemapResult.placementDegraded) {
         const reason = `layer "${layerObject.id}": ${basemapResult.placementDegraded}`;
         warnings.push(reason);
         reasons.push(reason);

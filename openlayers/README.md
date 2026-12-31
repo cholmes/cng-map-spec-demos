@@ -79,8 +79,8 @@ than use the demo's.
 | `geojson` (href or inline `data`) | `ol/format/GeoJSON` + `ol/source/Vector` | High |
 | `geoparquet` | Whole file via `hyparquet` (WKB → GeoJSON decoded internally), then `ol/format/GeoJSON` | High for correctness once a CRS-identifier bug was fixed (friction #13); no bbox-scoped partial read (whole-file, by design — see friction #14) |
 | `flatgeobuf` | `flatgeobuf`'s own `flatgeobuf/ol` loader (its packed R-tree answers a bbox-scoped range request) + `ol/source/Vector` | High |
-| `ogc-tiles` (vector) | `ol/source/OGCVectorTile` — `href` *is* the tileset resource, which is exactly this OL source's `url` option | High — a very close fit, see friction #6 for the one real gap found |
-| `ogc-tiles` (raster) | `ol/source/OGCMapTile` | High |
+| `ogc-tiles` (vector) | `ol/source/OGCVectorTile` — `href` *is* the tileset resource, which is exactly this OL source's `url` option | High — a very close fit, see friction #6 for the one real gap found. The tileset resource is read first so the templated `item` link can be found **by relation** (no path is ever guessed from `href`): no such link, or a matrix set that is not WebMercatorQuad-like, and the layer is reported `skipped` with the reason naming it |
+| `ogc-tiles` (raster) | `ol/source/OGCMapTile` | High, with the same two pre-flight checks |
 | `wms` | `ol/source/TileWMS` (`LAYERS`/`STYLES`/`FORMAT`/`TRANSPARENT`) | High; `dimensions` best-effort uppercased into params |
 | `wmts` | `ol/format/WMTSCapabilities` + `optionsFromCapabilities()` — always fetches GetCapabilities, even when `href` looks like a tile template | High; `dimensions` **not applied** — see friction #5 |
 
@@ -224,7 +224,10 @@ described above, which is why the examples had to be rewritten by hand.
 `labelSplit()` in `src/basemap.ts` now takes the seam only when the label
 boundary *starts* a run that maps one-to-one onto an OL layer, and
 otherwise returns a reason that `applyMapDocument` reports once per
-`below-labels` layer in `statuses`. A basemap publisher can get exact
+`below-labels` layer in `statuses` — except on a basemap-less document,
+where "there are no labels for `below-labels` to be below", nothing is
+lost by putting every overlay above the empty basemap, and the spec
+forbids the report outright. A basemap publisher can get exact
 placement back by declaring the boundary: an empty `symbol` layer with the
 reserved id `cng:label-boundary`, which `findLabelBoundaryLayer` prefers
 to the `text-field` heuristic.

@@ -217,3 +217,62 @@ test('resolveStyleLayers resolves a relative sprite href against the referenced 
     globalThis.fetch = originalFetch;
   }
 });
+
+// --- a style layer naming no source-layer survives a source_layers restriction ---
+
+test('a style layer with no source-layer at all is kept under a source_layers restriction', async () => {
+  const olLayer = new VectorTileLayer({ source: new VectorTileSource({ url: 'https://e.com/{z}/{x}/{y}.pbf', format: new MVT() }) });
+  const warnings = await applyLayerStyle(
+    olLayer,
+    {
+      id: 'tiles',
+      source: { type: 'pmtiles', href: 'https://e.com/a.pmtiles', source_layers: ['roads'] },
+      // The only layer names no source-layer: were the restriction read as
+      // "every style layer must name one of these", this would bind
+      // nothing and the map would go blank.
+      style: { layers: [{ id: 'everything', type: 'fill', paint: { 'fill-color': '#ccc' } }] },
+    },
+    undefined,
+    ['roads'],
+  );
+  assert.equal(warnings.join(' ').includes('bind to a source-layer this source offers'), false);
+  assert.ok(olLayer.getStyle(), 'a style function was installed, so the layer draws');
+});
+
+test('source_layers reports how many of the stylesheet\'s layers it left unbound', async () => {
+  const olLayer = new VectorTileLayer({ source: new VectorTileSource({ url: 'https://e.com/{z}/{x}/{y}.pbf', format: new MVT() }) });
+  const warnings = await applyLayerStyle(
+    olLayer,
+    {
+      id: 'tiles',
+      source: { type: 'pmtiles', href: 'https://e.com/a.pmtiles', source_layers: ['roads'] },
+      style: {
+        layers: [
+          { id: 'roads', type: 'line', 'source-layer': 'roads' },
+          { id: 'unbound-1', type: 'fill', 'source-layer': 'water' },
+          { id: 'unbound-2', type: 'fill', 'source-layer': 'buildings' },
+          { id: 'no-source-layer', type: 'fill' },
+        ],
+      },
+    },
+    undefined,
+    ['roads'],
+  );
+  assert.match(warnings.join(' '), /"source_layers" left 2 of the stylesheet's 4 style layer\(s\) unbound/);
+  assert.match(warnings.join(' '), /the restriction, not the style, is why/);
+});
+
+test('no unbound report when source_layers leaves every style layer bound', async () => {
+  const olLayer = new VectorTileLayer({ source: new VectorTileSource({ url: 'https://e.com/{z}/{x}/{y}.pbf', format: new MVT() }) });
+  const warnings = await applyLayerStyle(
+    olLayer,
+    {
+      id: 'tiles',
+      source: { type: 'pmtiles', href: 'https://e.com/a.pmtiles', source_layers: ['roads'] },
+      style: { layers: [{ id: 'roads', type: 'line', 'source-layer': 'roads' }, { id: 'all', type: 'fill' }] },
+    },
+    undefined,
+    ['roads'],
+  );
+  assert.equal(warnings.join(' ').includes('unbound'), false);
+});

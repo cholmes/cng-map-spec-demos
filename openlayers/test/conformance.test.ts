@@ -21,6 +21,7 @@ import { resolvedProjectionCode, projectionWarnings, isProjectionRegistered } fr
 import { wmtsTemplateToXyz } from '../src/sources/wmts.js';
 import { buildSourceLayer, statusOfError } from '../src/sources/index.js';
 import { buildTilejsonSource } from '../src/sources/tilejson.js';
+import { templatedItemLink, isWebMercatorQuadLike } from '../src/sources/ogcTiles.js';
 import type { MapDocument } from '../src/types.js';
 
 /** A map stand-in with a size, which is all `applyView` touches. */
@@ -302,4 +303,121 @@ test('buildGroupTree terminates on a self-parenting group', () => {
   const { roots, warnings } = buildGroupTree([{ id: 'loop', parent: 'loop' }]);
   assert.deepEqual(roots.map((n) => n.group.id), ['loop']);
   assert.equal(warnings.length, 1);
+});
+
+// --- ogc-tiles: the template comes from the templated `item` link ---
+
+function stubTileset(tileset: unknown): () => void {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = (async () => ({ ok: true, json: async () => tileset })) as unknown as typeof fetch;
+  return () => {
+    globalThis.fetch = originalFetch;
+  };
+}
+
+test('templatedItemLink picks the first item link with a tile template, by relation and not by position', () => {
+  const link = templatedItemLink([
+    { rel: 'self', href: 'https://e.com/tiles/WebMercatorQuad' },
+    { rel: 'item', href: 'https://e.com/tiles/WebMercatorQuad/metadata.json' }, // item, but not templated
+    { rel: 'http://www.opengis.net/def/rel/ogc/1.0/tiling-scheme', href: 'https://e.com/tms/{tileMatrix}/{tileRow}/{tileCol}' },
+    { rel: 'item', href: 'https://e.com/tiles/WebMercatorQuad/{tileMatrix}/{tileRow}/{tileCol}.pbf' },
+    { rel: 'item', href: 'https://e.com/other/{z}/{y}/{x}.pbf' },
+  ]);
+  assert.equal(link?.href, 'https://e.com/tiles/WebMercatorQuad/{tileMatrix}/{tileRow}/{tileCol}.pbf');
+});
+
+test('templatedItemLink accepts the XYZ spelling and the WMTS-era casing', () => {
+  assert.ok(templatedItemLink([{ rel: 'item', href: 'https://e.com/{z}/{y}/{x}.pbf' }]));
+  assert.ok(templatedItemLink([{ rel: 'item', href: 'https://e.com/{TileMatrix}/{TileRow}/{TileCol}.pbf' }]));
+  assert.equal(templatedItemLink([{ rel: 'item', href: 'https://e.com/tiles.json' }]), undefined);
+  assert.equal(templatedItemLink(undefined), undefined);
+});
+
+test('isWebMercatorQuadLike accepts WebMercatorQuad and its URI form, rejects the other matrix sets', () => {
+  assert.equal(isWebMercatorQuadLike('WebMercatorQuad'), true);
+  assert.equal(isWebMercatorQuadLike('http://www.opengis.net/def/tilematrixset/OGC/1.0/WebMercatorQuad'), true);
+  assert.equal(isWebMercatorQuadLike('GoogleMapsCompatible'), true);
+  assert.equal(isWebMercatorQuadLike('WorldCRS84Quad'), false);
+  assert.equal(isWebMercatorQuadLike('WorldMercatorWGS84Quad'), false);
+  assert.equal(isWebMercatorQuadLike(undefined), false);
+});
+
+test('an ogc-tiles tileset with no templated item link is skipped, not guessed at from the href', async () => {
+  const restore = stubTileset({
+    dataType: 'vector',
+    tileMatrixSetId: 'WebMercatorQuad',
+    links: [
+      { rel: 'self', href: 'https://e.com/collections/c/tiles/WebMercatorQuad' },
+      { rel: 'item', href: 'https://e.com/collections/c/tiles/WebMercatorQuad/info.json' },
+    ],
+  });
+  try {
+    await assert.rejects(
+      () => buildSourceLayer({ type: 'ogc-tiles', href: 'https://e.com/collections/c/tiles/WebMercatorQuad' }, { projection: 'EPSG:3857' }),
+      (err: Error) => {
+        assert.equal(statusOfError(err), 'skipped');
+        assert.match(err.message, /no templated "item" link/);
+        assert.match(err.message, /link relations present: self, item/);
+        return true;
+      },
+    );
+  } finally {
+    restore();
+  }
+});
+
+test('an ogc-tiles tileset in a non-WebMercatorQuad matrix set is skipped, with the matrix set named', async () => {
+  const restore = stubTileset({
+    dataType: 'vector',
+    tileMatrixSetURI: 'http://www.opengis.net/def/tilematrixset/OGC/1.0/WorldCRS84Quad',
+    links: [{ rel: 'item', href: 'https://e.com/c/tiles/WorldCRS84Quad/{tileMatrix}/{tileRow}/{tileCol}.pbf' }],
+  });
+  try {
+    await assert.rejects(
+      () => buildSourceLayer({ type: 'ogc-tiles', href: 'https://e.com/c/tiles/WorldCRS84Quad' }, { projection: 'EPSG:3857' }),
+      (err: Error) => {
+        assert.equal(statusOfError(err), 'skipped');
+        assert.match(err.message, /WorldCRS84Quad/);
+        assert.match(err.message, /wrong places/);
+        return true;
+      },
+    );
+  } finally {
+    restore();
+  }
+});
+
+test('an ogc-tiles tileset with a templated item link in WebMercatorQuad builds, data_type from the service', async () => {
+  const restore = stubTileset({
+    dataType: 'vector',
+    tileMatrixSetId: 'WebMercatorQuad',
+    links: [{ rel: 'item', href: 'https://e.com/c/tiles/WebMercatorQuad/{tileMatrix}/{tileRow}/{tileCol}.pbf' }],
+  });
+  try {
+    const built = await buildSourceLayer(
+      { type: 'ogc-tiles', href: 'https://e.com/c/tiles/WebMercatorQuad', data_type: 'raster' },
+      { projection: 'EPSG:3857' },
+    );
+    assert.equal(built.isData, true, 'the tileset says vector, and the service wins');
+    assert.match(built.warnings.join(' '), /the service's own metadata wins/);
+  } finally {
+    restore();
+  }
+});
+
+test('an unreadable ogc-tiles tileset resource is failed: the template is only in its links', async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = (async () => ({ ok: false, status: 404, json: async () => ({}) })) as unknown as typeof fetch;
+  try {
+    await assert.rejects(
+      () => buildSourceLayer({ type: 'ogc-tiles', href: 'https://e.com/gone' }, { projection: 'EPSG:3857' }),
+      (err: Error) => {
+        assert.equal(statusOfError(err), 'failed');
+        assert.match(err.message, /could not read the tileset resource/);
+        return true;
+      },
+    );
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
 });
