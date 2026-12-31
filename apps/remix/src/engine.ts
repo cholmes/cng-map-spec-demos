@@ -17,9 +17,13 @@ import { LayerManager, type LayerEntry } from '@cngeo/maplibre';
 import {
   buildRenderPlan,
   canvasToThumbnail,
+  chooseDelivery,
   cogRenderParams,
+  deliveryAfter,
+  failureReason,
   labelBoundary,
   layerAsDelivered,
+  withDelivery,
   THUMBNAIL_HEIGHT,
   THUMBNAIL_WIDTH,
   type ThumbnailOptions,
@@ -205,6 +209,12 @@ export class MapEngine {
   private readonly zoomHidden = new Set<string>();
   /** Which delivery of each layer is on the map, for the panel to show. */
   private readonly deliveries = new Map<string, Delivery>();
+  /** The delivery each layer is currently attempting, so a failure knows what to walk on from. */
+  private readonly attempts = new Map<string, { entry: PlanEntry; manager: LayerManager; epoch: number; delivery: Delivery }>();
+  /** The delivery position a layer has already failed over FROM, so one failure is acted on once. */
+  private readonly failedOver = new Map<string, number>();
+  /** The engine's own "drawn, but not as authored" sentences, kept apart from the renderer's. */
+  private readonly approximations = new Map<string, string>();
   /** The feature currently holding `feature-state` hover, for `highlight`. */
   private hoverTarget: { source: string; sourceLayer?: string; id: string | number } | null = null;
   /** The feature the tooltip is on, so the event only fires on change or move. */
@@ -264,6 +274,9 @@ export class MapEngine {
     this.statuses.clear();
     this.zoomHidden.clear();
     this.deliveries.clear();
+    this.attempts.clear();
+    this.failedOver.clear();
+    this.approximations.clear();
     this.hoverTarget = null;
     this.hoverKey = null;
     this.highlightApproximated.clear();
@@ -289,7 +302,13 @@ export class MapEngine {
     this.above = new LayerManager(this.map, { beforeId: null, renderers, addProtocol });
     for (const manager of [this.below, this.above]) {
       manager.on('change', () => this.syncStatuses());
-      manager.on('error', () => this.syncStatuses());
+      manager.on('error', (payload) => {
+        this.syncStatuses();
+        // A `cog` that deck.gl cannot open, a tile request that 403s: the
+        // failure arrives long after `add()` resolved, so failover is driven
+        // from the event rather than from the call.
+        void this.failOver(payload.id, payload.error?.message);
+      });
     }
 
     this.applyCamera(this.plan);
@@ -401,7 +420,7 @@ export class MapEngine {
     // "Clients walk the containing source first, then `alternates` in order,
     // and use the first delivery they support … A client MUST render at most
     // one delivery per layer." Everything below this line sees one source.
-    const { layer, delivery } = layerAsDelivered(entry.layer, SUPPORTED_DELIVERY);
+    const delivery = chooseDelivery(entry.layer.source, SUPPORTED_DELIVERY);
     if (!delivery) {
       // `skipped`, not `failed`: nothing was attempted, and the two are
       // separate "because one is a fact about the client and the other a fact
@@ -410,7 +429,22 @@ export class MapEngine {
       this.syncStatuses();
       return;
     }
+    await this.attempt(entry, manager, epoch, delivery);
+  }
+
+  /**
+   * Draw ONE delivery of one layer. Called again, with the next delivery, when
+   * this one fails to load.
+   *
+   * @param index where the layer sits in the manager's stack, for a second
+   *   attempt that has to go back in the same place rather than on top.
+   */
+  private async attempt(entry: PlanEntry, manager: LayerManager, epoch: number, delivery: Delivery, index?: number): Promise<void> {
+    if (epoch !== this.styleEpoch) return;
+    const layer = withDelivery(entry.layer, delivery);
+    const at = typeof index === 'number' && index >= 0 ? { index } : {};
     this.deliveries.set(layer.id, delivery);
+    this.attempts.set(layer.id, { entry, manager, epoch, delivery });
     this.statuses.set(layer.id, { id: layer.id, status: 'loading' });
     this.syncStatuses();
 
@@ -430,6 +464,15 @@ export class MapEngine {
         this.statuses.set(layer.id, { ...current, ...resolved });
       },
     };
+
+    // "A client that cannot honour one of the four [bidx, rescale, nodata,
+    // resampling] MUST report the layer as approximated, naming it", and an
+    // optional hint it cannot apply is reported the same way with the field
+    // named. Dropping them quietly renders a black tile with no error. A
+    // delivery only on the map because an earlier one failed says so here too.
+    const approximations: string[] = [];
+    const failover = this.approximations.get(layer.id);
+    if (failover) approximations.push(failover);
 
     try {
       if (layer.source.type === 'cog') {
@@ -452,13 +495,8 @@ export class MapEngine {
             attribution: layer.attribution ? [{ text: layer.attribution }] : [],
             ...(entry.layer.bbox?.length === 4 ? { bbox: entry.layer.bbox as [number, number, number, number] } : {}),
           },
-          { visible: entry.visible, opacity: entry.opacity },
+          { visible: entry.visible, opacity: entry.opacity, ...at },
         );
-        // "A client that cannot honour one of the four [bidx, rescale, nodata,
-        // resampling] MUST report the layer as approximated, naming it", and an
-        // optional hint it cannot apply is reported the same way with the field
-        // named. Dropping them quietly renders a black tile with no error.
-        const approximations: string[] = [];
         if (render.dropped.length) {
           approximations.push(`Approximated: this client draws the COG itself and cannot apply ${render.dropped.join(', ')}.`);
         }
@@ -466,10 +504,6 @@ export class MapEngine {
           // A COG is rendered imagery by the deck.gl renderer: there is no
           // feature under the cursor to indicate, so the layer is approximated.
           approximations.push('Highlight is approximated: a cog source delivers rendered imagery, with no features to indicate.');
-        }
-        if (approximations.length) {
-          const current = this.statuses.get(layer.id) ?? { id: layer.id, status: 'ready' as const };
-          this.statuses.set(layer.id, { ...current, message: approximations.join(' ') });
         }
       } else {
         await manager.add(
@@ -483,14 +517,51 @@ export class MapEngine {
             source: { data: { type: 'FeatureCollection', features: [] }, cng: providePayload(this.payloadKey(layer.id), payload) },
             attribution: layer.attribution ? [{ text: layer.attribution }] : [],
           },
-          { visible: entry.visible, opacity: entry.opacity },
+          { visible: entry.visible, opacity: entry.opacity, ...at },
         );
       }
+      if (approximations.length) this.approximations.set(layer.id, approximations.join(' '));
+      this.syncStatuses();
     } catch (cause) {
       const current = this.statuses.get(layer.id);
       this.statuses.set(layer.id, { ...(current ?? { id: layer.id }), id: layer.id, status: 'error', message: (cause as Error).message });
       this.syncStatuses();
+      // A manager that marked the entry failed has already fired `error`, and
+      // failover runs once per attempt — this covers the throws it never saw.
+      await this.failOver(layer.id, (cause as Error).message);
     }
+  }
+
+  /**
+   * One delivery failed to LOAD, which is a fact about the server rather than
+   * about this client: "a client MAY fall back to a later delivery when the
+   * chosen one fails to load". So walk on to the next delivery it can draw,
+   * and report the layer `approximated` naming that delivery's purpose — the
+   * reader is seeing something other than what the document asks for, and a
+   * dead red layer would say nothing about why or about what replaced it.
+   *
+   * With nothing left to try, the failure stands and the layer reads `failed`.
+   */
+  private async failOver(id: string, message: string | undefined): Promise<void> {
+    // Let the manager finish marking the entry before anything is removed.
+    await Promise.resolve();
+    const attempt = this.attempts.get(id);
+    if (!attempt || attempt.epoch !== this.styleEpoch) return;
+    // `add()` rejecting and the manager's `error` event are the same failure
+    // reported twice; whichever arrives first is the one that acts on it.
+    if (this.failedOver.get(id) === attempt.delivery.position) return;
+    this.failedOver.set(id, attempt.delivery.position);
+    const next = deliveryAfter(attempt.entry.layer.source, attempt.delivery, SUPPORTED_DELIVERY);
+    if (!next) return;
+    const index = attempt.manager.list().findIndex((e) => e.id === id);
+    attempt.manager.remove(id);
+    const which = next.canonical ? 'the canonical source' : `alternate ${next.position}`;
+    this.approximations.set(
+      id,
+      `Approximated: the ${attempt.delivery.source.type} delivery could not be loaded (${failureReason(message, attempt.delivery.source.href)}) ` +
+        `so this layer is drawn from ${which}, a ${next.source.type} the document marks “${next.purpose}”.`,
+    );
+    await this.attempt(attempt.entry, attempt.manager, attempt.epoch, next, index);
   }
 
   private syncStatuses(): void {
@@ -501,7 +572,16 @@ export class MapEngine {
         ...current,
         id: entry.id,
         status: entry.status,
-        ...(entry.error ? { message: entry.error.message } : entry.note ? { message: entry.note } : {}),
+        // The renderer's own note and the engine's own approximations are two
+        // halves of the same sentence, and neither may silence the other: a
+        // COG that says "the viridis colormap is approximated" is also the COG
+        // whose `bidx` this client dropped, or that is on the map at all only
+        // because the canonical delivery failed.
+        ...(() => {
+          if (entry.error) return { message: entry.error.message };
+          const message = [this.approximations.get(entry.id), entry.note].filter(Boolean).join(' ');
+          return message ? { message } : {};
+        })(),
         ...(() => {
           const delivery = this.deliveries.get(entry.id);
           return delivery && !delivery.canonical ? { delivery } : {};
