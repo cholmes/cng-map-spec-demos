@@ -16,10 +16,24 @@ from qgis.core import (
 )
 
 from qgis_cng_map.core import plan as planning
+from qgis_cng_map.core import portrayal
 from qgis_cng_map.core import style as styling
-from qgis_cng_map.core.document import MapDocument, Source
+from qgis_cng_map.core.document import DATA_TYPES, MapDocument, Source, bbox_2d
+from qgis_cng_map.core.export import (
+    carried_document_fields,
+    carried_layer_fields,
+    carried_view_fields,
+)
 from qgis_cng_map.core.maplibre import style_layers
-from qgis_cng_map.core.report import FAILED, PARTIAL, SKIPPED, LayerReport, Report
+from qgis_cng_map.core.report import (
+    APPROXIMATED,
+    FAILED,
+    HIDDEN,
+    HIDDEN_BY_GROUP,
+    SKIPPED,
+    LayerReport,
+    Report,
+)
 from qgis_cng_map.core.zoom import scale_for_zoom
 from qgis_cng_map.qgis_io import basemap as basemap_io
 from qgis_cng_map.qgis_io import discovery as discovery_io
@@ -30,7 +44,15 @@ from qgis_cng_map.qgis_io.network import FetchError, fetch_json
 
 # Custom properties that let the export write the layer back as it came in.
 LAYER_ID = "cng_map/layer_id"
+GROUP_ID = "cng_map/group_id"
 SLOT = "cng_map/slot"
+# The Layer Object fields QGIS holds no state for, as JSON, so the export
+# writes the document's own values back rather than losing them.
+LAYER_JSON = "cng_map/layer"
+# The stylesheet the layer tracks, and the id of the style layer the QGIS
+# symbology was read from, so the export writes the symbology as its patch.
+STYLE_HREF = "cng_map/style_href"
+STYLE_LAYER_ID = "cng_map/style_layer_id"
 SOURCE_TYPE = "cng_map/source_type"
 SOURCE_HREF = "cng_map/source_href"
 # The whole Source Object as JSON, so the export writes back every
@@ -62,7 +84,12 @@ def open_document(
     _discover(built, report, service)
     report.notes.extend(built.notes)
     target.setTitle(document.title)
-    # Nothing renders a thumbnail; it rides along so the export keeps it.
+    if document.description:
+        metadata = target.metadata()
+        metadata.setAbstract(document.description)
+        target.setMetadata(metadata)
+    # Nothing renders a thumbnail. It rides along only so the export can say
+    # the fork is not carrying the parent's picture; it is never written back.
     target.writeEntry(ENTRY_SCOPE, "thumbnail", document.thumbnail or "")
     # Document fields QGIS has no state for ride along the same way.
     target.writeEntry(ENTRY_SCOPE, "document", json.dumps(_kept_fields(document)))
@@ -77,7 +104,12 @@ def open_document(
 
 
 def _kept_fields(document: MapDocument) -> dict[str, Any]:
-    """Return the document fields the export writes back unchanged."""
+    """Return the document fields the export writes back unchanged.
+
+    QGIS has state for a title, a CRS and a canvas, and for nothing else the
+    Map Object carries. Everything else rides along here so the export can
+    write it back and say that QGIS showed none of it.
+    """
     kept: dict[str, Any] = {}
     if document.projection_info is not None:
         kept["projection"] = document.projection_info
@@ -89,6 +121,8 @@ def _kept_fields(document: MapDocument) -> dict[str, Any]:
         kept["interaction"] = document.interaction
     if document.extent is not None and document.extent.zoom_range is not None:
         kept["zoom_range"] = list(document.extent.zoom_range)
+    kept["carried"] = carried_document_fields(document)
+    kept["view"] = carried_view_fields(document)
     return kept
 
 
@@ -172,19 +206,28 @@ def _open_entry(
     )
     for note in entry.notes:
         record.note(note)
-    if layer.highlight:
-        # The spec: a client that cannot indicate the hovered feature MUST
-        # report the layer approximated. The plan carries the note.
-        record.downgrade(PARTIAL)
+    degraded_slot = (
+        not entry.basemap and layer.slot != "above-labels" and built.document.basemap is not None
+    )
+    if layer.highlight or degraded_slot:
+        # The spec: a client that cannot indicate the hovered feature, or
+        # cannot honour the slot, MUST report the layer approximated. The plan
+        # carries both notes.
+        record.downgrade(APPROXIMATED)
     if not entry.supported:
         record.downgrade(SKIPPED)
         return
     drawn = entry.drawn
     try:
         if drawn.type == "maplibre-style":
-            result = basemap_io.build(drawn, layer.label)
+            result = basemap_io.build(drawn, layer.label, basemap=entry.basemap)
         else:
             result = layer_io.build(drawn, layer.label)
+    except layer_io.SourceUnavailableError as unavailable:
+        # A fact about this machine, not about a server: skipped, not failed.
+        record.note(str(unavailable))
+        record.downgrade(SKIPPED)
+        return
     except layer_io.LayerError as error:
         record.note(str(error))
         if entry.basemap and fallback:
@@ -194,7 +237,7 @@ def _open_entry(
                 record.note(str(failure))
                 record.downgrade(FAILED)
                 return
-            record.downgrade(PARTIAL)
+            record.downgrade(APPROXIMATED)
         else:
             record.downgrade(FAILED)
             return
@@ -202,7 +245,11 @@ def _open_entry(
     for note in result.notes:
         record.note(note)
     if result.notes:
-        record.downgrade(PARTIAL)
+        record.downgrade(APPROXIMATED)
+    if entry.hidden_by is not None:
+        record.downgrade(HIDDEN_BY_GROUP)
+    elif not entry.visible:
+        record.downgrade(HIDDEN)
     for built_layer in result.layers:
         _finish_layer(built_layer, entry, built, record)
         project.addMapLayer(built_layer, False)
@@ -235,6 +282,9 @@ def _group_node(
         if found is not None:
             above = _group_node(found, document, root, groups, seen)
     node = above.insertGroup(0, group.title or group.id)
+    # The document's own group id, so the export writes it back rather than
+    # deriving a new one from the title the switcher shows.
+    node.setCustomProperty(GROUP_ID, group.id)
     groups[group.id] = node
     return node
 
@@ -261,6 +311,9 @@ def _finish_layer(
         ]
     layer.setCustomProperty(SOURCE_JSON, json.dumps(written))
     layer.setCustomProperty(DELIVERY, entry.delivery_kind)
+    layer.setCustomProperty(LAYER_JSON, json.dumps(carried_layer_fields(entry.layer)))
+    if entry.layer.style is not None and entry.layer.style.href:
+        layer.setCustomProperty(STYLE_HREF, entry.layer.style.href)
     if entry.layer.attribution:
         layer.setAttribution(entry.layer.attribution)
     if entry.layer.description:
@@ -315,31 +368,44 @@ def _apply_style(layer: QgsMapLayer, entry: planning.Entry, record: LayerReport)
     """Convert the Style Object onto the layer, as far as QGIS reaches."""
     style = entry.layer.style
     if style is None:
+        _apply_default_portrayal(layer, entry, record)
         return
     if isinstance(layer, QgsRasterLayer):
         record.note(
             f"The document gives a style for a {entry.layer.source.type} source that QGIS draws "
             "as imagery, which the spec forbids; the style is ignored."
         )
-        record.downgrade(PARTIAL)
+        record.downgrade(APPROXIMATED)
         return
     try:
         merged = _style_layers(style)
     except FetchError as error:
         record.note(f"The style could not be read: {error}")
-        record.downgrade(PARTIAL)
+        record.downgrade(APPROXIMATED)
         return
-    if isinstance(layer, QgsVectorTileLayer):
-        notes = basemap_io.apply_style(layer, {"version": 8, "layers": merged})
+    tiled = isinstance(layer, QgsVectorTileLayer)
+    # The spec reads data_type and source_layers from the delivery the client
+    # actually renders, and source_layers is authoritative: binding is
+    # restricted to it without fetching anything.
+    source_layers = tuple(str(name) for name in (entry.drawn.get("source_layers") or []))
+    bound = styling.applicable(merged, source_layers, tiled=tiled)
+    if tiled and source_layers and len(bound) < len(merged):
+        record.note(
+            f"The source names its source layers ({', '.join(source_layers)}), which the spec "
+            f"makes authoritative, so {len(merged) - len(bound)} of the stylesheet's "
+            f"{len(merged)} style layers are not bound."
+        )
+    if tiled:
+        notes = basemap_io.apply_style(layer, {"version": 8, "layers": bound})
         record.mapping += ", style via QgsMapBoxGlStyleConverter"
         for note in notes:
             record.note(f"Style converter: {note}")
         return
     if not isinstance(layer, QgsVectorLayer):
         return
-    source_layers = tuple(str(name) for name in (entry.drawn.get("source_layers") or []))
-    applicable = styling.applicable(merged, source_layers, tiled=False)
-    conversion = styling.convert(applicable, geometry_hint=_geometry_of(layer))
+    conversion = styling.convert(bound, geometry_hint=_geometry_of(layer))
+    if conversion.chosen_id is not None:
+        layer.setCustomProperty(STYLE_LAYER_ID, conversion.chosen_id)
     if conversion.renderer is not None:
         layer.setRenderer(symbology.renderer_for(conversion.renderer))
     if conversion.label_field and conversion.label_field in layer_io.layer_fields(layer):
@@ -351,7 +417,43 @@ def _apply_style(layer: QgsMapLayer, entry: planning.Entry, record: LayerReport)
         record.note(f"Converted: {note}")
     for note in conversion.notes + conversion.dropped:
         record.note(note)
-        record.downgrade(PARTIAL)
+        record.downgrade(APPROXIMATED)
+
+
+def _apply_default_portrayal(
+    layer: QgsMapLayer, entry: planning.Entry, record: LayerReport
+) -> None:
+    """Draw a style-less layer as the spec's normative default portrayal.
+
+    It applies to a **feature** source. For a tiled vector source with no
+    style and no ``source_layers`` the document never names the layers inside
+    the archive, so there is nothing to key a default on; the spec says to
+    report that rather than invent one.
+    """
+    drawn = entry.drawn
+    source_layers = tuple(str(name) for name in (drawn.get("source_layers") or []))
+    if isinstance(layer, QgsVectorTileLayer):
+        if not source_layers:
+            record.note(
+                "The document gives no style and the source names no source layers, so nothing "
+                "says what is inside the archive and no default portrayal can be keyed to it. "
+                "QGIS draws its own symbology, which is not the document's."
+            )
+            record.downgrade(APPROXIMATED)
+        return
+    if not isinstance(layer, QgsVectorLayer):
+        return
+    if drawn.type not in DATA_TYPES and drawn.type not in {"local", "pmtiles"}:
+        return
+    geometry = _geometry_of(layer)
+    conversion = styling.convert(portrayal.for_geometry(geometry), geometry_hint=geometry)
+    if conversion.renderer is None:
+        return
+    layer.setRenderer(symbology.renderer_for(conversion.renderer))
+    record.note(portrayal.NOTE)
+    for note in conversion.dropped:
+        record.note(note)
+        record.downgrade(APPROXIMATED)
 
 
 def _style_layers(style: Any) -> list[dict[str, Any]]:
@@ -440,10 +542,21 @@ def _apply_view(
             canvas.setExtent(_rectangle(box, project))
             canvas.refresh()
         return
-    transform = QgsCoordinateTransform(wgs84(), project.crs(), project)
-    centre = transform.transform(view.center[0], view.center[1])
-    canvas.setCenter(centre)
-    canvas.zoomScale(scale_for_zoom(view.zoom, view.center[1]))
+    # bbox is the viewport-independent spelling and wins when both forms are
+    # present: a document carrying both was re-saved, and the box is the
+    # authored intent.
+    opening = bbox_2d(view.bbox)
+    if opening is not None:
+        canvas.setExtent(_rectangle(opening, project))
+        if view.centred:
+            report.note(
+                "The opening view gives both a bbox and a centre with a zoom. The spec makes "
+                "the bbox win, so the canvas is fitted to the box."
+            )
+    elif view.center is not None and view.zoom is not None:
+        transform = QgsCoordinateTransform(wgs84(), project.crs(), project)
+        canvas.setCenter(transform.transform(view.center[0], view.center[1]))
+        canvas.zoomScale(scale_for_zoom(view.zoom, view.center[1]))
     if view.bearing:
         canvas.setRotation(-view.bearing)
     if view.pitch:

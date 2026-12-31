@@ -8,16 +8,114 @@ from __future__ import annotations
 
 import mimetypes
 import posixpath
+import re
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
 
-from qgis_cng_map.core.document import SPEC_VERSION
+from qgis_cng_map.core.credentials import warning as credential_warning
+from qgis_cng_map.core.document import SPEC_VERSION, Layer, MapDocument
 from qgis_cng_map.core.hrefs import is_remote
 from qgis_cng_map.core.style import Renderer, Symbol
 from qgis_cng_map.core.zoom import zoom_range
+
+# Map-level fields QGIS holds no state of its own for. The open stashes them,
+# the export writes them back exactly as they came, and says so: the document
+# survives the round trip, but nothing in QGIS showed or edited them.
+CARRIED_DOCUMENT_FIELDS = (
+    ("id", "the map id"),
+    ("attribution", "the map-level attribution"),
+    ("license", "the licence of the map composition"),
+    ("created", "the creation time"),
+    ("keywords", "the keywords"),
+    ("links", "the links (self, derived_from, uses)"),
+    ("legend", "the map-level legend"),
+    ("extensions", "the extensions list"),
+)
+# The same, per layer. ``slot`` and the two interaction objects ride along as
+# custom properties; QGIS drew nothing from them.
+CARRIED_LAYER_FIELDS = (
+    ("slot", "a slot relative to the basemap's labels, which QGIS cannot place against"),
+    ("popup", "a popup, approximated by a QGIS map tip"),
+    ("tooltip", "a tooltip, approximated by a QGIS map tip"),
+    ("highlight", "hover highlight, which QGIS has no per-layer concept for"),
+    ("legend", "an authored legend, which QGIS does not render"),
+    ("provenance", "catalog provenance, which QGIS has no field for"),
+)
+
+
+def carried_document_fields(document: MapDocument) -> dict[str, Any]:
+    """Return the Map Object fields a QGIS project holds no state for.
+
+    ``qgis_io.project`` stashes these on open and ``qgis_io.reader`` reads
+    them back, so the export writes the document's own values rather than
+    losing them. They live here so the export and the test simulation agree
+    on what rides along.
+    """
+    carried: dict[str, Any] = {
+        "id": document.id,
+        "attribution": document.attribution,
+        "license": document.license,
+        "created": document.created,
+        "keywords": list(document.keywords) or None,
+        "links": [dict(link) for link in document.links] or None,
+        "legend": document.legend,
+        "extensions": list(document.extensions) or None,
+    }
+    return {key: value for key, value in carried.items() if value is not None}
+
+
+def carried_view_fields(document: MapDocument) -> dict[str, Any]:
+    """Return the parts of the opening view a canvas centre and scale cannot carry."""
+    if document.view is None:
+        return {}
+    view = {
+        "bbox": list(document.view.bbox) if document.view.bbox is not None else None,
+        "bearing": document.view.bearing or None,
+        "pitch": document.view.pitch or None,
+    }
+    return {key: value for key, value in view.items() if value is not None}
+
+
+def carried_layer_fields(layer: Layer) -> dict[str, Any]:
+    """Return the Layer Object fields a QGIS layer holds no state for.
+
+    ``slot`` rides along only when the document spelled something other than
+    the default: writing ``below-labels`` into every layer would put the
+    default in the document and claim a loss where nothing was dropped.
+    """
+    kept: dict[str, Any] = {}
+    if layer.slot != "below-labels":
+        kept["slot"] = layer.slot
+    if layer.popup is not None:
+        kept["popup"] = {"attributes": list(layer.popup.attributes)}
+    if layer.tooltip is not None:
+        kept["tooltip"] = {"attributes": list(layer.tooltip.attributes)}
+    if layer.highlight:
+        kept["highlight"] = True
+    if layer.legend is not None:
+        kept["legend"] = layer.legend
+    if layer.provenance is not None:
+        kept["provenance"] = layer.provenance
+    return kept
+
+
+_IDENTIFIER = re.compile(r"[^a-z0-9]+")
+
+
+def identifier(name: str) -> str:
+    """Return a document-safe id derived from a QGIS layer or group name.
+
+    This is the last resort only. A layer the plugin opened records its own
+    document id, which the reader reads back: two layers sharing a title would
+    otherwise collide here, and a layer whose id is ``tci`` would come back as
+    ``true-colour-image``.
+    """
+    cleaned = _IDENTIFIER.sub("-", name.strip().lower()).strip("-")
+    return cleaned or "layer"
+
 
 # What a published export says when it drops a local-file layer.
 LOCAL_SOURCE_NOTE = (
@@ -63,8 +161,15 @@ class LayerDraft:
     renderer: Renderer | None = None
     bbox: tuple[float, float, float, float] | None = None
     attribution: str | None = None
+    description: str | None = None
     fields: tuple[str, ...] = ()
     basemap: bool = False
+    # The stylesheet the layer still tracks, and the id of the style layer the
+    # renderer came from, so the symbology is written back as a patch of it.
+    style_href: str | None = None
+    style_layer_id: str | None = None
+    # Layer Object fields QGIS holds no state for, written back unchanged.
+    carried: dict[str, Any] = field(default_factory=dict)
     notes: list[str] = field(default_factory=list)
 
 
@@ -95,6 +200,11 @@ class ProjectDraft:
     style_spec: dict[str, Any] | None = None
     interaction: dict[str, Any] | None = None
     zoom_range: tuple[float, float] | None = None
+    # Map Object fields QGIS holds no state for, written back unchanged.
+    carried: dict[str, Any] = field(default_factory=dict)
+    # The opening view's ``bearing``, ``pitch`` and authored ``bbox``, which
+    # the canvas's own centre and scale cannot carry.
+    view_fields: dict[str, Any] = field(default_factory=dict)
 
 
 def build(draft: ProjectDraft, *, published: bool = False) -> tuple[dict[str, Any], list[str]]:
@@ -113,25 +223,56 @@ def build(draft: ProjectDraft, *, published: bool = False) -> tuple[dict[str, An
         "title": draft.title or "Untitled map",
         "updated": datetime.now(tz=UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
     }
+    for name, label in CARRIED_DOCUMENT_FIELDS:
+        if draft.carried.get(name) is None:
+            continue
+        document[name] = draft.carried[name]
+        notes.append(
+            f"QGIS has no state for {label}: it is written back exactly as the document gave "
+            "it, and nothing in QGIS showed it or let you change it."
+        )
     if draft.description:
         document["description"] = draft.description
     if draft.thumbnail:
-        document["thumbnail"] = draft.thumbnail
+        # The spec: a client that re-saves a map MUST NOT carry the parent's
+        # thumbnail over as the fork's own.
+        notes.append(
+            "The document this project came from carried a thumbnail. It pictures the map "
+            "before this export, so it is not carried over; generate a new one."
+        )
     if draft.projection is not None and draft.projection != "EPSG:3857":
         document["projection"] = draft.projection
     if draft.style_spec is not None:
         document["style_spec"] = draft.style_spec
     if draft.interaction is not None:
         document["interaction"] = draft.interaction
+    view: dict[str, Any] = {}
     if draft.center is not None and draft.scale:
         from qgis_cng_map.core.zoom import zoom_for_scale
 
-        document["view"] = {
+        view = {
             "center": [round(draft.center[0], 6), round(draft.center[1], 6)],
             "zoom": round(zoom_for_scale(draft.scale, latitude), 2),
         }
+        if draft.view_fields.get("bbox") is not None:
+            # The authored box wins over centre and zoom wherever both are
+            # written, so writing both would publish a view the canvas is not
+            # looking at. The canvas has no box of its own: the box goes.
+            notes.append(
+                "The document's opening view was a bbox, which the spec makes win over a centre "
+                "and a zoom. The canvas has a centre and a scale and no box, so the export "
+                "writes those and the authored box is dropped."
+            )
+    elif draft.view_fields.get("bbox") is not None:
+        # No canvas to read, so the authored box is still the opening view.
+        view = {"bbox": draft.view_fields["bbox"]}
     elif draft.center is not None:
         notes.append("The canvas had no scale, so the document carries no view.")
+    for name in ("bearing", "pitch"):
+        if view and draft.view_fields.get(name):
+            view[name] = draft.view_fields[name]
+    if view:
+        document["view"] = view
     extent: dict[str, Any] = {}
     if draft.bbox is not None:
         extent["bbox"] = [round(value, 6) for value in draft.bbox]
@@ -144,6 +285,7 @@ def build(draft: ProjectDraft, *, published: bool = False) -> tuple[dict[str, An
     if groups:
         document["groups"] = [_group(group) for group in groups]
     layers: list[dict[str, Any]] = []
+    kept: list[LayerDraft] = []
     local_kept = False
     for layer in draft.layers:
         notes.extend(f"{layer.title}: {note}" for note in layer.notes)
@@ -168,15 +310,34 @@ def build(draft: ProjectDraft, *, published: bool = False) -> tuple[dict[str, An
                 "the layer is left out."
             )
             continue
+        leak = credential_warning(layer.source.href, saving=True)
+        if leak is not None:
+            notes.append(f"{layer.title}: {leak}")
         written = _layer(layer, latitude, notes)
+        kept.append(layer)
         if layer.basemap and "basemap" not in document:
             document["basemap"] = written
             continue
         layers.append(written)
     document["layers"] = layers
+    notes.extend(_carried_layer_notes(kept))
     if local_kept:
         notes.insert(0, WORKING_DOCUMENT_NOTE)
     return document, notes
+
+
+def _carried_layer_notes(layers: list[LayerDraft]) -> list[str]:
+    """Return one note per class of Layer field QGIS held no state for."""
+    notes: list[str] = []
+    for name, label in CARRIED_LAYER_FIELDS:
+        affected = [layer.title for layer in layers if layer.carried.get(name) is not None]
+        if not affected:
+            continue
+        notes.append(
+            f"{len(affected)} layer(s) carry {label}: {', '.join(affected)}. Each is written "
+            "back exactly as the document gave it; QGIS held no state of its own for it."
+        )
+    return notes
 
 
 def _as_local(source: SourceDraft) -> SourceDraft | None:
@@ -228,9 +389,14 @@ def _group(group: GroupDraft) -> dict[str, Any]:
 
 def _layer(layer: LayerDraft, latitude: float, notes: list[str]) -> dict[str, Any]:
     written: dict[str, Any] = {"id": layer.id, "title": layer.title}
+    if layer.description:
+        written["description"] = layer.description
     if layer.attribution:
         written["attribution"] = layer.attribution
     written["source"] = layer.source.as_dict() if layer.source else {}
+    for name, _label in CARRIED_LAYER_FIELDS:
+        if layer.carried.get(name) is not None:
+            written[name] = layer.carried[name]
     if layer.bbox is not None:
         written["bbox"] = [round(value, 6) for value in layer.bbox]
     if not layer.visible:
@@ -244,15 +410,39 @@ def _layer(layer: LayerDraft, latitude: float, notes: list[str]) -> dict[str, An
         written["minzoom"] = minzoom
     if maxzoom is not None:
         written["maxzoom"] = maxzoom
+    _write_style(layer, written, notes)
+    return written
+
+
+def _write_style(layer: LayerDraft, written: dict[str, Any], notes: list[str]) -> None:
+    """Write the Style Object: the stylesheet it tracks, patched by the symbology.
+
+    A layer that came in with ``style.href`` keeps it, so a cataloged layer
+    goes on tracking its catalog. The converted symbology is written as the
+    inline patch of the style layer it was read from — an override naming an
+    id the referenced style lacks is ignored, so the id matters.
+    """
+    style: dict[str, Any] = {}
+    if layer.style_href:
+        style["href"] = layer.style_href
     if layer.renderer is not None:
-        style = style_layers(layer.id, layer.renderer)
-        if style:
-            written["style"] = {"layers": style}
+        inline = style_layers(layer.id, layer.renderer)
+        if inline:
+            if layer.style_layer_id and len(inline) == 1:
+                inline[0]["id"] = layer.style_layer_id
+            elif layer.style_href:
+                notes.append(
+                    f"{layer.title}: the symbology is written as an override of the referenced "
+                    "stylesheet, but the style layer it came from is not recorded, so a reader "
+                    "that cannot match the id will ignore the override."
+                )
+            style["layers"] = inline
         else:
             notes.append(
                 f"{layer.title}: its symbology has no MapLibre equivalent; no style written."
             )
-    return written
+    if style:
+        written["style"] = style
 
 
 def style_layers(layer_id: str, renderer: Renderer) -> list[dict[str, Any]]:

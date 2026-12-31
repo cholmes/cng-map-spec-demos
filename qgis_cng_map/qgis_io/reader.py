@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import json
-import re
 from typing import Any
 
 from qgis.core import (
@@ -21,20 +20,30 @@ from qgis.core import (
 )
 
 from qgis_cng_map.core import uris
-from qgis_cng_map.core.export import GroupDraft, LayerDraft, ProjectDraft, SourceDraft
+from qgis_cng_map.core.export import (
+    GroupDraft,
+    LayerDraft,
+    ProjectDraft,
+    SourceDraft,
+    identifier,
+)
 from qgis_cng_map.core.style import Category, Range, Renderer, Symbol
 from qgis_cng_map.qgis_io.crs import wgs84
 from qgis_cng_map.qgis_io.project import (
     BASEMAP,
     ENTRY_SCOPE,
+    GROUP_ID,
+    LAYER_ID,
+    LAYER_JSON,
     SOURCE_HREF,
     SOURCE_JSON,
     SOURCE_TYPE,
+    STYLE_HREF,
+    STYLE_LAYER_ID,
 )
 
 # Millimetres to CSS pixels, at the 96 dpi a MapLibre style assumes.
 MM_TO_PIXELS = 96.0 / 25.4
-_IDENTIFIER = re.compile(r"[^a-z0-9]+")
 
 
 def read(project: QgsProject | None = None, canvas: Any = None, node: Any = None) -> ProjectDraft:
@@ -51,6 +60,7 @@ def read(project: QgsProject | None = None, canvas: Any = None, node: Any = None
         draft.scale = float(canvas.scale())
     draft.bbox = _project_bbox(target, draft)
     draft.thumbnail = target.readEntry(ENTRY_SCOPE, "thumbnail", "")[0] or None
+    draft.description = target.metadata().abstract() or None
     _read_kept_fields(target, draft)
     return draft
 
@@ -75,12 +85,16 @@ def _read_kept_fields(project: QgsProject, draft: ProjectDraft) -> None:
     pair = kept.get("zoom_range")
     if isinstance(pair, list) and len(pair) == 2:
         draft.zoom_range = (float(pair[0]), float(pair[1]))
+    if isinstance(kept.get("carried"), dict):
+        draft.carried = kept["carried"]
+    if isinstance(kept.get("view"), dict):
+        draft.view_fields = kept["view"]
 
 
 def _walk(node: Any, draft: ProjectDraft, group: str | None) -> None:
     for child in node.children():
         if isinstance(child, QgsLayerTreeGroup):
-            group_id = _identifier(child.name())
+            group_id = str(child.customProperty(GROUP_ID) or "") or identifier(child.name())
             draft.groups.append(
                 GroupDraft(
                     id=group_id,
@@ -95,14 +109,22 @@ def _walk(node: Any, draft: ProjectDraft, group: str | None) -> None:
 
 
 def _layer(layer: QgsMapLayer, visible: bool, group: str | None) -> LayerDraft:
+    # A layer the plugin opened records the document's own id. Deriving one
+    # from the name is the last resort: two layers sharing a title collide
+    # there, and a layer whose id is `tci` comes back as `true-colour-image`.
+    recorded = str(layer.customProperty(LAYER_ID) or "")
     draft = LayerDraft(
-        id=_identifier(layer.name()),
+        id=recorded or identifier(layer.name()),
         title=layer.name(),
         visible=visible,
         group=group,
         opacity=float(getattr(layer, "opacity", lambda: 1.0)()),
         attribution=layer.attribution() or None,
+        description=layer.abstract() or None,
         basemap=bool(layer.customProperty(BASEMAP)),
+        style_href=str(layer.customProperty(STYLE_HREF) or "") or None,
+        style_layer_id=str(layer.customProperty(STYLE_LAYER_ID) or "") or None,
+        carried=_carried(layer),
     )
     if layer.hasScaleBasedVisibility():
         draft.min_scale = float(layer.minimumScale()) or None
@@ -120,6 +142,18 @@ def _layer(layer: QgsMapLayer, visible: bool, group: str | None) -> LayerDraft:
                 "the layer is written with no style."
             )
     return draft
+
+
+def _carried(layer: QgsMapLayer) -> dict[str, Any]:
+    """Return the Layer Object fields the open stashed for the export."""
+    raw = layer.customProperty(LAYER_JSON)
+    if not raw:
+        return {}
+    try:
+        kept = json.loads(str(raw))
+    except ValueError:
+        return {}
+    return kept if isinstance(kept, dict) else {}
 
 
 def _source(layer: QgsMapLayer) -> tuple[SourceDraft | None, str | None]:
@@ -257,12 +291,6 @@ def _pixels(value: float, unit: Any) -> float:
     if unit == Qgis.RenderUnit.Points:
         return float(value) * 96.0 / 72.0
     return float(value) * MM_TO_PIXELS
-
-
-def _identifier(name: str) -> str:
-    """Return a document-safe id for a QGIS layer or group name."""
-    cleaned = _IDENTIFIER.sub("-", name.strip().lower()).strip("-")
-    return cleaned or "layer"
 
 
 def _canvas_centre(canvas: Any, project: QgsProject) -> tuple[float, float] | None:

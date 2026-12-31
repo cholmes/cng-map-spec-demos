@@ -4,10 +4,28 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
+# The spec's closed status vocabulary, spelled exactly as it spells it, so a
+# map opened here and in another client is described the same way.
+LOADING = "loading"
 LOADED = "loaded"
-PARTIAL = "partial"
+HIDDEN = "hidden"
+HIDDEN_BY_GROUP = "hidden-by-group"
+APPROXIMATED = "approximated"
 SKIPPED = "skipped"
 FAILED = "failed"
+# How far each status is from "drawn as the document asks". A layer that is
+# both hidden and approximated reports that it is hidden, with the
+# approximation in its notes: a reader looking for a layer that is not on
+# screen asks why it is not there before asking how it was drawn.
+SEVERITY = {
+    LOADING: 0,
+    LOADED: 1,
+    APPROXIMATED: 2,
+    HIDDEN: 3,
+    HIDDEN_BY_GROUP: 4,
+    SKIPPED: 5,
+    FAILED: 6,
+}
 
 
 @dataclass
@@ -27,8 +45,7 @@ class LayerReport:
 
     def downgrade(self, status: str) -> None:
         """Lower the status, never raise it."""
-        order = {LOADED: 0, PARTIAL: 1, SKIPPED: 2, FAILED: 3}
-        if order[status] > order[self.status]:
+        if SEVERITY[status] > SEVERITY[self.status]:
             self.status = status
 
 

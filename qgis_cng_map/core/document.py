@@ -125,12 +125,23 @@ class Group:
 
 @dataclass(frozen=True)
 class View:
-    """The opening camera."""
+    """The opening camera: ``bbox``, or ``center`` and ``zoom``.
 
-    center: tuple[float, float]
-    zoom: float
+    ``bbox`` is the viewport-independent spelling and wins when both forms
+    are present, per the spec: a document carrying both was re-saved by an
+    editor, and the box is the authored intent.
+    """
+
+    bbox: tuple[float, ...] | None = None
+    center: tuple[float, float] | None = None
+    zoom: float | None = None
     bearing: float = 0.0
     pitch: float = 0.0
+
+    @property
+    def centred(self) -> bool:
+        """Return whether the view carries a usable ``center`` and ``zoom``."""
+        return self.center is not None and self.zoom is not None
 
 
 @dataclass(frozen=True)
@@ -164,8 +175,11 @@ class MapDocument:
     description: str | None = None
     attribution: str | None = None
     license: str | None = None
+    created: str | None = None
+    updated: str | None = None
     thumbnail: str | None = None
     keywords: tuple[str, ...] = ()
+    extensions: tuple[str, ...] = ()
     projection: str = "EPSG:3857"
     # The Projection Object as given, when the document used the object form.
     projection_info: dict[str, Any] | None = None
@@ -235,8 +249,11 @@ def from_dict(data: dict[str, Any], base: str | None = None) -> MapDocument:
         description=_text(data.get("description")),
         attribution=_text(data.get("attribution")),
         license=_text(data.get("license")),
+        created=_text(data.get("created")),
+        updated=_text(data.get("updated")),
         thumbnail=_thumbnail(data.get("thumbnail"), root),
         keywords=tuple(str(word) for word in _list(data.get("keywords"))),
+        extensions=tuple(str(uri) for uri in _list(data.get("extensions"))),
         projection=_projection_code(data.get("projection")),
         projection_info=(
             data.get("projection") if isinstance(data.get("projection"), dict) else None
@@ -398,15 +415,21 @@ def _group(data: dict[str, Any]) -> Group:
 
 
 def _view(data: object) -> View | None:
+    """Return the opening camera: either form is enough, and ``bbox`` wins."""
     if not isinstance(data, dict):
         return None
+    bbox = _numbers(data.get("bbox"))
+    if bbox is not None and len(bbox) not in {4, 6}:
+        bbox = None
     center = _numbers(data.get("center"))
     zoom = _optional_number(data.get("zoom"))
-    if center is None or len(center) < 2 or zoom is None:
+    centred = center is not None and len(center) >= 2 and zoom is not None
+    if bbox is None and not centred:
         return None
     return View(
-        center=(center[0], center[1]),
-        zoom=zoom,
+        bbox=bbox,
+        center=(center[0], center[1]) if centred and center is not None else None,
+        zoom=zoom if centred else None,
         bearing=_number(data.get("bearing"), 0.0),
         pitch=_number(data.get("pitch"), 0.0),
     )

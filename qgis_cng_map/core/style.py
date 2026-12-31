@@ -78,6 +78,9 @@ class Conversion:
     renderer: Renderer | None = None
     label_field: str | None = None
     subset: str | None = None
+    # The id of the style layer the renderer came from, so an export can write
+    # the symbology back as a patch of that layer rather than a new one.
+    chosen_id: str | None = None
     notes: list[str] = field(default_factory=list)
     kept: list[str] = field(default_factory=list)
     dropped: list[str] = field(default_factory=list)
@@ -88,18 +91,37 @@ def merge(
 ) -> list[dict[str, Any]]:
     """Patch referenced style layers with inline ones, per the spec's rule.
 
-    An inline layer whose id matches a referenced layer replaces it in place;
-    any other inline layer applies after the referenced ones.
+    The patch is an RFC 7396 JSON Merge Patch keyed on each layer's ``id``:
+    an inline layer merges into the referenced layer of the same id property
+    by property, an explicit ``null`` member deletes the member it names, and
+    arrays and scalars replace. An inline layer naming an id the referenced
+    style does not contain is **ignored**, not appended — an override is a
+    statement about something that exists. With no referenced style the
+    inline layers are the style, so they are taken as written.
     """
+    if not reference:
+        return [dict(layer) for layer in inline]
     by_id = {str(layer.get("id")): index for index, layer in enumerate(reference)}
-    merged = list(reference)
+    merged = [dict(layer) for layer in reference]
     for layer in inline:
         index = by_id.get(str(layer.get("id")))
-        if index is None:
-            merged.append(layer)
-        else:
-            merged[index] = layer
+        if index is not None:
+            merged[index] = merge_patch(merged[index], layer)
     return merged
+
+
+def merge_patch(target: dict[str, Any], patch: dict[str, Any]) -> dict[str, Any]:
+    """Apply one RFC 7396 JSON Merge Patch to an object."""
+    result = dict(target)
+    for key, value in patch.items():
+        if value is None:
+            result.pop(key, None)
+        elif isinstance(value, dict):
+            current = result.get(key)
+            result[key] = merge_patch(current if isinstance(current, dict) else {}, value)
+        else:
+            result[key] = value
+    return result
 
 
 def applicable(
@@ -158,6 +180,8 @@ def convert(layers: list[dict[str, Any]], *, geometry_hint: str | None = None) -
                 f"{_name(chosen)} is applied"
             )
     result.kept.append(f"{_name(chosen)} ({chosen.get('type')})")
+    if isinstance(chosen.get("id"), str):
+        result.chosen_id = str(chosen["id"])
     result.renderer = _renderer(chosen, result)
     _labels(chosen, result)
     _filter(chosen, result)
