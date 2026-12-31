@@ -156,7 +156,9 @@ export function createPanel(callbacks: PanelCallbacks): PanelHandle {
     });
     opacity.addEventListener('input', () => callbacks.onOpacity(layer.id, Number(opacity.value)));
 
-    const head = h('div', { class: `layer-head${entry.visible ? '' : ' is-hidden'}` },
+    // Off and broken are different things, and the row says which: a hidden
+    // layer greys out, a failed one is struck through (both, if both).
+    const head = h('div', { class: `layer-head${entry.visible ? '' : ' is-hidden'}${state.kind === 'failed' ? ' is-failed' : ''}` },
       toggle,
       statusDot(state),
       name,
