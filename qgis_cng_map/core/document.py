@@ -171,6 +171,9 @@ class MapDocument:
 
     map_version: str
     title: str
+    # Where the document lives: its self link, or the URL it was read from.
+    # A fork records it as the parent's URL in a derived_from link.
+    url: str | None = None
     id: str | None = None
     description: str | None = None
     attribution: str | None = None
@@ -245,6 +248,7 @@ def from_dict(data: dict[str, Any], base: str | None = None) -> MapDocument:
     return MapDocument(
         map_version=version,
         title=title,
+        url=root,
         id=_text(data.get("id")),
         description=_text(data.get("description")),
         attribution=_text(data.get("attribution")),

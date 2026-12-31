@@ -4,6 +4,9 @@ Written while building the plugin against Cloud-Native Map 0.1.0. Each entry
 names the part of the spec that left a decision open, what the plugin did,
 and what would close it. Section names refer to
 [the spec README](https://github.com/cholmes/cng-map-spec#readme).
+Sections a later spec revision settled carry an **Answered in revision**
+line rather than being deleted: the history of what had to be guessed is
+the point of this file.
 
 ## 1. Zoom is the only vocabulary, and QGIS has none (Map Object, Layer Object)
 
@@ -233,6 +236,11 @@ that QGIS held no state of its own for it. A spec sentence distinguishing
 the same way; as written, a client that says nothing because it lost nothing
 is arguably conforming and is certainly less useful.
 
+**Answered in revision**: the exporter conformance section now names
+*carried* as the third fate of a field, distinct from dropped, and makes
+surfacing it a MUST — one note per class of field, which is what this plugin
+already wrote. The behavior above is now the normative one.
+
 ## 16. `source_layers` is authoritative, but the fallback has two readings
 (Style Object, Binding rules)
 
@@ -244,6 +252,12 @@ Dropping it is the strict reading of "restrict binding to it"; keeping it is
 earlier. The plugin keeps such layers — an unbound layer is the one that
 loses the map — and reports how many of the stylesheet's layers the
 restriction left unbound.
+
+**Answered in revision**: the binding rules now state that a style layer
+naming no `source-layer` at all is kept even under a `source_layers`
+restriction, and that clients SHOULD report how many of the stylesheet's
+layers the restriction left unbound — both exactly this plugin's reading,
+now normative.
 
 ## 17. A default portrayal is not reachable for a tiled source (Default portrayal)
 
@@ -257,6 +271,11 @@ instead. `skipped` reading as "not drawn **and not attempted**" is what makes
 the two incompatible; a renderer whose layer construction and portrayal are
 separate steps cannot un-attempt the first.
 
+**Answered in revision**: the default-portrayal section now says that where
+portrayal is a separate step, such a client MUST report `approximated` with
+the same reason — `skipped` keeps meaning *not drawn and not attempted*. The
+plugin's word is now the normative one for this renderer family.
+
 ## 18. Degraded placement has no "there is nothing to be below" case
 (Degraded placement)
 
@@ -267,3 +286,8 @@ there are no labels to be below and nothing is lost, but the rule as written
 ("MUST report each affected layer") does not say so, and a client following it
 literally reports a degradation on every overlay of every basemap-less map.
 The plugin fires the note only where the document has a basemap.
+
+**Answered in revision**: the degraded-placement section now says a client
+MUST NOT report `slot` degraded on a basemap-less map — there are no labels
+for `below-labels` to be below, and no report is owed. The plugin's
+suppression is now the normative behavior.

@@ -62,8 +62,6 @@ def test_the_map_fields_qgis_holds_no_state_for_ride_along(field):
     assert field in document
 
 
-
-
 def test_the_remix_example_keeps_its_groups_and_zoom_limits():
     _original, document, _notes = round_trip("remix.map.json")
     assert document["groups"] == [

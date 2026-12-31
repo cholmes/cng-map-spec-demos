@@ -161,6 +161,15 @@ def test_binding_keeps_only_the_declared_source_layers_of_a_tiled_source():
     assert len(applicable(layers, (), tiled=False)) == 2
 
 
+def test_a_style_layer_naming_no_source_layer_is_kept_under_a_restriction():
+    # The spec: source_layers restricts which of the data's layers are in
+    # play, not that a style layer must name one — an unbound layer is the
+    # one that loses the map.
+    layers = [circle_layer(), {"id": "backdrop", "type": "line"}]
+    kept = applicable(layers, ("shops",), tiled=True)
+    assert [layer["id"] for layer in kept] == ["dots", "backdrop"]
+
+
 def test_labels_come_from_a_text_field():
     result = convert(
         [{"id": "labels", "type": "symbol", "layout": {"text-field": ["get", "name"]}}]

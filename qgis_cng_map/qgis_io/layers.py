@@ -17,6 +17,7 @@ from qgis.core import (
 from qgis_cng_map.core.document import Source
 from qgis_cng_map.core.hrefs import extension, is_remote, vsicurl_path
 from qgis_cng_map.core.tiles import (
+    XYZ_MATRIX_SETS,
     TileSet,
     capabilities_url,
     from_ogc_tileset,
@@ -35,12 +36,19 @@ class LayerError(RuntimeError):
     """QGIS could not open the source as a layer."""
 
 
-class SourceUnavailableError(LayerError):
-    """The source was never attempted: nothing here can supply the data.
+class LayerSkippedError(LayerError):
+    """The layer is to be reported ``skipped``, not ``failed``.
 
     The spec splits these: ``failed`` is a fact about the server, ``skipped``
-    a fact about the client. A ``local`` file that is not on this machine is
-    the second, so it must not be reported as a load failure.
+    a fact about the client — something this client cannot or must not draw,
+    so it must not be reported as a load failure.
+    """
+
+
+class SourceUnavailableError(LayerSkippedError):
+    """The source was never attempted: nothing here can supply the data.
+
+    A ``local`` file that is not on this machine is the canonical case.
     """
 
 
@@ -184,15 +192,27 @@ def _tilejson(source: Source) -> tuple[TileSet, list[str]]:
 def _ogc_tiles(source: Source) -> tuple[TileSet, list[str]]:
     href = _require_href(source)
     matrix_set = str(source.get("tile_matrix_set") or "WebMercatorQuad")
+    if matrix_set not in XYZ_MATRIX_SETS:
+        # The spec: a client without a real tile-matrix-set implementation
+        # reports the layer skipped naming the set, rather than drawing its
+        # tiles in the wrong places on the XYZ grid.
+        raise LayerSkippedError(
+            f"The tileset uses tile matrix set {matrix_set!r}, which is not "
+            "WebMercatorQuad-like. QGIS has no OGC API — Tiles provider, and reading its "
+            "tiles on the XYZ grid would draw them in the wrong places, so the layer is "
+            "skipped."
+        )
     try:
         document = fetch_json(href)
     except FetchError as error:
         raise LayerError(str(error)) from error
     tiles = from_ogc_tileset(document, href, matrix_set)
     if tiles is None:
-        raise LayerError(
-            f"{href} gives no XYZ-compatible tile template "
-            f"(tile matrix set {matrix_set!r}). QGIS has no OGC API — Tiles provider."
+        # The spec: the template lives in the tileset's templated item link,
+        # and a client MUST NOT guess a tile path from href when none exists.
+        raise LayerSkippedError(
+            f"{href} names no templated item link that fits the XYZ grid. The spec forbids "
+            "guessing a tile path from the href, so the layer is skipped."
         )
     return _data_class(tiles, source, "tileset's own dataType")
 

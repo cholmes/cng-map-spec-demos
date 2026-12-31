@@ -52,6 +52,21 @@ def test_an_ogc_tileset_becomes_an_xyz_template():
     assert tiles.bounds == (-10.0, -5.0, 10.0, 5.0)
 
 
+def test_an_ogc_tileset_without_a_templated_item_link_gives_nothing():
+    # The spec: the template lives in the tileset's templated item link, and
+    # a client MUST NOT guess a tile path from href. A templated link under
+    # another relation does not count, and neither does an untemplated item.
+    document = {
+        "links": [
+            {"rel": "self", "href": "https://api.example.com/tiles/WebMercatorQuad"},
+            {"rel": "item", "href": "https://api.example.com/tiles/WebMercatorQuad/0/0/0"},
+            {"rel": "tile", "href": "https://api.example.com/{tileMatrix}/{tileRow}/{tileCol}"},
+        ]
+    }
+    assert from_ogc_tileset(document, "https://api.example.com/tiles/WebMercatorQuad") is None
+    assert from_ogc_tileset({}, "https://api.example.com/tiles/WebMercatorQuad") is None
+
+
 def test_an_ogc_tileset_in_another_tile_matrix_set_gives_nothing():
     document = {"links": [{"rel": "item", "href": "https://a/{tileMatrix}/{tileRow}/{tileCol}"}]}
     assert from_ogc_tileset(document, None, "EuropeanETRS89_LAEAQuad") is None
