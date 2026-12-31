@@ -213,7 +213,8 @@ def _renderer(layer: dict[str, Any], result: Conversion) -> Renderer:
     paint = layer.get("paint") if isinstance(layer.get("paint"), dict) else {}
     geometry = GEOMETRY.get(kind, "point")
     colour_key = COLOUR_KEYS.get(kind, "fill-color")
-    driven = _data_driven(paint.get(colour_key))
+    painted = paint.get(colour_key)
+    driven = _data_driven(painted)
     # A colour the renderer turns into classes is not a loss, so the base
     # symbol is read without it.
     readable = (
@@ -223,6 +224,13 @@ def _renderer(layer: dict[str, Any], result: Conversion) -> Renderer:
     if driven is None:
         return Renderer(kind="single", symbol=base)
     attribute, stops, default, mode = driven
+    missing = _input_fallback(painted[1] if isinstance(painted, list) else None)
+    if missing is not None:
+        result.notes.append(
+            f"The colour reads {attribute!r} through a coalesce giving {missing:g} where it is "
+            "missing. A QGIS renderer classes the property itself, so a feature without it falls "
+            "in no class and is not drawn."
+        )
     if mode == "match":
         categories = tuple(
             Category(value=value, symbol=_recolour(base, str(colour)), label=str(value))
@@ -450,17 +458,32 @@ def _property_name(value: object) -> str | None:
 
 # Casts a document may wrap the input of a data-driven expression in. They say
 # what type the tiles hold, not what to draw, so the property underneath is
-# what a renderer keys on.
+# what a renderer keys on. ``coalesce`` wraps it the same way: it names the
+# property and what a feature missing it reads as.
 _CASTS = ("to-number", "to-string", "to-boolean", "number", "string")
 
 
 def _input_field(value: object) -> str | None:
-    """Return the property an expression's input reads, through any cast."""
+    """Return the property an expression's input reads, through casts and coalesce."""
     name = _property_name(value)
     if name is not None:
         return name
-    if isinstance(value, list) and len(value) == 2 and value[0] in _CASTS:
+    if not isinstance(value, list) or len(value) < 2:
+        return None
+    if len(value) == 2 and value[0] in _CASTS:
         return _property_name(value[1])
+    if value[0] == "coalesce":
+        return next((found for item in value[1:] if (found := _input_field(item)) is not None), None)
+    return None
+
+
+def _input_fallback(value: object) -> float | None:
+    """Return the number a ``coalesce`` input stands in where the property is missing."""
+    if not isinstance(value, list) or len(value) < 2 or value[0] != "coalesce":
+        return None
+    for item in reversed(value[1:]):
+        if not isinstance(item, bool) and isinstance(item, int | float):
+            return float(item)
     return None
 
 
@@ -511,7 +534,7 @@ def colour_expression(value: object) -> DataColour | None:
         if fallback is None:
             return None
         return DataColour(_case(branches, fallback), attribute, default or DEFAULT_COLOR)
-    numeric = f"to_real({reader})"
+    numeric, guard = _numeric_reader(reader, value[1])
     below = _colour_literal(default)
     if below is None:
         return None
@@ -523,8 +546,22 @@ def colour_expression(value: object) -> DataColour | None:
         branches.append(f"WHEN {numeric} < {float(stop):g} THEN {colour}")
         colour = literal
     return DataColour(
-        _case(branches, colour, guard=numeric), attribute, str(default or DEFAULT_COLOR)
+        _case(branches, colour, guard=guard), attribute, str(default or DEFAULT_COLOR)
     )
+
+
+def _numeric_reader(reader: str, source: object) -> tuple[str, str | None]:
+    """Return the numeric reader of an expression's input, and the NULL guard it needs.
+
+    A ``coalesce`` input names the number a feature missing the property reads
+    as, so the reader supplies it and no feature is left unpainted; without one
+    the caller guards the missing property with NULL.
+    """
+    numeric = f"to_real({reader})"
+    missing = _input_fallback(source)
+    if missing is None:
+        return numeric, numeric
+    return f"coalesce({numeric}, {missing:g})", None
 
 
 def _interpolated_colour(value: list[Any]) -> DataColour | None:
@@ -545,7 +582,7 @@ def _interpolated_colour(value: list[Any]) -> DataColour | None:
         if stops and float(stop) <= stops[-1][0]:
             return None
         stops.append((float(stop), literal))
-    numeric = f"to_real({_quote_field(attribute)})"
+    numeric, guard = _numeric_reader(_quote_field(attribute), value[2])
     branches = [f"WHEN {numeric} <= {stops[0][0]:g} THEN {stops[0][1]}"]
     for (low, low_colour), (high, high_colour) in pairwise(stops):
         ratio = f"({numeric} - {low:g}) / {high - low:g}"
@@ -558,7 +595,7 @@ def _interpolated_colour(value: list[Any]) -> DataColour | None:
         note = f"{method or 'the'} interpolation is drawn as a linear one"
     first = stops[0][1]
     return DataColour(
-        _case(branches, stops[-1][1], guard=numeric), attribute, first[1:-1], note=note
+        _case(branches, stops[-1][1], guard=guard), attribute, first[1:-1], note=note
     )
 
 

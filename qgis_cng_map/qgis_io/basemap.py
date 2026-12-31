@@ -21,7 +21,7 @@ from qgis.core import (
 
 from qgis_cng_map.core import style as styling
 from qgis_cng_map.core.document import Source
-from qgis_cng_map.core.maplibre import PMTILES_SCHEME, StyleSource, split
+from qgis_cng_map.core.maplibre import PMTILES_SCHEME, StyleSource, split, zoom_range
 from qgis_cng_map.core.tiles import from_tilejson
 from qgis_cng_map.qgis_io import symbology
 from qgis_cng_map.qgis_io.layers import Built, LayerError, tile_uri
@@ -75,14 +75,15 @@ def build(source: Source, title: str, *, basemap: bool = True) -> Built:
 def _layer(
     style_source: StyleSource, style: dict[str, Any], title: str, built: Built
 ) -> tuple[QgsMapLayer | None, str | None]:
-    template = _template(style_source)
-    if template is None:
+    found = _tiles(style_source)
+    if found is None:
         return None, (
             f"Source {style_source.id!r} of the basemap style reads "
             f"{style_source.url or style_source.tiles or 'nothing'}, which QGIS cannot open."
         )
+    template, minzoom, maxzoom = found
     name = f"{title} — {style_source.id}" if len(style.get("layers", [])) else title
-    uri = tile_uri(template, style_source.minzoom, style_source.maxzoom)
+    uri = tile_uri(template, minzoom, maxzoom)
     if style_source.vector:
         layer: QgsMapLayer = QgsVectorTileLayer(uri, name)
         if not layer.isValid():
@@ -100,13 +101,19 @@ def _layer(
     return layer, None
 
 
-def _template(style_source: StyleSource) -> str | None:
-    """Return the XYZ template of a style source, following a TileJSON url."""
+def _tiles(style_source: StyleSource) -> tuple[str, int | None, int | None] | None:
+    """Return the XYZ template of a style source and the zoom range it serves.
+
+    The source's own ``minzoom``/``maxzoom`` win; where it declares neither,
+    the TileJSON it points at supplies them. ``layers`` already reads a
+    TileJSON delivery that way, and this followed the url for its template
+    alone, so a basemap claimed a depth its tiles do not go to.
+    """
     for template in style_source.tiles:
         if template.startswith(PMTILES_SCHEME):
             return None
         if "{z}" in template:
-            return template
+            return (template, *zoom_range(style_source))
     url = style_source.url
     if url is None or url.startswith(PMTILES_SCHEME):
         return None
@@ -114,7 +121,9 @@ def _template(style_source: StyleSource) -> str | None:
         tiles = from_tilejson(fetch_json(url), url)
     except FetchError:
         return None
-    return tiles.template if tiles is not None else None
+    if tiles is None:
+        return None
+    return (tiles.template, *zoom_range(style_source, tiles))
 
 
 def apply_style(layer: QgsVectorTileLayer, style: dict[str, Any]) -> list[str]:

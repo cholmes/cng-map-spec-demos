@@ -278,3 +278,92 @@ def test_a_step_over_a_cast_property_still_becomes_graduated_classes():
     assert result.renderer is not None
     assert result.renderer.kind == "graduated"
     assert result.renderer.attribute == "cups"
+
+
+# The us-county-income sample's choropleth: a step whose input reads the
+# property through a coalesce, which gives 0 where a county has no income
+# figure. The coalesce hid the property, so the colour fell back to the
+# constant #3388ff and every county drew solid blue.
+INCOME_FILL = {
+    "id": "income-fill",
+    "type": "fill",
+    "source-layer": "counties",
+    "paint": {
+        "fill-color": [
+            "step",
+            ["coalesce", ["to-number", ["get", "median_hh_income"]], 0],
+            "#ffffcc",
+            35000,
+            "#c7e9b4",
+            50000,
+            "#7fcdbb",
+            65000,
+            "#41b6c4",
+            85000,
+            "#2c7fb8",
+            110000,
+            "#253494",
+        ],
+        "fill-opacity": 0.9,
+    },
+}
+
+
+def test_a_step_over_a_coalesced_property_becomes_graduated_classes():
+    result = convert([INCOME_FILL], geometry_hint="fill")
+    assert result.renderer is not None
+    assert result.renderer.kind == "graduated"
+    assert result.renderer.attribute == "median_hh_income"
+    assert [item.symbol.color for item in result.renderer.ranges] == [
+        "#ffffcc",
+        "#c7e9b4",
+        "#7fcdbb",
+        "#41b6c4",
+        "#2c7fb8",
+        "#253494",
+    ]
+    assert [(item.lower, item.upper) for item in result.renderer.ranges] == [
+        (None, 35000.0),
+        (35000.0, 50000.0),
+        (50000.0, 65000.0),
+        (65000.0, 85000.0),
+        (85000.0, 110000.0),
+        (110000.0, None),
+    ]
+    assert not any("fill-color" in note for note in result.notes)
+
+
+def test_a_coalesced_input_reports_the_stand_in_a_renderer_cannot_class():
+    result = convert([INCOME_FILL], geometry_hint="fill")
+    assert any("coalesce giving 0" in note for note in result.notes)
+
+
+def test_a_coalesced_input_supplies_its_stand_in_to_the_colour_expression():
+    driven = colour_expression(INCOME_FILL["paint"]["fill-color"])
+    assert driven is not None
+    assert driven.attribute == "median_hh_income"
+    assert driven.base == "#ffffcc"
+    # The coalesce says what a county with no figure reads as, so the reader
+    # supplies it rather than guarding the colour with NULL.
+    assert driven.expression == (
+        'CASE WHEN coalesce(to_real("median_hh_income"), 0) < 35000 THEN \'#ffffcc\' '
+        'WHEN coalesce(to_real("median_hh_income"), 0) < 50000 THEN \'#c7e9b4\' '
+        'WHEN coalesce(to_real("median_hh_income"), 0) < 65000 THEN \'#7fcdbb\' '
+        'WHEN coalesce(to_real("median_hh_income"), 0) < 85000 THEN \'#41b6c4\' '
+        'WHEN coalesce(to_real("median_hh_income"), 0) < 110000 THEN \'#2c7fb8\' '
+        "ELSE '#253494' END"
+    )
+
+
+def test_an_interpolated_colour_over_a_coalesced_property_reads_the_property():
+    driven = colour_expression(
+        ["interpolate", ["linear"], ["coalesce", ["get", "share"], 0], 0, "#000000", 1, "#ffffff"]
+    )
+    assert driven is not None
+    assert driven.attribute == "share"
+    assert 'coalesce(to_real("share"), 0)' in driven.expression
+    assert "IS NULL" not in driven.expression
+
+
+def test_a_coalesce_over_no_property_is_still_not_data_driven():
+    assert colour_expression(["step", ["coalesce", 1, 2], "#000000", 5, "#ffffff"]) is None

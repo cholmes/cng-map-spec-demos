@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from qgis_cng_map.core.maplibre import split
+from qgis_cng_map.core.maplibre import StyleSource, split, zoom_range
 from qgis_cng_map.core.tiles import capabilities_url, from_ogc_tileset, from_tilejson
 
 
@@ -112,3 +112,32 @@ def test_a_style_splits_into_one_style_per_source():
     osm = next(source for source in parts.sources if source.id == "osm")
     assert osm.vector is True
     assert osm.maxzoom == 14
+
+
+# The Portolan basemap: one vector source that names only a TileJSON url, and
+# a TileJSON that stops at zoom 15. Reading the url for its template alone
+# left the basemap layer claiming zoom 22, a depth the archive does not hold.
+PROTOMAPS = StyleSource(id="protomaps", kind="vector", url="https://t.example.com/pm.json")
+
+
+def test_a_style_source_takes_the_zoom_range_of_the_tilejson_it_points_at():
+    tiles = from_tilejson(
+        {"tiles": ["https://t.example.com/{z}/{x}/{y}.mvt"], "minzoom": 0, "maxzoom": 15},
+        "https://t.example.com/pm.json",
+    )
+    assert zoom_range(PROTOMAPS, tiles) == (0, 15)
+
+
+def test_a_style_source_declaring_its_own_zooms_overrides_the_tilejson():
+    tiles = from_tilejson(
+        {"tiles": ["https://t.example.com/{z}/{x}/{y}.mvt"], "minzoom": 0, "maxzoom": 15},
+        "https://t.example.com/pm.json",
+    )
+    source = StyleSource(id="protomaps", kind="vector", url=PROTOMAPS.url, minzoom=4, maxzoom=12)
+    assert zoom_range(source, tiles) == (4, 12)
+
+
+def test_a_style_source_with_no_tilejson_keeps_its_own_zooms():
+    source = StyleSource(id="s", kind="vector", tiles=("https://t.example.com/{z}/{x}/{y}.mvt",))
+    assert zoom_range(source) == (None, None)
+    assert zoom_range(StyleSource(id="s", kind="vector", maxzoom=9)) == (None, 9)
