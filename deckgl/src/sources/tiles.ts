@@ -365,6 +365,20 @@ export async function openTileJson(
  * OGC API — Tiles
  * ------------------------------------------------------------------ */
 
+/**
+ * Does this href carry row/column/zoom placeholders — the OGC spelling or the
+ * XYZ one? Case-insensitive: OGC API — Tiles writes `{tileMatrix}` and the
+ * WMTS RESTful convention `{TileMatrix}`, and services ship both.
+ */
+export function isTileTemplate(href: string | undefined): boolean {
+  if (!href) return false;
+  return (
+    /\{(tileMatrix|z)\}/i.test(href) &&
+    /\{(tileRow|y)\}/i.test(href) &&
+    /\{(tileCol|x)\}/i.test(href)
+  );
+}
+
 export async function openOgcTiles(
   source: Source & { href: string; data_type?: string; tile_matrix_set?: string },
   scope: string,
@@ -373,11 +387,20 @@ export async function openOgcTiles(
 ): Promise<TiledSource> {
   const tms = source.tile_matrix_set ?? 'WebMercatorQuad';
   if (tms !== 'WebMercatorQuad') {
+    /*
+     * "Rewriting `{tileMatrix}/{tileRow}/{tileCol}` to `{z}/{y}/{x}` and
+     * handing the result to an XYZ reader is valid **only for
+     * WebMercatorQuad-like matrix sets** … For any other `tile_matrix_set`, a
+     * client without a real tile-matrix-set implementation MAY report the
+     * layer skipped naming the matrix set, which is the conforming answer
+     * rather than drawing tiles in the wrong places."
+     */
     return {
       kind: 'unsupported',
       reason:
         `tile_matrix_set "${tms}" is not WebMercatorQuad. deck.gl's TileLayer indexes tiles ` +
-        'in the Web Mercator quadtree only, so another matrix set would need a custom Tileset2D.'
+        'in the Web Mercator quadtree only, so another matrix set would need a custom ' +
+        'Tileset2D; rewriting its template to {z}/{y}/{x} would draw tiles in the wrong places.'
     };
   }
   const res = await fetcher(source.href);
@@ -393,23 +416,41 @@ export async function openOgcTiles(
     tileMatrixSetLimits?: Array<{ tileMatrix?: string }>;
     dataType?: string;
   };
-  // The tile URL template is the `item` link, per OGC API — Tiles.
-  const itemLink = doc.links?.find((l) => l.rel === 'item' || l.rel?.endsWith('/item'));
+  /*
+   * "`href` is the tileset resource, and the template lives in its links:
+   * clients MUST read the **templated `item` link** — the first `item` link
+   * whose `href` carries `{tileMatrix}`/`{tileRow}`/`{tileCol}` (or the XYZ
+   * spelling) — and MUST NOT guess a path from `href`." So the relation picks
+   * the candidates and the placeholders pick among them: a tileset that lists
+   * an untemplated `item` (a single tile, a metadata document) is passed over
+   * rather than turned into a template by string surgery.
+   */
+  const itemLink = doc.links?.find(
+    (l) => (l.rel === 'item' || l.rel?.endsWith('/item')) && isTileTemplate(l.href)
+  );
   if (!itemLink?.href) {
     return {
       kind: 'unsupported',
       reason:
-        'the tileset document has no `item` link carrying a URL template. The spec says ' +
-        '"its JSON carries the URL template", but does not say which link relation holds it, ' +
-        'so a client has to guess.'
+        'the tileset document has no templated `item` link — no `item` link whose href carries ' +
+        '{tileMatrix}/{tileRow}/{tileCol} or the {z}/{y}/{x} spelling. The spec says a client ' +
+        'MUST read that link and MUST NOT guess a path from `href`, so the layer is skipped ' +
+        'rather than drawn from a guessed URL.'
     };
   }
+  /*
+   * `URL` percent-encodes the braces (`{z}` becomes `%7Bz%7D`), which hands
+   * TileLayer a URL with no placeholders left to fill and fetches a 404 per
+   * tile. Resolve the relative href, then put the braces back.
+   */
   const template = new URL(itemLink.href, source.href)
     .toString()
-    .replace('{tileMatrix}', '{z}')
-    .replace('{tileRow}', '{y}')
-    .replace('{tileCol}', '{x}')
-    .replace('{tileMatrixSetId}', tms);
+    .replace(/%7B/g, '{')
+    .replace(/%7D/g, '}')
+    .replace(/\{tileMatrixSetId\}/gi, tms)
+    .replace(/\{tileMatrix\}/gi, '{z}')
+    .replace(/\{tileRow\}/gi, '{y}')
+    .replace(/\{tileCol\}/gi, '{x}');
 
   const limits = doc.tileMatrixSetLimits
     ?.map((l) => Number(l.tileMatrix))
@@ -422,8 +463,8 @@ export async function openOgcTiles(
     kind: 'approximated',
     construct: 'ogc-tiles',
     message:
-      'the tile template is taken from the tileset document`s `item` link and its ' +
-      '{tileMatrix}/{tileRow}/{tileCol} placeholders are mapped to {z}/{x}/{y}. That mapping ' +
+      'the tile template is taken from the tileset document`s templated `item` link and its ' +
+      '{tileMatrix}/{tileRow}/{tileCol} placeholders are mapped to {z}/{y}/{x}. That mapping ' +
       'is only valid because the matrix set is WebMercatorQuad and its matrix ids are the ' +
       'zoom levels; nothing in the map document guarantees either.'
   });

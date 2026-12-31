@@ -424,6 +424,12 @@ function buildOne(p: PreparedLayer, opts: BuildOptions): Layer[] {
  * layers whose `source-layer` exists in the data apply". Returns the
  * source-layer name to filter on, `undefined` for no filtering, or `null` to
  * drop the style layer entirely.
+ *
+ * "**A style layer naming no `source-layer` at all is kept**, even under a
+ * `source_layers` restriction: the restriction says which of the data's layers
+ * are in play, not that a style layer must name one" — hence the first line:
+ * no `source-layer` means no filter, not a dropped layer. "An unbound layer is
+ * the one that loses the map."
  */
 export function bindSourceLayer(
   t: TranslatedStyleLayer,
@@ -432,6 +438,22 @@ export function bindSourceLayer(
   if (!t.sourceLayer) return undefined;
   if (available && !available.includes(t.sourceLayer)) return null;
   return t.sourceLayer;
+}
+
+/**
+ * How many of a stylesheet's layers a binding restriction left unbound.
+ *
+ * "Clients SHOULD report how many of the stylesheet's layers the restriction
+ * left unbound, so a reader who sees less than they expected learns it was
+ * `source_layers` and not the style."
+ */
+export function unboundStyleLayers(
+  styleLayers: TranslatedStyleLayer[],
+  available: string[] | undefined
+): string[] {
+  return styleLayers
+    .filter((t) => bindSourceLayer(t, available) === null)
+    .map((t) => t.sourceLayer!);
 }
 
 function matchesSourceLayer(f: Feature, sourceLayer: string): boolean {

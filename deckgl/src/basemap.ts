@@ -293,6 +293,59 @@ export function findLabelBoundary(
   return { index: layers.length, id: undefined };
 }
 
+/**
+ * What to report about overlay placement, once per map.
+ *
+ * Overlaid (non-interleaved) mode is the architecture the spec's "degraded
+ * placement" section measured in this very client: deck.gl composites in its
+ * own canvas above the basemap's, so every overlay covers every basemap
+ * label and `below-labels` cannot be honoured at any level of care.
+ *
+ * **No basemap, nothing to report.** "With no `basemap` in the document there
+ * are no labels for `below-labels` to be below, so placing every overlay
+ * above the whole (empty) basemap loses nothing and no degradation is owed: a
+ * client MUST NOT report `slot` degraded on a basemap-less map." The
+ * interleaved no-boundary note goes with it — on a blank canvas there is no
+ * boundary to miss, and a report that fires on every basemap-less map is one
+ * readers learn to ignore.
+ */
+export function placementDiagnostics(
+  doc: MapDocument,
+  interleaved: boolean,
+  labelBoundaryLayerId?: string
+): Diagnostic[] {
+  if (!doc.basemap) return [];
+
+  if (!interleaved) {
+    return [
+      {
+        scope: 'map',
+        kind: 'approximated',
+        construct: 'slot',
+        message:
+          'overlaid mode: deck.gl draws in a separate canvas above the whole MapLibre map, so ' +
+          'every overlay sits above basemap labels. `slot: "below-labels"` — the spec default — ' +
+          'cannot be honoured at all in this mode.'
+      }
+    ];
+  }
+
+  if (!labelBoundaryLayerId) {
+    return [
+      {
+        scope: 'map',
+        kind: 'loaded',
+        construct: 'slot',
+        message:
+          'the basemap style has no labelled symbol layer, so there is no label boundary and ' +
+          '`below-labels` and `above-labels` are indistinguishable.'
+      }
+    ];
+  }
+
+  return [];
+}
+
 function rasterStyle(
   tiles: string[],
   source: Record<string, unknown>,
