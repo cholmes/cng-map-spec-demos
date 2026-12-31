@@ -81,7 +81,9 @@ describe('fill', () => {
 
   it('reports dropped paint properties', () => {
     const t = T({ id: 'f', type: 'fill', paint: { 'fill-pattern': 'hatch', 'fill-translate': [1, 1] } });
-    const dropped = t.diagnostics.filter((d) => d.kind === 'dropped').map((d) => d.construct);
+    // A discarded paint property leaves the layer drawn but not as authored,
+    // which is `approximated` in the spec's closed status vocabulary.
+    const dropped = t.diagnostics.filter((d) => d.kind === 'approximated').map((d) => d.construct);
     expect(dropped).toContain('fill-pattern');
     expect(dropped).toContain('fill-translate');
   });
@@ -190,7 +192,7 @@ describe('fill-extrusion', () => {
     const props = materialize(t, 10);
     expect(props.extruded).toBe(true);
     expect((props.getElevation as (f: unknown) => number)(feature({ h: 42 }))).toBe(42);
-    expect(t.diagnostics.find((d) => d.construct === 'fill-extrusion-base')?.kind).toBe('dropped');
+    expect(t.diagnostics.find((d) => d.construct === 'fill-extrusion-base')?.kind).toBe('approximated');
   });
 });
 
@@ -251,7 +253,7 @@ describe('symbol', () => {
   it('refuses an icon-only symbol layer', () => {
     const t = T({ id: 's', type: 'symbol', layout: { 'icon-image': 'pin' } });
     expect(t.kind).toBe('unsupported');
-    expect(t.diagnostics.find((d) => d.construct === 'symbol')?.kind).toBe('unsupported');
+    expect(t.diagnostics.find((d) => d.construct === 'symbol')?.kind).toBe('skipped');
   });
 
   it('keeps the text half of a text+icon layer and says the icon is gone', () => {
@@ -261,7 +263,7 @@ describe('symbol', () => {
       layout: { 'text-field': ['get', 'n'], 'icon-image': 'pin' }
     });
     expect(t.kind).toBe('text');
-    expect(t.diagnostics.find((d) => d.construct === 'icon-image')?.kind).toBe('dropped');
+    expect(t.diagnostics.find((d) => d.construct === 'icon-image')?.kind).toBe('approximated');
   });
 });
 
@@ -353,12 +355,58 @@ describe('maplibre:paint-overrides', () => {
 describe('default portrayal', () => {
   it('translates without diagnostics beyond opacity notes', () => {
     const translated = defaultPortrayal().map((sl) => T(sl));
-    expect(translated.map((t) => t.mapLibreType)).toEqual(['fill', 'line', 'circle']);
+    expect(translated.map((t) => t.mapLibreType)).toEqual(['fill', 'line', 'line', 'circle']);
     expect(translated.every((t) => t.kind === 'geojson')).toBe(true);
     const blocking = translated.flatMap((t) =>
-      t.diagnostics.filter((d) => d.kind === 'unsupported' || d.kind === 'dropped')
+      t.diagnostics.filter((d) => d.kind === 'skipped' || d.kind === 'failed')
     );
     expect(blocking).toEqual([]);
+  });
+
+  it('is the spec\u2019s normative document, layer for layer', () => {
+    // examples/default-portrayal.style.json in cng-map-spec. Transcribed, not
+    // chosen: "Clients rendering a feature source with no `style` MUST draw it
+    // as that document describes, up to their own translation loss."
+    expect(defaultPortrayal()).toEqual([
+      {
+        id: 'default-fill',
+        type: 'fill',
+        filter: ['==', ['geometry-type'], 'Polygon'],
+        paint: { 'fill-color': '#4a6f8a', 'fill-opacity': 0.35 }
+      },
+      {
+        id: 'default-fill-outline',
+        type: 'line',
+        filter: ['==', ['geometry-type'], 'Polygon'],
+        layout: { 'line-join': 'round' },
+        paint: { 'line-color': '#2c4557', 'line-width': 1 }
+      },
+      {
+        id: 'default-line',
+        type: 'line',
+        filter: ['==', ['geometry-type'], 'LineString'],
+        layout: { 'line-cap': 'round', 'line-join': 'round' },
+        paint: { 'line-color': '#2c4557', 'line-width': 1.5 }
+      },
+      {
+        id: 'default-circle',
+        type: 'circle',
+        filter: ['==', ['geometry-type'], 'Point'],
+        paint: {
+          'circle-color': '#4a6f8a',
+          'circle-radius': 4,
+          'circle-stroke-color': '#ffffff',
+          'circle-stroke-width': 1
+        }
+      }
+    ]);
+  });
+
+  it('keys each layer on geometry type, so an outline-only default is not invented', () => {
+    const polygonOnly = defaultPortrayal().filter((l) =>
+      JSON.stringify(l.filter).includes('Polygon')
+    );
+    expect(polygonOnly.map((l) => l.id)).toEqual(['default-fill', 'default-fill-outline']);
   });
 
   it('carries a source-layer into the default portrayal for vector tiles', () => {

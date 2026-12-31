@@ -14,11 +14,18 @@ import { MapboxOverlay } from '@deck.gl/mapbox';
 import { Protocol as PMTilesProtocol } from 'pmtiles';
 import type { Feature } from 'geojson';
 
-import type { Diagnostic, Group, MapDocument, MapLayer, View } from './types.js';
+import type {
+  Diagnostic,
+  Group,
+  MapDocument,
+  MapLayer,
+  ResolvedView
+} from './types.js';
 import type { Popup } from './types.js';
 import {
   defaultView,
   effectiveGroup,
+  exclusiveGroupLosers,
   extentZoomRange,
   initialVisibility,
   interactionPlan,
@@ -30,7 +37,7 @@ import {
 } from './document.js';
 import { buildBasemapStyle } from './basemap.js';
 import { deliversData, resolveSource } from './sources/index.js';
-import { defaultPortrayal } from './style/defaults.js';
+import { defaultPortrayalFor } from './style/defaults.js';
 import { type TranslatedStyleLayer } from './style/translate.js';
 import { buildDeckLayers, prepareStyleLayers, type PreparedLayer } from './layers.js';
 
@@ -45,11 +52,14 @@ export {
   DROPPED_PROPERTIES,
   GEOMETRY_FOR_TYPE
 } from './style/translate.js';
-export { defaultPortrayal } from './style/defaults.js';
+export { defaultPortrayal, defaultPortrayalFor } from './style/defaults.js';
 export { findLabelBoundary, buildBasemapStyle } from './basemap.js';
 export {
   loadMapDocument,
   patchLayers,
+  mergePatch,
+  unmatchedOverrides,
+  exclusiveGroupLosers,
   resolveStyle,
   defaultView,
   initialVisibility,
@@ -169,6 +179,15 @@ export interface CngMap {
   readonly doc: MapDocument;
   /** The Map Object's `thumbnail`, absolutised. Nothing here renders it. */
   readonly thumbnail?: string;
+  /**
+   * The Map Object's own `attribution` — the map composition's, not any
+   * source's. "Renderers collect attribution from sources and so have no home
+   * for this one: surfacing it is the embedding application's job", and "a
+   * rendering library SHOULD return it rather than draw it". So it is returned
+   * here and drawn nowhere; per-layer attribution reaches MapLibre's control
+   * through the sources and the switcher entries.
+   */
+  readonly attribution?: string;
   readonly diagnostics: Diagnostic[];
   readonly map: MapLibreMap;
   readonly overlay: MapboxOverlay;
@@ -217,7 +236,7 @@ export async function applyMapDocument(
   if (!interleaved) {
     diagnostics.push({
       scope: 'map',
-      kind: 'unsupported',
+      kind: 'approximated',
       construct: 'slot',
       message:
         'overlaid mode: deck.gl draws in a separate canvas above the whole MapLibre map, so ' +
@@ -227,7 +246,7 @@ export async function applyMapDocument(
   } else if (!basemap.labelBoundaryLayerId) {
     diagnostics.push({
       scope: 'map',
-      kind: 'info',
+      kind: 'loaded',
       construct: 'slot',
       message:
         'the basemap style has no labelled symbol layer, so there is no label boundary and ' +
@@ -237,7 +256,36 @@ export async function applyMapDocument(
 
   /* ---- step 2: overlays ---- */
   const visibility = initialVisibility(doc);
+  const losers = exclusiveGroupLosers(doc);
   const prepared: PreparedLayer[] = [];
+
+  /*
+   * Seed the two "not drawn on purpose" statuses. "`hidden` and
+   * `hidden-by-group` are separate because readers ask different questions
+   * about them ('I turned that off' versus 'why did that one go away')", and
+   * `hidden-by-group` "SHOULD name that member" — so the winner's id is in the
+   * reason.
+   */
+  for (const layer of doc.layers ?? []) {
+    const winner = losers.get(layer.id);
+    if (winner) {
+      diagnostics.push({
+        scope: layer.id,
+        kind: 'hidden-by-group',
+        construct: 'groups',
+        message:
+          `the exclusive group "${layer.group}" gave the slot to "${winner}", the last visible ` +
+          'member in `layers` order, so this layer starts hidden even though it asks to be visible.'
+      });
+    } else if (layer.visible === false) {
+      diagnostics.push({
+        scope: layer.id,
+        kind: 'hidden',
+        construct: 'visible',
+        message: 'the document asks for this layer to start hidden (`visible: false`).'
+      });
+    }
+  }
 
   for (const layer of doc.layers ?? []) {
     const resolved = await resolveSource(layer, diagnostics, fetcher);
@@ -251,17 +299,16 @@ export async function applyMapDocument(
     if (resolved.kind !== 'unsupported' && deliversData(delivery)) {
       const resolvedStyle = await resolveStyle(layer.style, layer.id, fetcher);
       if (resolvedStyle) diagnostics.push(...resolvedStyle.diagnostics);
-      const sourceLayerHint = (delivery as { source_layers?: string[] }).source_layers?.[0];
+      const authored = resolvedStyle && resolvedStyle.layers.length > 0 ? resolvedStyle.layers : null;
       const mlLayers =
-        resolvedStyle && resolvedStyle.layers.length > 0
-          ? resolvedStyle.layers
-          : defaultPortrayal(resolved.kind === 'vector-tiles' ? sourceLayerHint : undefined);
+        authored ??
+        defaultPortrayalFor(delivery, resolved.kind === 'vector-tiles', layer.id, diagnostics);
       styleLayers = prepareStyleLayers(layer, mlLayers);
       for (const t of styleLayers) diagnostics.push(...t.diagnostics);
     } else if (resolved.kind === 'raster-tiles' && layer['maplibre:paint-overrides']) {
       diagnostics.push({
         scope: layer.id,
-        kind: 'dropped',
+        kind: 'approximated',
         construct: 'maplibre:paint-overrides',
         message:
           'raster paint overrides (raster-resampling, raster-hue-rotate, raster-contrast …) have ' +
@@ -277,7 +324,7 @@ export async function applyMapDocument(
     if (layer.popup?.trigger === 'hover') {
       diagnostics.push({
         scope: layer.id,
-        kind: 'info',
+        kind: 'loaded',
         construct: 'popup.trigger',
         message:
           '`popup.trigger` was removed from the spec; `trigger: "hover"` is read as the legacy ' +
@@ -299,7 +346,7 @@ export async function applyMapDocument(
       if (li.tooltip || li.popup) {
         diagnostics.push({
           scope: layer.id,
-          kind: 'info',
+          kind: 'loaded',
           construct: li.tooltip ? 'tooltip' : 'popup',
           message:
             `\`${li.tooltip ? 'tooltip' : 'popup'}\` is ignored: the \`${delivery.type}\` ` +
@@ -330,7 +377,7 @@ export async function applyMapDocument(
   }
 
   /* ---- step 4: camera and limits ---- */
-  const view: View = defaultView(doc);
+  const view: ResolvedView = defaultView(doc);
   map.jumpTo({
     center: view.center,
     zoom: view.zoom,
@@ -480,6 +527,7 @@ export async function applyMapDocument(
   return {
     doc,
     thumbnail: doc.thumbnail,
+    attribution: doc.attribution,
     diagnostics,
     map,
     overlay,

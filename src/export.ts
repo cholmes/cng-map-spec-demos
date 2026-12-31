@@ -42,7 +42,16 @@ export function getCurrentView(map: CameraLike): View {
  * Produce an export copy of a map document: a deep clone with the given view
  * written into `view`, per-layer `visible` written back from `visibility`
  * (keyed by layer id; `true` removes the field since the spec default is
- * `true`), and any data-URI `thumbnail` stripped.
+ * `true`), and the `thumbnail` dropped.
+ *
+ * The thumbnail goes whatever form it took. An exported document is a document
+ * saved somewhere else — a fork — and "a fork inherits `thumbnail` from its
+ * parent, so until it is saved its card shows a picture of a map that no
+ * longer exists — including layers the forker removed. A client that forks a
+ * map SHOULD drop `thumbnail` or regenerate it, and MUST NOT carry it over as
+ * the fork's own." A URL thumbnail is the worse half of that: it keeps
+ * resolving, so nothing ever looks broken. This exporter has no way to
+ * regenerate one, so it drops it.
  *
  * Legacy spellings are read as aliases but **never written back**:
  * `extent.minzoom`/`maxzoom` (both inclusive) become `extent.zoom_range`,
@@ -66,7 +75,7 @@ export function exportMapDocument(
     }
   }
 
-  if (typeof out.thumbnail === 'string' && out.thumbnail.startsWith('data:')) delete out.thumbnail;
+  delete out.thumbnail;
 
   if (out.extent) {
     if (!out.extent.zoom_range && (out.extent.minzoom !== undefined || out.extent.maxzoom !== undefined)) {
@@ -112,8 +121,13 @@ export function slugifyTitle(title: string | undefined): string {
 }
 
 /**
- * Parse text as a map document with minimal validation: valid JSON, an
- * object, with a `layers` array. Throws terse errors suitable for UI.
+ * Parse text as a map document with minimal validation: valid JSON, an object,
+ * and a `layers` array *if* it has one. Throws terse errors suitable for UI.
+ *
+ * `layers` "MAY be omitted or empty — a map with no layers and no basemap is a
+ * valid blank canvas (editors start there), shown as an empty world", so
+ * requiring it here rejected documents the spec calls valid. A present
+ * `layers` that is not an array is still an error.
  */
 export function parseMapDocument(text: string): MapDocument {
   let parsed: unknown;
@@ -126,7 +140,9 @@ export function parseMapDocument(text: string): MapDocument {
     throw new Error('not a map document: not an object');
   }
   const doc = parsed as MapDocument;
-  if (!Array.isArray(doc.layers)) throw new Error('not a map document: layers missing');
+  if (doc.layers !== undefined && !Array.isArray(doc.layers)) {
+    throw new Error('not a map document: layers is not an array');
+  }
   return doc;
 }
 

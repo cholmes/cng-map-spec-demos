@@ -10,7 +10,17 @@
  * whole-file canonical source, and the choice is reported.
  */
 
-import type { Diagnostic, Source } from '../types.js';
+import type { Diagnostic, Source, SourcePurpose } from '../types.js';
+
+/** What a `purpose` tells a reader about the delivery they are looking at. */
+const PURPOSE_MEANING: Record<SourcePurpose, string> = {
+  primary: 'It is the canonical delivery.',
+  faster: 'It is the same content from somewhere cheaper or closer.',
+  fallback: 'It exists for environments that cannot read the ones before it.',
+  'lower-fidelity':
+    'It carries less of the data — coarser tiles, dropped attributes or decimated geometry.',
+  rendered: 'It is a *rendering* of the data rather than the data.'
+};
 
 /** How well this renderer handles a delivery. Higher is better; 0 is unsupported. */
 export type Supportability = 0 | 1 | 2 | 3;
@@ -54,6 +64,10 @@ export function supportability(source: Source): Supportability {
     case 'wms':
       return 1;
     case 'wmts':
+      // With a `template` a WMTS source is an XYZ source in WMTS clothing and
+      // needs no capabilities fetch, so it scores as one. Without it, this
+      // client cannot build a tile URL at all.
+      return (source as { template?: string }).template ? 3 : 0;
     case 'maplibre-style':
       return 0;
     default:
@@ -77,7 +91,7 @@ export function chooseDelivery(
     if (alt.alternates) {
       diagnostics.push({
         scope,
-        kind: 'info',
+        kind: 'loaded',
         construct: 'alternates',
         message:
           `alternate ${i} ("${alt.type}") carries its own \`alternates\`, which the spec ` +
@@ -96,7 +110,7 @@ export function chooseDelivery(
   if (supported.length === 0) {
     diagnostics.push({
       scope,
-      kind: 'unsupported',
+      kind: 'skipped',
       construct: 'alternates',
       message:
         `none of the ${scored.length} deliveries is supported here ` +
@@ -118,22 +132,34 @@ export function chooseDelivery(
   );
   const best = upgradeable.reduce((a, b) => (b.score > a.score ? b : a));
 
-  if (best !== first) {
+  if (best.index !== -1) {
+    /*
+     * Any delivery but the containing one is a non-canonical delivery, and
+     * "where a client renders a delivery other than the canonical `source` …
+     * the status is `approximated` with a reason naming what changed — not
+     * `loaded`". Where the entry declares a `purpose`, that is the thing the
+     * reader needs named: "when it does take one it SHOULD report the layer
+     * approximated naming the purpose" — `rendered` and `lower-fidelity` in
+     * particular change what the reader sees, which `size` cannot express.
+     */
+    const purpose = best.source.purpose;
+    const beat = best === first ? 'is the first delivery this client supports' : 'serves it better';
     diagnostics.push({
       scope,
-      kind: 'info',
+      kind: 'approximated',
       construct: 'alternates',
       message:
-        `took alternate ${best.index} (\`${best.source.type}\`) over the canonical ` +
-        `\`${first.source.type}\` delivery: a tiled delivery streams, while a whole-file read ` +
-        'blocks until the entire file is parsed and the document carries no size hint. The spec ' +
-        'permits this ("MAY instead pick a later supported entry that serves it better"), but a ' +
-        'publisher reading the document cannot predict it.'
+        `rendered alternate ${best.index} (\`${best.source.type}\`` +
+        (purpose ? `, purpose: "${purpose}"` : ', no declared purpose') +
+        `) rather than the canonical \`${source.type}\` source: it ${beat}. ` +
+        (purpose ? `${PURPOSE_MEANING[purpose] ?? ''} ` : '') +
+        'The reader is not looking at the canonical delivery the provenance and catalog links ' +
+        'point at.'
     });
   } else if (supported.length > 1) {
     diagnostics.push({
       scope,
-      kind: 'info',
+      kind: 'loaded',
       construct: 'alternates',
       message:
         `used the canonical \`${first.source.type}\` delivery; ` +
@@ -145,7 +171,7 @@ export function chooseDelivery(
   if (unsupportedTypes.length > 0) {
     diagnostics.push({
       scope,
-      kind: 'info',
+      kind: 'loaded',
       construct: 'alternates',
       message: `skipped unsupported deliveries: ${unsupportedTypes.join(', ')}`
     });

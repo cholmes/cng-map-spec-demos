@@ -57,6 +57,32 @@ export function deliversData(source: Source): boolean {
   return true;
 }
 
+/** The types `data_type` is REQUIRED on. */
+export const DATA_TYPE_REQUIRED = new Set(['pmtiles', 'tilejson', 'ogc-tiles']);
+
+/**
+ * `data_type` is REQUIRED on `pmtiles`, `tilejson` and `ogc-tiles` — "without
+ * it a client cannot know whether a `style` applies, and a wrong guess draws
+ * nothing at all" — and on `alternates` of those types for the same reason.
+ * A missing one is the document's error, not the reader's, so it is named
+ * rather than guessed around silently: this client then falls back to the
+ * archive's or document's own header, which wins in any case.
+ */
+export function reportMissingDataType(source: Source, scope: string, diagnostics: Diagnostic[]): void {
+  if (!DATA_TYPE_REQUIRED.has(source.type)) return;
+  if ((source as { data_type?: string }).data_type) return;
+  diagnostics.push({
+    scope,
+    kind: 'approximated',
+    construct: 'data_type',
+    message:
+      `the \`${source.type}\` source omits \`data_type\`, which is REQUIRED on this type. ` +
+      "This client falls back to the archive's or document's own header, which is authoritative " +
+      'anyway — but that is the fetch `data_type` exists to avoid, and where no header says, ' +
+      'the guess decides whether the layer draws at all.'
+  });
+}
+
 export async function resolveSource(
   layer: MapLayer,
   diagnostics: Diagnostic[],
@@ -68,7 +94,7 @@ export async function resolveSource(
   if (layer.style && !deliversData(layer.source)) {
     diagnostics.push({
       scope,
-      kind: 'info',
+      kind: 'loaded',
       construct: 'style',
       message:
         `the layer has a \`style\` but its \`${layer.source.type}\` source delivers rendered ` +
@@ -76,13 +102,16 @@ export async function resolveSource(
     });
   }
 
+  reportMissingDataType(layer.source, scope, diagnostics);
+  for (const alt of layer.source.alternates ?? []) reportMissingDataType(alt, scope, diagnostics);
+
   const chosen = chooseDelivery(layer.source, scope, diagnostics);
   if (!chosen) {
     if (layer.source.type === 'local') {
       const name = (layer.source as { name?: string }).name;
       diagnostics.push({
         scope,
-        kind: 'unsupported',
+        kind: 'skipped',
         construct: 'local',
         message:
           `layer skipped: its data is the local file "${name ?? '(unnamed)'}" the reader must ` +
@@ -110,15 +139,19 @@ export async function resolveSource(
   if (chosen.index !== -1 && supportability(layer.source) > 0) ordered.push(layer.source);
 
   let lastReason = 'no supported delivery';
+  let lastStatus: 'skipped' | 'failed' = 'skipped';
+  let lastType = chosen.source.type;
   for (let i = 0; i < ordered.length; i++) {
     const source = ordered[i]!;
     const result = await openOne(source, scope, diagnostics, fetcher, bbox);
     if (result.kind !== 'unsupported') return { ...result, delivery: source };
     lastReason = result.reason;
+    lastStatus = result.status ?? 'skipped';
+    lastType = source.type;
     if (i + 1 < ordered.length) {
       diagnostics.push({
         scope,
-        kind: 'info',
+        kind: 'approximated',
         construct: 'alternates',
         message:
           `the \`${source.type}\` delivery could not be opened (${result.reason}); ` +
@@ -126,7 +159,24 @@ export async function resolveSource(
       });
     }
   }
-  return { kind: 'unsupported', reason: lastReason, delivery: chosen.source };
+  /*
+   * Nothing opened. The terminal status is the spec's distinction: "`skipped`
+   * and `failed` are separate because one is a fact about the client and the
+   * other a fact about the server." Reported here rather than left to the
+   * paths above, several of which returned unsupported without a word — a
+   * layer that vanishes with no diagnostic is the one thing a conforming
+   * consumer may not do.
+   */
+  diagnostics.push({
+    scope,
+    kind: lastStatus,
+    construct: lastType,
+    message:
+      lastStatus === 'failed'
+        ? `the layer did not load: ${lastReason}.`
+        : `the layer was not drawn and not attempted: ${lastReason}.`
+  });
+  return { kind: 'unsupported', reason: lastReason, status: lastStatus, delivery: chosen.source };
 }
 
 async function openOne(
@@ -155,7 +205,7 @@ async function openOne(
       case 'wms':
         return openWms(source as never, scope, diagnostics);
       case 'wmts':
-        return openWmts(scope, diagnostics);
+        return openWmts(source as never, scope, diagnostics);
       case 'cog': {
         /* The GPU chain is the default; `openCogGpu` returns null — with a
          * diagnostic naming the fallback — for everything it cannot draw
@@ -169,31 +219,42 @@ async function openOne(
       case 'maplibre-style':
         diagnostics.push({
           scope,
-          kind: 'unsupported',
+          kind: 'skipped',
           construct: 'maplibre-style overlay',
           message:
             'a complete MapLibre style as an *overlay* cannot be drawn by deck.gl: it carries ' +
             'its own sources and its own glyph and sprite stack. The spec allows the type on any ' +
             'layer, not only the basemap, which this architecture cannot honour.'
         });
-        return { kind: 'unsupported', reason: 'maplibre-style is basemap-only here' };
+        return {
+          kind: 'unsupported',
+          reason: 'maplibre-style is basemap-only here',
+          status: 'skipped'
+        };
       default:
         diagnostics.push({
           scope,
-          kind: 'unsupported',
+          kind: 'skipped',
           construct: (source as Source).type,
           message: `unknown source type '${(source as Source).type}'; layer skipped`
         });
-        return { kind: 'unsupported', reason: 'unknown source type' };
+        return { kind: 'unsupported', reason: 'unknown source type', status: 'skipped' };
     }
   } catch (err) {
+    /*
+     * Anything thrown from a load is `failed`, never `skipped`: the type was
+     * supported and attempted, and the thing that went wrong is a 404, a CORS
+     * refusal or a corrupt archive — "a fact about the server". The statuses
+     * above, chosen before any byte is fetched, are the facts about this
+     * client.
+     */
     const message = err instanceof Error ? err.message : String(err);
     diagnostics.push({
       scope,
-      kind: 'unsupported',
+      kind: 'failed',
       construct: source.type,
       message: `failed to load: ${message}`
     });
-    return { kind: 'unsupported', reason: message };
+    return { kind: 'unsupported', reason: message, status: 'failed' };
   }
 }

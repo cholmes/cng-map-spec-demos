@@ -123,7 +123,7 @@ export function planCogGpu(source: CogSource, facts: CogFileFacts): CogGpuPlan {
     bands = facts.samplesPerPixel >= 3 ? [0, 1, 2] : [0];
     if (facts.samplesPerPixel >= 3) {
       notes.push({
-        kind: 'info',
+        kind: 'loaded',
         construct: 'bidx',
         message: `no bidx given; drawing bands 1-3 of this ${facts.samplesPerPixel}-band COG as RGB`
       });
@@ -207,7 +207,7 @@ export function planCogGpu(source: CogSource, facts: CogFileFacts): CogGpuPlan {
   } else if (!rgb) {
     if (facts.samplesPerPixel >= 3) {
       notes.push({
-        kind: 'info',
+        kind: 'loaded',
         construct: 'cog',
         message: `${facts.samplesPerPixel}-band COG with no bidx and no colormap; drawing band 1 in greyscale`
       });
@@ -233,7 +233,7 @@ export function planCogGpu(source: CogSource, facts: CogFileFacts): CogGpuPlan {
       };
     }
     notes.push({
-      kind: 'info',
+      kind: 'loaded',
       construct: 'rescale',
       message:
         'no rescale given; the uint8 range is assumed to be 0-255, which means the ramp ' +
@@ -466,7 +466,7 @@ export async function openCogGpu(
   const fallback = (message: string): null => {
     diagnostics.push({
       scope,
-      kind: 'info',
+      kind: 'loaded',
       construct: 'cog GPU portrayal',
       message: `${message}; falling back to the CPU colorize path`
     });
@@ -511,7 +511,7 @@ export async function openCogGpu(
 
   diagnostics.push({
     scope,
-    kind: 'info',
+    kind: 'loaded',
     construct: 'cog reprojection',
     message:
       'the COG is reprojected on the GPU: deck.gl-raster meshes each native tile and warps it ' +

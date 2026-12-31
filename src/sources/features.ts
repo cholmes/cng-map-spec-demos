@@ -84,7 +84,7 @@ export async function loadFlatGeobuf(
 
   diagnostics.push({
     scope,
-    kind: 'info',
+    kind: 'loaded',
     construct: 'flatgeobuf',
     message:
       `read ${features.length} features over the ${bbox ? "layer's declared bbox" : 'whole world'}. ` +
@@ -130,7 +130,7 @@ export async function loadGeoParquet(source: GeoParquetSource, scope: string): P
     } catch {
       diagnostics.push({
         scope,
-        kind: 'info',
+        kind: 'loaded',
         construct: 'geoparquet',
         message: 'the file`s `geo` metadata is not valid JSON; assuming a `geometry` column'
       });
@@ -138,7 +138,7 @@ export async function loadGeoParquet(source: GeoParquetSource, scope: string): P
   } else {
     diagnostics.push({
       scope,
-      kind: 'info',
+      kind: 'loaded',
       construct: 'geoparquet',
       message:
         'no GeoParquet `geo` key-value metadata; assuming a column named `geometry`. The map ' +
@@ -167,7 +167,7 @@ export async function loadGeoParquet(source: GeoParquetSource, scope: string): P
   if (undecodable > 0) {
     diagnostics.push({
       scope,
-      kind: 'unsupported',
+      kind: 'approximated',
       construct: `geoparquet encoding ${encoding}`,
       message:
         `${undecodable} of ${rows.length} rows had geometry this client could not decode. ` +
@@ -176,7 +176,7 @@ export async function loadGeoParquet(source: GeoParquetSource, scope: string): P
   }
   diagnostics.push({
     scope,
-    kind: 'info',
+    kind: 'loaded',
     construct: 'geoparquet',
     message:
       `read ${features.length} rows in full via hyparquet. The document has no size hint, so ` +

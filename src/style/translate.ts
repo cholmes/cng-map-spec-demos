@@ -249,7 +249,7 @@ export function translateStyleLayer(
   /* Report any paint/layout property we are knowingly discarding. */
   for (const key of [...Object.keys(paint), ...Object.keys(layout)]) {
     const reason = DROPPED_PROPERTIES[key];
-    if (reason) warn('dropped', key, reason);
+    if (reason) warn('approximated', key, reason);
   }
 
   const num = (key: string, fallback: number, src = paint): PropValue<number> => {
@@ -282,7 +282,7 @@ export function translateStyleLayer(
     const extra = overridden.has(opacityKey) ? 1 : layerOpacity;
     if (extra !== 1) {
       warn(
-        'info',
+        'approximated',
         'opacity',
         `Layer opacity ${layerOpacity} folded into the alpha channel of ${colorKey}; ` +
           'MapLibre applies *-opacity to the composited layer, so overlapping ' +
@@ -441,7 +441,7 @@ export function translateStyleLayer(
       dynamicProps.getLineColor = color('circle-stroke-color', 'circle-stroke-opacity', '#000000');
       dynamicProps.getLineWidth = strokeWidth;
       warn(
-        'info',
+        'loaded',
         'circle-radius',
         'MapLibre circle-radius is the radius in screen pixels; mapped to ' +
           "pointRadiusUnits:'pixels'. Identical at pitch 0; deck.gl does not " +
@@ -463,7 +463,7 @@ export function translateStyleLayer(
       dynamicProps.getElevation = num('fill-extrusion-height', 0);
       if ('fill-extrusion-base' in paint) {
         warn(
-          'dropped',
+          'approximated',
           'fill-extrusion-base',
           'deck.gl extrudes from the ground plane; the base offset is lost, so ' +
             'floating volumes sit on the ground instead'
@@ -477,7 +477,7 @@ export function translateStyleLayer(
       if (!('text-field' in layout)) {
         kind = 'unsupported';
         warn(
-          'unsupported',
+          'skipped',
           'symbol',
           'symbol layer with no text-field (icon-only) is not drawn: deck.gl ' +
             'has no sprite-atlas loader in this implementation'
@@ -485,7 +485,7 @@ export function translateStyleLayer(
         break;
       }
       if ('icon-image' in layout) {
-        warn('dropped', 'icon-image', 'the text half of this symbol layer is drawn; the icon half is not');
+        warn('approximated', 'icon-image', 'the text half of this symbol layer is drawn; the icon half is not');
       }
       if (layout['symbol-placement'] === 'line' || layout['symbol-placement'] === 'line-center') {
         warn(
@@ -610,7 +610,7 @@ export function translateStyleLayer(
     case 'background': {
       kind = 'unsupported';
       warn(
-        'unsupported',
+        'skipped',
         styleLayer.type,
         `a '${styleLayer.type}' style layer cannot portray a data source; skipped`
       );
@@ -619,7 +619,7 @@ export function translateStyleLayer(
 
     default: {
       kind = 'unsupported';
-      warn('unsupported', styleLayer.type, `unknown MapLibre style layer type '${styleLayer.type}'`);
+      warn('skipped', styleLayer.type, `unknown MapLibre style layer type '${styleLayer.type}'`);
     }
   }
 

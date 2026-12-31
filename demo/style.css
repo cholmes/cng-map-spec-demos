@@ -214,10 +214,14 @@ body.drag-over::after {
   margin-bottom: 7px;
 }
 
-.diag.unsupported { border-color: var(--drop); }
-.diag.dropped { border-color: var(--warn); }
+/* The spec's closed status vocabulary. */
+.diag.failed { border-color: var(--drop); }
+.diag.skipped { border-color: var(--warn); }
 .diag.approximated { border-color: var(--approx); }
-.diag.info { border-color: var(--info); }
+.diag.hidden-by-group,
+.diag.hidden { border-color: var(--info); }
+.diag.loading,
+.diag.loaded { border-color: var(--info); }
 
 .diag .head {
   font-size: 11px;

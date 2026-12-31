@@ -41,6 +41,13 @@ export interface RasterTileSource {
 export interface UnsupportedSource {
   kind: 'unsupported';
   reason: string;
+  /**
+   * Which of the spec's two "not drawn" statuses this is: `skipped` for a fact
+   * about this client (a type it cannot read, a matrix set it cannot index),
+   * `failed` for a fact about the server (404, CORS, a corrupt archive).
+   * Defaults to `skipped`.
+   */
+  status?: 'skipped' | 'failed';
 }
 
 export type TiledSource = VectorTileSource | RasterTileSource | UnsupportedSource;
@@ -97,7 +104,7 @@ export async function openPmtiles(
   if (declared && actual && declared !== actual) {
     diagnostics.push({
       scope,
-      kind: 'info',
+      kind: 'loaded',
       construct: 'data_type',
       message:
         `source declares data_type "${declared}" but the PMTiles header says ` +
@@ -129,7 +136,7 @@ export async function openPmtiles(
       if (missing.length > 0) {
         diagnostics.push({
           scope,
-          kind: 'info',
+          kind: 'loaded',
           construct: 'source_layers',
           message: `source_layers names layers absent from the archive: ${missing.join(', ')}`
         });
@@ -194,7 +201,7 @@ export function openXyz(
     if (servers.length === 0) {
       diagnostics.push({
         scope,
-        kind: 'info',
+        kind: 'loaded',
         construct: '{s}',
         message: 'the template has an `{s}` placeholder but the source lists no `servers`; removed'
       });
@@ -262,7 +269,7 @@ function finishXyz(
   if (!RASTER_FORMATS.has(format)) {
     diagnostics.push({
       scope,
-      kind: 'info',
+      kind: 'loaded',
       construct: `format: ${format}`,
       message: 'unrecognised `format`; treated as a raster tile template'
     });
@@ -310,7 +317,11 @@ export async function openTileJson(
 ): Promise<TiledSource> {
   const res = await fetcher(source.href);
   if (!res.ok) {
-    return { kind: 'unsupported', reason: `TileJSON fetch failed: ${res.status} ${res.statusText}` };
+    return {
+      kind: 'unsupported',
+      reason: `TileJSON fetch failed: ${res.status} ${res.statusText}`,
+      status: 'failed'
+    };
   }
   const tj = (await res.json()) as {
     tiles?: string[];
@@ -371,7 +382,11 @@ export async function openOgcTiles(
   }
   const res = await fetcher(source.href);
   if (!res.ok) {
-    return { kind: 'unsupported', reason: `tileset fetch failed: ${res.status} ${res.statusText}` };
+    return {
+      kind: 'unsupported',
+      reason: `tileset fetch failed: ${res.status} ${res.statusText}`,
+      status: 'failed'
+    };
   }
   const doc = (await res.json()) as {
     links?: Array<{ rel?: string; href?: string; type?: string; templated?: boolean }>;
@@ -475,18 +490,141 @@ export function openWms(
   };
 }
 
-export function openWmts(scope: string, diagnostics: Diagnostic[]): TiledSource {
+/**
+ * `wmts`. With a `template` this is an XYZ source in WMTS clothing: the
+ * spec's way out of the capabilities fetch ("A client with a `template`
+ * SHOULD use it and skip the capabilities document"). Without one, a client
+ * "MUST fetch capabilities or report the layer skipped" — this one skips,
+ * because parsing GetCapabilities XML is the second specification the map
+ * spec's opening promise rules out.
+ */
+export function openWmts(
+  source: Source & {
+    href?: string;
+    layer?: string;
+    style?: string;
+    format?: string;
+    tile_matrix_set?: string;
+    template?: string;
+    dimensions?: Record<string, string>;
+  },
+  scope: string,
+  diagnostics: Diagnostic[]
+): TiledSource {
+  if (!source.template) {
+    diagnostics.push({
+      scope,
+      kind: 'skipped',
+      construct: 'wmts',
+      message:
+        'this `wmts` source gives no `template`, so a client must fetch and parse WMTS ' +
+        'GetCapabilities XML to build a tile URL. That is a second specification to implement, ' +
+        'which the map spec`s own opening promise rules out, and it is not implemented here. ' +
+        'The layer is skipped; publishers SHOULD supply `template` where the service offers a ' +
+        'RESTful binding.'
+    });
+    return { kind: 'unsupported', reason: 'wmts without `template` needs a GetCapabilities parse' };
+  }
+
+  const filled = fillWmtsTemplate(source.template, source);
+  if (filled.unresolved.length > 0) {
+    diagnostics.push({
+      scope,
+      kind: 'skipped',
+      construct: 'wmts.template',
+      message:
+        `the template still has unfilled placeholder(s) ${filled.unresolved.join(', ')} after ` +
+        'the tile indices, `style`, `tile_matrix_set` and `dimensions` were substituted. ' +
+        'Nothing in the document says what they hold, so the layer is skipped rather than ' +
+        'fetched as a literal URL.'
+    });
+    return { kind: 'unsupported', reason: `unfilled template placeholders: ${filled.unresolved.join(', ')}` };
+  }
+
+  const tms = source.tile_matrix_set ?? 'WebMercatorQuad';
+  if (!/^(WebMercatorQuad|GoogleMapsCompatible)/i.test(tms)) {
+    diagnostics.push({
+      scope,
+      kind: 'skipped',
+      construct: 'wmts.tile_matrix_set',
+      message:
+        `tile matrix set "${tms}" is not the Web Mercator quadtree. deck.gl's TileLayer indexes ` +
+        'tiles in that quadtree only, and the template maps {TileMatrix}/{TileRow}/{TileCol} ' +
+        'onto it, so another matrix set would index the wrong tiles.'
+    });
+    return { kind: 'unsupported', reason: `tile_matrix_set "${tms}" is not Web Mercator` };
+  }
+
   diagnostics.push({
     scope,
-    kind: 'unsupported',
-    construct: 'wmts',
+    kind: 'loaded',
+    construct: 'wmts.template',
     message:
-      'a `wmts` source names a layer and a tile matrix set but not a tile URL template, so a ' +
-      'client must fetch and parse WMTS GetCapabilities XML to find one. That is a second ' +
-      'specification to implement, which the map spec`s own opening promise rules out, and it ' +
-      'is not implemented here. The layer is skipped with a warning.'
+      `used the RESTful \`template\` and skipped GetCapabilities; ` +
+      `{TileMatrix}/{TileRow}/{TileCol} map onto {z}/{y}/{x} of the ${tms} matrix set.`
   });
-  return { kind: 'unsupported', reason: 'wmts requires a GetCapabilities parse' };
+
+  // `GoogleMapsCompatible_Level9` and friends are WebMercatorQuad truncated at
+  // that level; the suffix is the only statement of it the document carries.
+  const level = /_Level(\d+)\b/i.exec(tms);
+
+  return finishXyz(
+    [filled.url],
+    {
+      format: wmtsFormat(source.format),
+      max_tile_zoom: level ? Number(level[1]) : undefined
+    },
+    scope,
+    diagnostics
+  );
+}
+
+/** `image/jpeg` → `jpeg`. A client without `format` asks for `image/png`. */
+function wmtsFormat(format: string | undefined): string {
+  if (!format) return 'png';
+  const sub = format.includes('/') ? format.split('/')[1]! : format;
+  return sub === 'jpg' ? 'jpeg' : sub;
+}
+
+/**
+ * Turn a WMTS RESTful template into an XYZ one.
+ *
+ * The three tile placeholders become `{z}`, `{y}` and `{x}` — note the order:
+ * `{TileRow}` is the *row*, which is `{y}`. Everything else the template names
+ * is filled from the fields that can hold it (`style`, `tile_matrix_set`,
+ * `layer`) and then from `dimensions`, which is what that field is for.
+ */
+export function fillWmtsTemplate(
+  template: string,
+  source: {
+    layer?: string;
+    style?: string;
+    tile_matrix_set?: string;
+    dimensions?: Record<string, string>;
+  }
+): { url: string; unresolved: string[] } {
+  const known = new Map<string, string>([
+    ['tilematrix', '{z}'],
+    ['tilerow', '{y}'],
+    ['tilecol', '{x}'],
+    ['z', '{z}'],
+    ['y', '{y}'],
+    ['x', '{x}'],
+    ['s', '{s}']
+  ]);
+  if (source.style) known.set('style', source.style);
+  if (source.tile_matrix_set) known.set('tilematrixset', source.tile_matrix_set);
+  if (source.layer) known.set('layer', source.layer);
+  for (const [k, v] of Object.entries(source.dimensions ?? {})) known.set(k.toLowerCase(), v);
+
+  const unresolved: string[] = [];
+  const url = template.replace(/\{([^{}]*)\}/g, (whole, name: string) => {
+    const hit = known.get(name.toLowerCase());
+    if (hit !== undefined) return hit;
+    unresolved.push(whole);
+    return whole;
+  });
+  return { url, unresolved };
 }
 
 const HALF = 20037508.342789244;

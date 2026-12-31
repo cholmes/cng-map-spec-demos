@@ -200,7 +200,16 @@ const DOCS: DemoEntry[] = [
   }
 ];
 
-const KINDS: Array<Diagnostic['kind']> = ['unsupported', 'dropped', 'approximated', 'info'];
+/** The spec's closed status vocabulary, in the order the panel lists it. */
+const KINDS: Array<Diagnostic['kind']> = [
+  'failed',
+  'skipped',
+  'approximated',
+  'hidden-by-group',
+  'hidden',
+  'loading',
+  'loaded'
+];
 
 const $ = <T extends HTMLElement>(id: string): T => document.getElementById(id) as T;
 
@@ -349,8 +358,11 @@ function renderSwitcher(cng: CngMap): void {
   parts.push(...ungrouped.reverse().map(row));
   layersEl.replaceChildren(...parts);
 
+  // The map's own attribution "belongs to no source and so has no renderer to
+  // put it in: surfacing it is the embedding application's job" — this demo is
+  // that application, and it reads the handle's `attribution`.
   const attributions = [
-    cng.doc.attribution,
+    cng.attribution,
     ...entries.filter((e) => e.visible && e.renderable).map((e) => e.attribution)
   ].filter(Boolean);
   attributionEl.textContent = [...new Set(attributions)].join(' · ');
