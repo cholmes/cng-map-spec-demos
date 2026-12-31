@@ -20,6 +20,7 @@ from qgis_cng_map.core.export import (
     carried_layer_fields,
     carried_view_fields,
     identifier,
+    parent_url,
 )
 from qgis_cng_map.core.plan import Entry, Plan, build
 from qgis_cng_map.core.zoom import scale_for_zoom
@@ -65,6 +66,8 @@ def draft_of(document: MapDocument) -> ProjectDraft:
         zoom_range=document.extent.zoom_range if document.extent is not None else None,
         carried=carried_document_fields(document),
         view_fields=carried_view_fields(document),
+        source_url=parent_url(document),
+        source_title=document.title if parent_url(document) is not None else None,
     )
     if document.view is not None and document.view.centred:
         draft.center = document.view.center

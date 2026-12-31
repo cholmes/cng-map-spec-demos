@@ -89,6 +89,10 @@ def _read_kept_fields(project: QgsProject, draft: ProjectDraft) -> None:
         draft.carried = kept["carried"]
     if isinstance(kept.get("view"), dict):
         draft.view_fields = kept["view"]
+    if isinstance(kept.get("source_url"), str):
+        draft.source_url = kept["source_url"]
+        if isinstance(kept.get("source_title"), str):
+            draft.source_title = kept["source_title"]
 
 
 def _walk(node: Any, draft: ProjectDraft, group: str | None) -> None:

@@ -67,6 +67,18 @@ def carried_document_fields(document: MapDocument) -> dict[str, Any]:
     return {key: value for key, value in carried.items() if value is not None}
 
 
+def parent_url(document: MapDocument) -> str | None:
+    """Return the URL a fork of this document cites as its parent.
+
+    It is the document's own URL — the self link, or the URL it was opened
+    from — when that is a URL another reader could fetch. A document opened
+    from a file on this machine has no parent URL a published fork can name.
+    """
+    if document.url is not None and is_remote(document.url):
+        return document.url
+    return None
+
+
 def carried_view_fields(document: MapDocument) -> dict[str, Any]:
     """Return the parts of the opening view a canvas centre and scale cannot carry."""
     if document.view is None:
@@ -205,6 +217,10 @@ class ProjectDraft:
     # The opening view's ``bearing``, ``pitch`` and authored ``bbox``, which
     # the canvas's own centre and scale cannot carry.
     view_fields: dict[str, Any] = field(default_factory=dict)
+    # The URL the document was opened from, and its title then. An export is
+    # the spec's fork of that document, recorded as a derived_from link.
+    source_url: str | None = None
+    source_title: str | None = None
 
 
 def build(draft: ProjectDraft, *, published: bool = False) -> tuple[dict[str, Any], list[str]]:
@@ -231,6 +247,8 @@ def build(draft: ProjectDraft, *, published: bool = False) -> tuple[dict[str, An
             f"QGIS has no state for {label}: it is written back exactly as the document gave "
             "it, and nothing in QGIS showed it or let you change it."
         )
+    if draft.source_url:
+        _link_parent(document, draft.source_url, draft.source_title, notes)
     if draft.description:
         document["description"] = draft.description
     if draft.thumbnail:
@@ -324,6 +342,41 @@ def build(draft: ProjectDraft, *, published: bool = False) -> tuple[dict[str, An
     if local_kept:
         notes.insert(0, WORKING_DOCUMENT_NOTE)
     return document, notes
+
+
+def _link_parent(
+    document: dict[str, Any], parent: str, title: str | None, notes: list[str]
+) -> None:
+    """Record the document this export forks, as the spec's fork rule asks.
+
+    A project opened from a URL and exported again is the spec's fork of that
+    document, so the export SHOULD write a ``derived_from`` link to it —
+    lineage is cheap to write now and unrecoverable later. One already naming
+    the parent is kept rather than duplicated, and the parent's ``self`` link
+    is not carried over as this new document's own canonical URL.
+    """
+    links = [item for item in document.get("links") or [] if isinstance(item, dict)]
+    kept = [
+        item for item in links if not (item.get("rel") == "self" and item.get("href") == parent)
+    ]
+    if len(kept) < len(links):
+        notes.append(
+            "The parent document's self link named the URL this project was opened from. This "
+            "export is a new document, so that link is not kept as its canonical URL."
+        )
+    if not any(item.get("rel") == "derived_from" and item.get("href") == parent for item in kept):
+        link: dict[str, Any] = {"rel": "derived_from", "href": parent, "type": "application/json"}
+        if title:
+            link["title"] = title
+        kept.append(link)
+        notes.append(
+            f"The project was opened from {parent}, so the export records a derived_from link "
+            "to it: this document is a fork of that one."
+        )
+    if kept:
+        document["links"] = kept
+    else:
+        document.pop("links", None)
 
 
 def _carried_layer_notes(layers: list[LayerDraft]) -> list[str]:

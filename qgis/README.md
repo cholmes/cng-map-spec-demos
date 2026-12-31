@@ -159,11 +159,16 @@ A layer that reads a **local file** is left out with a warning, per the
 spec's known-gaps rule. Simple symbology becomes inline MapLibre style
 layers; anything else is written without a style and named in the notes.
 
-The export **declares what it dropped**, as the spec's exporter conformance
-requires: one note per class of field, in terms the user can act on. Fields
-QGIS held no state for are a third case the spec does not name — they are
-written back exactly as the document gave them, and the note says so rather
-than claiming QGIS showed them. See
+The export **declares what it dropped and what it carried**, as the spec's
+exporter conformance requires: one note per class of field, in terms the user
+can act on. Fields QGIS held no state for are the spec's **carried** case,
+distinct from dropped — written back exactly as the document gave them, with
+a note saying so rather than claiming QGIS showed them.
+
+A project opened from a URL and exported again is the spec's **fork** of that
+document: the export writes a `derived_from` link to the parent (never
+duplicating one already there), and does not keep the parent's `self` link as
+the new document's own canonical URL. See
 [docs/spec-feedback.md](docs/spec-feedback.md).
 
 ## Development

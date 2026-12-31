@@ -23,6 +23,7 @@ from qgis_cng_map.core.export import (
     carried_document_fields,
     carried_layer_fields,
     carried_view_fields,
+    parent_url,
 )
 from qgis_cng_map.core.maplibre import style_layers
 from qgis_cng_map.core.report import (
@@ -123,6 +124,12 @@ def _kept_fields(document: MapDocument) -> dict[str, Any]:
         kept["zoom_range"] = list(document.extent.zoom_range)
     kept["carried"] = carried_document_fields(document)
     kept["view"] = carried_view_fields(document)
+    parent = parent_url(document)
+    if parent is not None:
+        # The URL the document was opened from, so an export can record it as
+        # the parent in a derived_from link, per the spec's fork rule.
+        kept["source_url"] = parent
+        kept["source_title"] = document.title
     return kept
 
 
@@ -223,8 +230,8 @@ def _open_entry(
             result = basemap_io.build(drawn, layer.label, basemap=entry.basemap)
         else:
             result = layer_io.build(drawn, layer.label)
-    except layer_io.SourceUnavailableError as unavailable:
-        # A fact about this machine, not about a server: skipped, not failed.
+    except layer_io.LayerSkippedError as unavailable:
+        # A fact about this client, not about a server: skipped, not failed.
         record.note(str(unavailable))
         record.downgrade(SKIPPED)
         return

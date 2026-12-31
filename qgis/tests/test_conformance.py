@@ -434,3 +434,62 @@ def test_a_plain_layer_legend_is_reported_too():
         {"legend": {"entries": [{"label": "x", "symbol": {"type": "fill", "color": "#f00"}}]}}
     )
     assert any("authored legend" in note for note in build(read).entries[0].notes)
+
+
+# --- derived_from on fork / save-as -------------------------------------------
+
+
+def test_an_export_of_a_document_opened_from_a_url_records_derived_from():
+    read = document({}, "https://maps.example.com/parent.map.json")
+    written, notes = export_build(draft_of(read))
+    assert [link for link in written["links"] if link["rel"] == "derived_from"] == [
+        {
+            "rel": "derived_from",
+            "href": "https://maps.example.com/parent.map.json",
+            "type": "application/json",
+            "title": "t",
+        }
+    ]
+    assert any("derived_from" in note and "fork" in note for note in notes)
+
+
+def test_the_parents_self_link_names_the_parent_and_is_not_kept_as_our_own():
+    read = document(
+        {"links": [{"rel": "self", "href": "https://maps.example.com/canonical.map.json"}]},
+        "https://cdn.example.com/mirror.map.json",
+    )
+    written, notes = export_build(draft_of(read))
+    links = written["links"]
+    # The self link wins over the fetch URL as the document's own URL, so the
+    # fork's parent is the canonical spelling.
+    assert [link["href"] for link in links if link["rel"] == "derived_from"] == [
+        "https://maps.example.com/canonical.map.json"
+    ]
+    # A save-as is a new document: the parent's canonical URL is not its own.
+    assert not any(link["rel"] == "self" for link in links)
+    assert any("canonical URL" in note for note in notes)
+
+
+def test_an_existing_derived_from_link_to_the_parent_is_not_duplicated():
+    parent = "https://maps.example.com/parent.map.json"
+    read = document({"links": [{"rel": "derived_from", "href": parent}]}, parent)
+    written, _notes = export_build(draft_of(read))
+    assert [link["href"] for link in written["links"] if link["rel"] == "derived_from"] == [parent]
+
+
+def test_a_derived_from_link_to_another_document_is_kept_alongside_the_parents():
+    grandparent = {"rel": "derived_from", "href": "https://maps.example.com/grandparent.map.json"}
+    read = document({"links": [grandparent]}, "https://maps.example.com/parent.map.json")
+    written, _notes = export_build(draft_of(read))
+    hrefs = [link["href"] for link in written["links"] if link["rel"] == "derived_from"]
+    assert hrefs == [
+        "https://maps.example.com/grandparent.map.json",
+        "https://maps.example.com/parent.map.json",
+    ]
+
+
+def test_a_document_opened_from_a_local_file_records_no_parent():
+    # A published fork cannot cite a path on this machine as its parent.
+    read = document({}, "/maps/local.map.json")
+    written, _notes = export_build(draft_of(read))
+    assert "links" not in written
