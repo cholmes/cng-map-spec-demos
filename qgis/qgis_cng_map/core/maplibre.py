@@ -46,11 +46,13 @@ class SplitStyle:
     sprite: str | None = None
 
 
-def split(style: dict[str, Any], base: str | None = None) -> SplitStyle:
+def split(style: dict[str, Any], base: str | None = None, *, basemap: bool = True) -> SplitStyle:
     """Split a MapLibre style into one style document per tiled source.
 
-    A ``background`` layer goes with the first source. A layer on a source
-    QGIS cannot read is reported in ``notes``.
+    A ``background`` layer goes with the first source. In an **overlay** style
+    it is dropped instead, per the spec: a background covers everything below
+    it, which for an overlay means the basemap. A layer on a source QGIS
+    cannot read is reported in ``notes``.
     """
     result = SplitStyle(
         glyphs=style.get("glyphs") if isinstance(style.get("glyphs"), str) else None,
@@ -71,6 +73,12 @@ def split(style: dict[str, Any], base: str | None = None) -> SplitStyle:
             continue
         source_id = str(layer.get("source")) if layer.get("source") is not None else None
         if layer.get("type") == "background":
+            if not basemap:
+                result.notes.append(
+                    f"Style layer {layer.get('id')!r} is a background, which an overlay style "
+                    "must not keep: it would cover the basemap. Dropped."
+                )
+                continue
             source_id = first
         if source_id is None or source_id not in usable:
             result.notes.append(

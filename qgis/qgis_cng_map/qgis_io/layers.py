@@ -16,7 +16,13 @@ from qgis.core import (
 
 from qgis_cng_map.core.document import Source
 from qgis_cng_map.core.hrefs import extension, is_remote, vsicurl_path
-from qgis_cng_map.core.tiles import TileSet, capabilities_url, from_ogc_tileset, from_tilejson
+from qgis_cng_map.core.tiles import (
+    TileSet,
+    capabilities_url,
+    from_ogc_tileset,
+    from_tilejson,
+    xyz_template,
+)
 from qgis_cng_map.qgis_io.cog import apply_render_parameters
 from qgis_cng_map.qgis_io.crs import WEB_MERCATOR
 from qgis_cng_map.qgis_io.network import FetchError, fetch_json
@@ -27,6 +33,15 @@ RASTER_FORMATS = ("png", "jpeg", "jpg", "webp", "avif")
 
 class LayerError(RuntimeError):
     """QGIS could not open the source as a layer."""
+
+
+class SourceUnavailableError(LayerError):
+    """The source was never attempted: nothing here can supply the data.
+
+    The spec splits these: ``failed`` is a fact about the server, ``skipped``
+    a fact about the client. A ``local`` file that is not on this machine is
+    the second, so it must not be reported as a load failure.
+    """
 
 
 @dataclass
@@ -49,9 +64,9 @@ def build(source: Source, title: str) -> Built:
     if kind == "xyz":
         return _xyz(source, title)
     if kind == "tilejson":
-        return _from_tileset(_tilejson(source), title, "TileJSON")
+        return _from_tileset(*_tilejson(source), title=title, label="TileJSON")
     if kind == "ogc-tiles":
-        return _from_tileset(_ogc_tiles(source), title, "OGC API — Tiles")
+        return _from_tileset(*_ogc_tiles(source), title=title, label="OGC API — Tiles")
     if kind == "wms":
         return _wms(source, title)
     if kind == "wmts":
@@ -121,7 +136,40 @@ def _xyz(source: Source, title: str) -> Built:
     return built
 
 
-def _tilejson(source: Source) -> TileSet:
+def _data_class(tiles: TileSet, source: Source, header: str) -> tuple[TileSet, list[str]]:
+    """Settle ``data_type`` against the document's own header, which wins.
+
+    The spec: ``data_type`` is a declaration, not the truth — the archive's or
+    document's own header wins at runtime, and a mismatch is a warning, not an
+    error. The client renders what the data actually is and says the document
+    is wrong.
+    """
+    declared = str(source.get("data_type") or "").lower()
+    if declared not in {"vector", "raster"}:
+        return tiles, []
+    wanted = declared == "vector"
+    if tiles.vector_known:
+        if tiles.vector == wanted:
+            return tiles, []
+        return tiles, [
+            f"The source declares data_type {declared!r}, but the {header} says the tiles are "
+            f"{'vector' if tiles.vector else 'raster'}. The document is wrong: QGIS draws what "
+            "the data is."
+        ]
+    return (
+        TileSet(
+            template=tiles.template,
+            minzoom=tiles.minzoom,
+            maxzoom=tiles.maxzoom,
+            bounds=tiles.bounds,
+            vector=wanted,
+            attribution=tiles.attribution,
+        ),
+        [],
+    )
+
+
+def _tilejson(source: Source) -> tuple[TileSet, list[str]]:
     href = _require_href(source)
     try:
         document = fetch_json(href)
@@ -130,20 +178,10 @@ def _tilejson(source: Source) -> TileSet:
     tiles = from_tilejson(document, href)
     if tiles is None:
         raise LayerError(f"{href} has no tile template.")
-    declared = str(source.get("data_type") or "").lower()
-    if declared:
-        tiles = TileSet(
-            template=tiles.template,
-            minzoom=tiles.minzoom,
-            maxzoom=tiles.maxzoom,
-            bounds=tiles.bounds,
-            vector=declared == "vector",
-            attribution=tiles.attribution,
-        )
-    return tiles
+    return _data_class(tiles, source, "TileJSON's own vector_layers")
 
 
-def _ogc_tiles(source: Source) -> TileSet:
+def _ogc_tiles(source: Source) -> tuple[TileSet, list[str]]:
     href = _require_href(source)
     matrix_set = str(source.get("tile_matrix_set") or "WebMercatorQuad")
     try:
@@ -156,21 +194,13 @@ def _ogc_tiles(source: Source) -> TileSet:
             f"{href} gives no XYZ-compatible tile template "
             f"(tile matrix set {matrix_set!r}). QGIS has no OGC API — Tiles provider."
         )
-    declared = str(source.get("data_type") or "").lower()
-    if declared:
-        tiles = TileSet(
-            template=tiles.template,
-            minzoom=tiles.minzoom,
-            maxzoom=tiles.maxzoom,
-            bounds=tiles.bounds,
-            vector=declared == "vector",
-        )
-    return tiles
+    return _data_class(tiles, source, "tileset's own dataType")
 
 
-def _from_tileset(tiles: TileSet, title: str, label: str) -> Built:
+def _from_tileset(tiles: TileSet, notes: list[str], *, title: str, label: str) -> Built:
     built = tile_layer(tiles, title)
     built.mapping = f"{label} read as an {built.mapping}"
+    built.notes.extend(notes)
     built.notes.append(
         f"QGIS has no {label} provider. The plugin read the document and built an XYZ layer "
         "from its tile template, so any limit the service states beyond zoom levels is lost."
@@ -204,29 +234,54 @@ def _wms(source: Source, title: str) -> Built:
 
 
 def _wmts(source: Source, title: str) -> Built:
-    href = _require_href(source)
+    """Open a ``wmts`` source, preferring its ``template`` to its capabilities.
+
+    The spec: ``href`` is the GetCapabilities URL, and ``template`` is the way
+    out of fetching it — a client with one SHOULD use it and skip the
+    capabilities document.
+    """
     name = str(source.get("layer") or "")
     if not name:
         raise LayerError("A wmts source must name its layer.")
+    declared = str(source.get("template") or "")
+    if declared:
+        template = xyz_template(declared)
+        if template is None:
+            raise LayerError(
+                f"The wmts template {declared!r} is not XYZ-shaped. QGIS reads a "
+                "{z}/{x}/{y} template or a GetCapabilities document, and this is neither."
+            )
+        built = tile_layer(TileSet(template=template), title)
+        built.mapping = "WMTS RESTful template read as an " + built.mapping
+        built.notes.append(
+            "The source supplies a RESTful tile template, so the plugin built an XYZ layer from "
+            "it and fetched no capabilities document. Any limit the service states — zoom "
+            "range, tile matrix set, dimensions — is unknown to QGIS as a result."
+        )
+        if source.get("dimensions"):
+            built.notes.append("WMTS dimensions are not applied.")
+        return built
+    href = _require_href(source)
     uri = QgsDataSourceUri()
     uri.setParam("url", capabilities_url(href))
     uri.setParam("layers", name)
     uri.setParam("styles", str(source.get("style") or ""))
-    uri.setParam("format", "image/png")
+    uri.setParam("format", str(source.get("format") or "image/png"))
     uri.setParam("crs", WEB_MERCATOR)
     uri.setParam("tileMatrixSet", str(source.get("tile_matrix_set") or "WebMercatorQuad"))
     layer = QgsRasterLayer(bytes(uri.encodedUri()).decode(), title, "wms")
     built = Built(layers=[layer], mapping="WMTS raster layer")
     if not layer.isValid():
         raise LayerError(
-            f"QGIS could not open the WMTS at {href}: {layer.error().summary()}. "
-            "The spec gives an endpoint; QGIS needs a GetCapabilities URL, which the plugin "
-            "guessed."
+            f"QGIS could not open the WMTS at {href}: {layer.error().summary()}. The spec makes "
+            "href the GetCapabilities URL; publishing a template would let the plugin skip the "
+            "capabilities document altogether."
         )
-    built.notes.append(
-        "QGIS needs a GetCapabilities URL. The plugin derived one from the source href, "
-        "and asked for image/png in the stated tile matrix set."
-    )
+    if not source.get("format"):
+        built.notes.append(
+            "The source names no format, so the plugin asked for image/png in the stated tile "
+            "matrix set; a service that does not offer it refuses the request."
+        )
     if source.get("dimensions"):
         built.notes.append("WMTS dimensions are not applied.")
     return built
@@ -319,9 +374,10 @@ def _local(source: Source, title: str) -> Built:
     name = str(source.get("name") or "")
     path = local_path(source.href) if source.href else None
     if not path or not Path(path).exists():
-        raise LayerError(
+        raise SourceUnavailableError(
             f"The local file {name or '(unnamed)'!r} is not on this machine; the document "
-            "expects the reader to supply it."
+            "expects the reader to supply it. The layer is skipped, not failed: re-supply the "
+            "file beside the document and open it again."
         )
     if extension(path) in {"tif", "tiff", "png", "jpg", "jpeg", "webp"}:
         raster = QgsRasterLayer(path, title, "gdal")

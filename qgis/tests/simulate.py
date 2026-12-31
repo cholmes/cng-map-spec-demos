@@ -2,14 +2,25 @@
 
 The real path is document -> plan -> QGIS project -> draft -> document.
 ``scripts/smoke_qgis.py`` runs that path. This module runs the same arithmetic
-without QGIS, so the round trip is covered by the stdlib test suite too.
+without QGIS, so the round trip is covered by the stdlib test suite too. It
+must behave the way ``qgis_io.reader`` behaves, loss for loss: a simulation
+that quietly knows more than the reader hides the reader's bugs.
 """
 
 from __future__ import annotations
 
 from qgis_cng_map.core import style as styling
 from qgis_cng_map.core.document import MapDocument
-from qgis_cng_map.core.export import GroupDraft, LayerDraft, ProjectDraft, SourceDraft
+from qgis_cng_map.core.export import (
+    GroupDraft,
+    LayerDraft,
+    ProjectDraft,
+    SourceDraft,
+    carried_document_fields,
+    carried_layer_fields,
+    carried_view_fields,
+    identifier,
+)
 from qgis_cng_map.core.plan import Entry, Plan, build
 from qgis_cng_map.core.zoom import scale_for_zoom
 
@@ -43,6 +54,7 @@ def draft_of(document: MapDocument) -> ProjectDraft:
         ],
         bbox=plan.extent_bbox,
         thumbnail=document.thumbnail,
+        description=document.description,
         projection=(
             document.projection_info
             if document.projection_info is not None
@@ -51,10 +63,12 @@ def draft_of(document: MapDocument) -> ProjectDraft:
         style_spec=document.style_spec,
         interaction=document.interaction,
         zoom_range=document.extent.zoom_range if document.extent is not None else None,
+        carried=carried_document_fields(document),
+        view_fields=carried_view_fields(document),
     )
-    if document.view is not None:
+    if document.view is not None and document.view.centred:
         draft.center = document.view.center
-        draft.scale = scale_for_zoom(document.view.zoom, document.view.center[1])
+        draft.scale = scale_for_zoom(document.view.zoom or 0.0, (document.view.center or (0, 0))[1])
     for entry in plan.entries:
         if not entry.supported:
             continue
@@ -74,10 +88,16 @@ def _layer(entry: Entry) -> LayerDraft:
         else None
     )
     renderer = None
+    chosen_id = None
     if layer.style is not None and layer.style.layers:
-        renderer = styling.convert(list(layer.style.layers)).renderer
+        # Nothing fetches a referenced stylesheet here, so the inline layers
+        # are the whole style, exactly as styling.merge leaves them.
+        conversion = styling.convert(list(styling.merge([], layer.style.layers)))
+        renderer, chosen_id = conversion.renderer, conversion.chosen_id
     return LayerDraft(
-        id=layer.id,
+        # The QGIS layer records the document's own id; a layer that has none
+        # falls back to one derived from the title, as the reader does.
+        id=layer.id or identifier(layer.label),
         title=layer.label,
         source=source,
         visible=entry.visible,
@@ -88,5 +108,9 @@ def _layer(entry: Entry) -> LayerDraft:
         renderer=renderer,
         bbox=entry.bbox,
         attribution=layer.attribution,
+        description=layer.description,
         basemap=entry.basemap,
+        style_href=layer.style.href if layer.style is not None else None,
+        style_layer_id=chosen_id,
+        carried=carried_layer_fields(layer),
     )

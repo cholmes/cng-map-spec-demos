@@ -10,7 +10,8 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from qgis_cng_map.core.document import Group, Layer, MapDocument, Source, bbox_2d
+from qgis_cng_map.core.credentials import warning as credential_warning
+from qgis_cng_map.core.document import SPEC_VERSION, Group, Layer, MapDocument, Source, bbox_2d
 from qgis_cng_map.core.hrefs import local_path
 from qgis_cng_map.core.zoom import scale_range
 
@@ -115,6 +116,8 @@ class Entry:
     delivery: int = 0
     delivery_kind: str = CANONICAL
     discovered: Source | None = None
+    # The id of the exclusive-group member that took the slot, when one did.
+    hidden_by: str | None = None
     notes: list[str] = field(default_factory=list)
 
     @property
@@ -161,7 +164,11 @@ def reference_latitude(document: MapDocument) -> float:
     The spec's conversion is evaluated at ``view.center``, else at the centre
     of the extent, else at the equator.
     """
-    if document.view is not None:
+    if document.view is not None and document.view.bbox is not None:
+        box = bbox_2d(document.view.bbox)
+        if box is not None:
+            return (box[1] + box[3]) / 2.0
+    if document.view is not None and document.view.center is not None:
         return document.view.center[1]
     if document.extent is not None:
         box = bbox_2d(document.extent.bbox)
@@ -178,6 +185,19 @@ def build(document: MapDocument) -> Plan:
     """Return the plan for a document: entries bottom to top, basemap first."""
     latitude = reference_latitude(document)
     plan = Plan(document=document, latitude=latitude)
+    plan.notes.extend(_version_notes(document))
+    cycles = group_cycles(document)
+    if cycles:
+        plan.notes.append(
+            f"The groups {', '.join(repr(name) for name in cycles)} are reachable from "
+            "themselves through parent, which makes the document invalid. The plugin does not "
+            "follow the cycle: those groups are treated as top-level."
+        )
+    if document.legend is not None:
+        plan.notes.append(
+            "The document carries a map-level legend. QGIS renders no authored legend, so its "
+            "entries are not drawn; the legend rides along to the export unchanged."
+        )
     if document.projection != "EPSG:3857":
         plan.notes.append(
             f"The document asks for {document.projection}. QGIS uses it as the project CRS, "
@@ -196,17 +216,80 @@ def build(document: MapDocument) -> Plan:
         )
     if document.basemap is not None:
         plan.entries.append(_entry(document.basemap, document, latitude, basemap=True))
-    visible = _exclusive_visibility(document)
+    taken = _exclusive_visibility(document)
     for layer in document.layers:
         entry = _entry(layer, document, latitude)
-        entry.visible = visible[layer.id]
+        entry.hidden_by = taken.get(layer.id)
+        entry.visible = layer.visible and entry.hidden_by is None
+        if entry.hidden_by is not None:
+            entry.notes.append(
+                f"The exclusive group {layer.group!r} gave the slot to {entry.hidden_by!r}, the "
+                "last visible member in layers order, so this layer opens hidden."
+            )
+        if document.basemap is not None and layer.slot != "above-labels":
+            # The spec's degraded placement: QGIS has one layer object per
+            # source and no notion of a style layer to splice between, so an
+            # overlay can only go above the whole basemap, labels included.
+            entry.notes.append(
+                "The layer asks for the below-labels slot, which QGIS cannot honour: it has no "
+                "basemap label boundary to insert before, so the overlay draws above the whole "
+                "basemap, labels included."
+            )
         plan.entries.append(entry)
-    if any(layer.slot == "above-labels" for layer in document.layers):
-        plan.notes.append(
-            "Some layers ask for the above-labels slot. QGIS has no basemap label boundary, "
-            "so every overlay draws above the whole basemap."
-        )
     return plan
+
+
+def _version_notes(document: MapDocument) -> list[str]:
+    """Return what to say about the document's ``map_version``.
+
+    Documents of the same major version are compatible, and during ``0.x``
+    the minor version plays the major-version role. A different major is a
+    document this plugin cannot promise to read; a different minor is read
+    with the unknown-fields rule and said so.
+    """
+    ours = _version(SPEC_VERSION) or (0, 1, 0)
+    theirs = _version(document.map_version)
+    if theirs is None:
+        return [
+            f"The document states map_version {document.map_version!r}, which is not a version "
+            f"number. It is read as though it were {SPEC_VERSION}."
+        ]
+    if theirs[0] != ours[0] or (ours[0] == 0 and theirs[1] != ours[1]):
+        return [
+            f"The document states map_version {document.map_version!r}; this plugin implements "
+            f"{SPEC_VERSION}. Only documents of the same major version are compatible — during "
+            "0.x the minor version plays that role — so the whole map may be misread."
+        ]
+    if theirs[2:] != ours[2:]:
+        return [
+            f"The document states map_version {document.map_version!r} against this plugin's "
+            f"{SPEC_VERSION}. Same major version, so it is read with the unknown-fields rule: "
+            "any field this plugin does not know is ignored rather than refused."
+        ]
+    return []
+
+
+def _version(text: str) -> tuple[int, ...] | None:
+    parts = text.split(".")
+    if not all(part.isdigit() for part in parts) or not parts:
+        return None
+    return tuple(int(part) for part in parts)
+
+
+def group_cycles(document: MapDocument) -> list[str]:
+    """Return the ids of the groups reachable from themselves through ``parent``."""
+    parents = {group.id: group.parent for group in document.groups}
+    found: list[str] = []
+    for start in parents:
+        seen = {start}
+        name = parents.get(start)
+        while name is not None and name in parents:
+            if name in seen:
+                found.append(start)
+                break
+            seen.add(name)
+            name = parents.get(name)
+    return found
 
 
 def _entry(layer: Layer, document: MapDocument, latitude: float, *, basemap: bool = False) -> Entry:
@@ -260,11 +343,21 @@ def _entry(layer: Layer, document: MapDocument, latitude: float, *, basemap: boo
             "The layer asks for hover highlight, which QGIS has no per-layer concept for; "
             "the layer is approximated."
         )
-    if layer.legend is not None and _legend_has_values(layer.legend):
+    for delivery in layer.source.deliveries:
+        leak = credential_warning(delivery.href)
+        if leak is not None:
+            entry.notes.append(leak)
+    if layer.legend is not None:
         entry.notes.append(
-            "The legend carries entry values, which this plugin does not wire to anything; "
-            "they are ignored."
+            "The layer carries an authored legend. QGIS builds its legend from the symbology it "
+            "drew and renders no authored one, so the entries are not shown; the legend rides "
+            "along to the export unchanged."
         )
+        if _legend_has_values(layer.legend):
+            entry.notes.append(
+                "The legend carries entry values, which this plugin does not wire to anything; "
+                "they are ignored."
+            )
     if layer.group is not None and group is None:
         entry.notes.append(
             f"Group {layer.group!r} matches no Group Object, so the layer is ungrouped."
@@ -281,20 +374,20 @@ def _legend_has_values(legend: dict) -> bool:
     return any(isinstance(item, dict) and "values" in item for item in entries)
 
 
-def _exclusive_visibility(document: MapDocument) -> dict[str, bool]:
-    """Return each layer's opening visibility after the exclusive-group rule.
+def _exclusive_visibility(document: MapDocument) -> dict[str, str]:
+    """Return, per layer an exclusive group hides, the member that took the slot.
 
     In an exclusive group the last visible member in ``layers`` order wins.
     """
-    visible = {layer.id: layer.visible for layer in document.layers}
+    taken: dict[str, str] = {}
     for group in document.groups:
         if not group.exclusive:
             continue
         members = [layer for layer in document.layers if layer.group == group.id]
         shown = [layer for layer in members if layer.visible]
         for layer in shown[:-1]:
-            visible[layer.id] = False
-    return visible
+            taken[layer.id] = shown[-1].id
+    return taken
 
 
 def with_discovery(entry: Entry, source: Source, label: str) -> bool:

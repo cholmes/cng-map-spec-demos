@@ -114,15 +114,43 @@ def test_a_hidden_layer_is_reported_and_not_drawn():
     assert any("visibility is none" in note for note in result.dropped)
 
 
-def test_inline_layers_patch_a_referenced_style_by_id():
-    reference = [{"id": "a", "type": "fill"}, {"id": "b", "type": "line"}]
+def test_inline_layers_merge_patch_a_referenced_style_by_id():
+    reference = [
+        {"id": "a", "type": "fill"},
+        {
+            "id": "b",
+            "type": "line",
+            "layout": {"line-cap": "round"},
+            "paint": {"line-color": "#fff", "line-width": 3, "line-blur": 1},
+        },
+    ]
     inline = (
-        {"id": "b", "type": "line", "paint": {"line-color": "#000"}},
+        {"id": "b", "paint": {"line-color": "#000", "line-blur": None}},
         {"id": "c", "type": "circle"},
     )
     merged = merge(reference, inline)
-    assert [layer["id"] for layer in merged] == ["a", "b", "c"]
+    # An override naming an id the referenced style lacks is ignored, not
+    # appended: an override is a statement about something that exists.
+    assert [layer["id"] for layer in merged] == ["a", "b"]
+    # The patch merges property by property, so everything else survives.
     assert merged[1]["paint"]["line-color"] == "#000"
+    assert merged[1]["paint"]["line-width"] == 3
+    assert merged[1]["layout"] == {"line-cap": "round"}
+    # An explicit null deletes the member it names, per RFC 7396.
+    assert "line-blur" not in merged[1]["paint"]
+    # The referenced style is not mutated.
+    assert reference[1]["paint"]["line-color"] == "#fff"
+
+
+def test_an_array_in_a_patch_replaces_rather_than_merges():
+    reference = [{"id": "a", "type": "line", "paint": {"line-dasharray": [2, 2, 6]}}]
+    merged = merge(reference, ({"id": "a", "paint": {"line-dasharray": [1, 1]}},))
+    assert merged[0]["paint"]["line-dasharray"] == [1, 1]
+
+
+def test_inline_layers_with_no_referenced_style_are_the_style():
+    inline = ({"id": "a", "type": "fill"}, {"id": "b", "type": "line"})
+    assert [layer["id"] for layer in merge([], inline)] == ["a", "b"]
 
 
 def test_binding_keeps_only_the_declared_source_layers_of_a_tiled_source():

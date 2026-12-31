@@ -79,24 +79,33 @@ read whole, because tiles of the same data are not the same features.
 | `visible` | the node's checkbox | nothing; the exclusive-group rule (last visible member wins) is applied first |
 | `minzoom` / `maxzoom` | scale-based visibility | the conversion is `scale = 156543.03392 × cos(lat) / 2^zoom / 0.00028`, evaluated once at `view.center` latitude. QGIS compares scales, so the boundary drifts as the canvas moves north or south, and the spec's half-open bounds (`>= minzoom`, `< maxzoom`) cannot be expressed |
 | `opacity` | layer opacity | the spec multiplies named paint properties; QGIS multiplies the whole layer |
-| `view` | canvas centre and scale | `pitch` has no 2D equivalent; `bearing` becomes canvas rotation |
+| `view` | canvas extent, or centre and scale | a `bbox` view is fitted to the canvas and wins over `center`+`zoom` when both are present, per the spec; `bearing` becomes canvas rotation and `pitch` has no 2D equivalent. The canvas has no box, so an export writes its centre and zoom and says the authored box was dropped |
 | `extent.bbox` | the project's preset full extent | nothing |
 | `extent.zoom_range` | — | QGIS has no navigation limit; the report says so, and the export writes the range back (the 0.1.0 `minzoom`/`maxzoom` spelling is read as a legacy alias, never written) |
-| `slot` | — | QGIS has no basemap label boundary, so every overlay draws above the whole basemap |
+| `slot` | — | QGIS has no basemap label boundary, so every overlay draws above the whole basemap. `below-labels` (the default) is the one QGIS cannot honour: each affected layer is reported `approximated`, and only where the document has a basemap to be below |
 | `tooltip` | a map tip | the user turns map tips on in the View menu; a map tip shows on hover, so it is the natural vehicle |
-| `popup` | a map tip, when the layer has no `tooltip` | QGIS Identify is the click path and shows every attribute; legacy `trigger: "hover"` reads as a tooltip |
-| `highlight` | — | QGIS has no per-layer hover highlight; the layer is reported approximated |
+| `popup` | a map tip, when the layer has no `tooltip` | QGIS Identify is the click path and shows every attribute; legacy `trigger: "hover"` reads as a tooltip. Both objects are written back unchanged |
+| `highlight` | — | QGIS has no per-layer hover highlight; the layer is reported `approximated` and the field is written back unchanged |
 | `interaction` | — | QGIS is not an embedded viewer; kept and written back unchanged |
 | `style_spec` | — | kept and written back unchanged |
-| `source.auth` | a note in the report | QGIS holds credentials its own way; the hint names the scheme so the reader knows what to supply |
+| `source.auth` | a note in the report | QGIS holds credentials its own way; the hint names the scheme so the reader knows what to supply. A source URL carrying credential-shaped query parameters (`token`, `api_key`, `sig`, …) is warned about on open and on save |
 | `source.crs` | rides along in the kept Source Object | the file's own header is what QGIS reads |
 | `local` source | GDAL/OGR layer from the file beside the document | missing file fails with the file's name; a **working** export writes `local` sources, a **published** export (checkbox) leaves those layers out |
-| `legend` | — | QGIS builds its legend from symbology; an authored legend has nowhere to go |
+| `legend` | — | QGIS builds its legend from symbology and renders no authored one, map-level or per-layer. Each is reported once and written back unchanged |
 | `attribution` | layer attribution | nothing |
-| `provenance` | — | not kept |
-| `thumbnail` | a project entry | nothing renders it; the export writes it back unchanged, data URI and all |
+| `provenance` | — | nothing in QGIS shows it; it rides along in a custom property and is written back unchanged |
+| `thumbnail` | a project entry | nothing renders it, and the export does **not** write it back: it pictures the map before the export, and the spec forbids carrying a parent's thumbnail over as the fork's own |
 | `source.alternates` | the delivery QGIS draws best | the entries not drawn are kept and written back; a discovered delivery is added on export; an entry declaring `purpose: lower-fidelity` or `rendered` yields to an equally readable one |
 | `projection` | the project CRS | zoom fields stay WebMercatorQuad zooms whatever the projection |
+| `id`, `description`, `attribution`, `license`, `created`, `keywords`, `links`, `extensions` | a project entry (`description` becomes the project abstract) | QGIS has no state for any of them, so they ride along and are written back byte for byte; the export says so per class of field |
+
+Every per-layer outcome uses the spec's own closed vocabulary — `loading`,
+`loaded`, `approximated`, `hidden`, `hidden-by-group`, `skipped`, `failed` —
+so one broken map opened here and in another client is described the same
+way. A layer an exclusive group hides names the member that took the slot. A
+`local` source whose file is not on this machine is `skipped` with the file's
+name, not `failed`: one is a fact about this machine, the other about a
+server.
 
 ## Style conversion, honestly
 
@@ -119,6 +128,25 @@ style layer itself:
 | `text-field` | simple labelling on that field |
 | the other style layers | dropped, each named in the report |
 
+**A referenced stylesheet stays referenced.** When a layer carries
+`style.href`, the export writes the href back and the converted symbology as
+its *patch*, keyed on the id of the style layer the renderer was read from —
+so a cataloged layer goes on tracking its catalog instead of having the
+publisher's stylesheet inlined and thrown away. Inline layers patch a
+referenced style as an [RFC 7396](https://www.rfc-editor.org/rfc/rfc7396)
+JSON Merge Patch per layer id: properties merge, a `null` member deletes, and
+an override naming an id the referenced style lacks is ignored rather than
+appended.
+
+**A feature source with no style draws the spec's normative default
+portrayal** — the fill, outline, line and circle layers of
+`examples/default-portrayal.style.json`, vendored — rather than whatever
+QGIS picks at random. A tiled vector source with no style and no
+`source_layers` has nothing to key a default to; the report says so.
+`source_layers` is authoritative where it is given: binding is restricted to
+it, for a vector tile layer as well as a file layer, and the report names how
+many of the stylesheet's layers that left unbound.
+
 ## Export
 
 `Export Map Document…` writes the project (or, with a group selected, that
@@ -130,6 +158,13 @@ field. Other layers are read from their QGIS URI: XYZ, WMS, WMTS, and
 A layer that reads a **local file** is left out with a warning, per the
 spec's known-gaps rule. Simple symbology becomes inline MapLibre style
 layers; anything else is written without a style and named in the notes.
+
+The export **declares what it dropped**, as the spec's exporter conformance
+requires: one note per class of field, in terms the user can act on. Fields
+QGIS held no state for are a third case the spec does not name — they are
+written back exactly as the document gave them, and the note says so rather
+than claiming QGIS showed them. See
+[docs/spec-feedback.md](docs/spec-feedback.md).
 
 ## Development
 

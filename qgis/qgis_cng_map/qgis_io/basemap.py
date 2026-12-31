@@ -28,8 +28,11 @@ FALLBACK_TEMPLATE = "https://tile.openstreetmap.org/{z}/{x}/{y}.png"
 FALLBACK_ATTRIBUTION = "© OpenStreetMap contributors"
 
 
-def build(source: Source, title: str) -> Built:
-    """Return the layers of a ``maplibre-style`` basemap.
+def build(source: Source, title: str, *, basemap: bool = True) -> Built:
+    """Return the layers of a ``maplibre-style`` source.
+
+    A ``maplibre-style`` source is a legal overlay as well as a basemap, and
+    an overlay drops the style's ``background`` layer.
 
     Raises:
         LayerError: The style cannot be read, or holds no source QGIS can draw.
@@ -40,7 +43,7 @@ def build(source: Source, title: str) -> Built:
         style = fetch_json(source.href)
     except FetchError as error:
         raise LayerError(str(error)) from error
-    parts = split(style, source.href)
+    parts = split(style, source.href, basemap=basemap)
     built = Built(mapping="MapLibre style, converted per tiled source")
     built.notes.extend(parts.notes)
     for style_source in parts.sources:

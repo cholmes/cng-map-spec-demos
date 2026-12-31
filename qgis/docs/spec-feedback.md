@@ -213,3 +213,57 @@ four were implementable as written. What it does not say:
   the same visual result" cannot be honoured by a preset that was not built
   from those parameters, and a client cannot tell. The plugin takes the first
   preset and says so.
+
+
+## 15. What an exporter that carries a field has "not dropped" (Exporter conformance)
+
+The rule is "an exporter MUST surface a list of what did not survive" and
+"MUST NOT silently write a document that looks complete and is not". A desktop
+client has a third case the two sentences do not cover: a field QGIS has no
+state for, which the plugin stashes on open and writes back byte for byte on
+export. The document survives intact, so nothing "did not survive" — and yet
+the user spent a session looking at a map whose legend, popup, provenance and
+map-level attribution QGIS never drew and never let them edit. If they add a
+layer, it gets none of them.
+
+The plugin reports those as a third thing: one note per class of field,
+naming the layers, saying the field was written back exactly as given and
+that QGIS held no state of its own for it. A spec sentence distinguishing
+"dropped" from "carried but not represented" would let two clients word this
+the same way; as written, a client that says nothing because it lost nothing
+is arguably conforming and is certainly less useful.
+
+## 16. `source_layers` is authoritative, but the fallback has two readings
+(Style Object, Binding rules)
+
+"`source_layers`, when present, is **authoritative**: a client MUST restrict
+binding to it without fetching anything." It does not say what to do with a
+style layer that carries no `source-layer` at all against a tiled source.
+Dropping it is the strict reading of "restrict binding to it"; keeping it is
+"bind optimistically", which the same section asks for two paragraphs
+earlier. The plugin keeps such layers — an unbound layer is the one that
+loses the map — and reports how many of the stylesheet's layers the
+restriction left unbound.
+
+## 17. A default portrayal is not reachable for a tiled source (Default portrayal)
+
+"For a **tiled vector source** with no `style` and no `source_layers` … [r]
+eporting the layer `skipped` with that as the reason is conforming, and is
+what a client SHOULD do". In QGIS the layer is already built and already
+drawing by the time the style step runs: the tiles are on screen, in QGIS's
+own symbology, and calling that `skipped` would describe something the reader
+can plainly see. The plugin reports `approximated` with the spec's reason
+instead. `skipped` reading as "not drawn **and not attempted**" is what makes
+the two incompatible; a renderer whose layer construction and portrayal are
+separate steps cannot un-attempt the first.
+
+## 18. Degraded placement has no "there is nothing to be below" case
+(Degraded placement)
+
+QGIS is the second of the three renderer families the section names — one
+layer object per source, no style layer to insert between — so every
+`below-labels` overlay is `approximated`. With no `basemap` in the document
+there are no labels to be below and nothing is lost, but the rule as written
+("MUST report each affected layer") does not say so, and a client following it
+literally reports a degradation on every overlay of every basemap-less map.
+The plugin fires the note only where the document has a basemap.

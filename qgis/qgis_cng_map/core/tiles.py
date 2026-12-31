@@ -36,6 +36,10 @@ class TileSet:
     bounds: tuple[float, float, float, float] | None = None
     vector: bool = False
     attribution: str | None = None
+    # Whether ``vector`` came from the document's own header rather than a
+    # guess. The spec makes the header authoritative over a ``data_type``
+    # declaration, so a client needs to know which it holds.
+    vector_known: bool = False
 
 
 def from_tilejson(document: dict[str, Any], base: str | None = None) -> TileSet | None:
@@ -49,7 +53,10 @@ def from_tilejson(document: dict[str, Any], base: str | None = None) -> TileSet 
         minzoom=_whole(document.get("minzoom")),
         maxzoom=_whole(document.get("maxzoom")),
         bounds=_bounds(bounds),
+        # A TileJSON naming vector_layers is vector, and says so itself. Their
+        # absence is not proof of raster, so it leaves data_type to decide.
         vector="vector_layers" in document,
+        vector_known="vector_layers" in document,
         attribution=document.get("attribution")
         if isinstance(document.get("attribution"), str)
         else None,
@@ -76,13 +83,30 @@ def from_ogc_tileset(
     if "{z}" not in template or "{x}" not in template or "{y}" not in template:
         return None
     limits = _matrix_limits(document)
+    vector, known = _is_vector(document)
     return TileSet(
         template=template,
         minzoom=limits[0],
         maxzoom=limits[1],
         bounds=_ogc_bounds(document),
-        vector=_is_vector(document),
+        vector=vector,
+        vector_known=known,
     )
+
+
+def xyz_template(template: str) -> str | None:
+    """Return the XYZ form of a tile URL template, or None when it has none.
+
+    A WMTS ``template`` is a RESTful tile URL, spelled either with the OGC
+    variables or already XYZ-shaped. Rewriting the former holds for a tile
+    matrix set whose rows and columns are the XYZ grid.
+    """
+    found = template
+    for variable, replacement in _OGC_VARIABLES.items():
+        found = found.replace(variable, replacement)
+    if "{z}" not in found or "{x}" not in found or "{y}" not in found:
+        return None
+    return found
 
 
 def _item_link(document: dict[str, Any]) -> str | None:
@@ -126,17 +150,18 @@ def _ogc_bounds(document: dict[str, Any]) -> tuple[float, float, float, float] |
         return None
 
 
-def _is_vector(document: dict[str, Any]) -> bool:
+def _is_vector(document: dict[str, Any]) -> tuple[bool, bool]:
+    """Return whether an OGC tileset is vector, and whether it said so itself."""
     kind = document.get("dataType")
     if isinstance(kind, str):
-        return kind.lower() == "vector"
+        return kind.lower() == "vector", True
     links = document.get("links")
     if isinstance(links, list):
         for link in links:
-            if isinstance(link, dict) and link.get("rel") == "item":
-                media = str(link.get("type") or "")
-                return "mvt" in media or "vnd.mapbox-vector-tile" in media
-    return False
+            if isinstance(link, dict) and link.get("rel") == "item" and link.get("type"):
+                media = str(link["type"])
+                return ("mvt" in media or "vnd.mapbox-vector-tile" in media), True
+    return False, False
 
 
 def _whole(value: object) -> int | None:

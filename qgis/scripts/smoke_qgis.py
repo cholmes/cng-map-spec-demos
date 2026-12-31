@@ -87,8 +87,16 @@ def file_layers(paths: dict[str, str]) -> list[dict[str, object]]:
         if kind == "pmtiles":
             source["data_type"] = "vector"
         if kind == "cog":
+            # More bands and ranges than QGIS draws here, plus a resampling
+            # this plugin does not apply: the report must name each loss.
             source.update(
-                {"bidx": [1], "rescale": [[0, 63]], "colormap_name": "viridis", "nodata": 0}
+                {
+                    "bidx": [1, 1, 1],
+                    "rescale": [[0, 63], [0, 63]],
+                    "colormap_name": "viridis",
+                    "nodata": 0,
+                    "resampling": "bilinear",
+                }
             )
         layers.append({"id": f"{kind}-layer", "title": f"{kind} source", "source": source})
     return layers

@@ -42,15 +42,26 @@ def test_the_simple_example_keeps_its_source_and_its_circle_style():
     assert paint["circle-stroke-color"] == "#ffffff"
 
 
-@pytest.mark.parametrize(
-    "field",
-    ["popup", "legend", "provenance", "attribution", "description", "keywords", "license"],
-)
-def test_the_simple_example_loses_the_fields_qgis_has_no_place_for(field):
-    _original, document, _notes = round_trip("simple.map.json")
-    layer = document["layers"][0]
-    assert field not in layer or field == "attribution"
-    assert field not in document or field in {"attribution", "description"}
+@pytest.mark.parametrize("field", ["popup", "legend", "provenance"])
+def test_the_layer_fields_qgis_holds_no_state_for_ride_along(field):
+    original, document, notes = round_trip("simple.map.json")
+    layer = next(item for item in original.layers if item.id == "coffee-shops")
+    written = document["layers"][0]
+    if getattr(layer, field, None) is None:
+        pytest.skip(f"the example carries no {field}")
+    assert field in written
+    # The export says so rather than letting the reader believe QGIS showed it.
+    assert any(field in note for note in notes)
+
+
+@pytest.mark.parametrize("field", ["keywords", "license", "id", "links"])
+def test_the_map_fields_qgis_holds_no_state_for_ride_along(field):
+    original, document, _notes = round_trip("simple.map.json")
+    if not getattr(original, field, None):
+        pytest.skip(f"the example carries no {field}")
+    assert field in document
+
+
 
 
 def test_the_remix_example_keeps_its_groups_and_zoom_limits():
@@ -80,15 +91,16 @@ def test_the_remix_example_keeps_the_cog_render_parameters():
     assert flood["source"]["rescale"] == [[0, 1]]
 
 
-def test_the_remix_example_loses_a_referenced_stylesheet():
+def test_the_remix_example_keeps_tracking_its_referenced_stylesheet():
     original, document, _notes = round_trip("remix.map.json")
     fields_in = next(layer for layer in original.layers if layer.id == "fields")
     assert fields_in.style is not None
     assert fields_in.style.href is not None
     fields_out = next(layer for layer in document["layers"] if layer["id"] == "fields")
-    # Nothing fetched the stylesheet here, so no style comes back. The plugin
-    # inside QGIS writes the converted symbology instead of the reference.
-    assert "style" not in fields_out
+    # The reference survives, so a cataloged layer goes on tracking its
+    # catalog rather than having the publisher's stylesheet inlined and
+    # thrown away. Nothing fetched it here, so there is no override to write.
+    assert fields_out["style"] == {"href": fields_in.style.href}
 
 
 def test_the_extent_survives_with_its_zoom_range():
