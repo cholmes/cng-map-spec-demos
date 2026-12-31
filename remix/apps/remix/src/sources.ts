@@ -10,7 +10,7 @@
 // tile templates here, because that is the only form MapLibre takes.
 
 import { PMTiles } from 'pmtiles';
-import { localRef, providedLocalFile, type Layer, type Source } from '@cng-map-remix/map-doc';
+import { localRef, providedLocalFile, wmtsTileTemplate, type Layer, type Source } from '@cng-map-remix/map-doc';
 import { loadFlatGeobuf, loadGeoJson, loadGeoParquet, type FeatureCollection } from './features.ts';
 
 export type SourceShape = 'vector' | 'raster' | 'features' | 'style';
@@ -94,25 +94,16 @@ export function wmsTemplate(source: Source): string {
 }
 
 /**
- * A WMTS KVP GetTile template.
- *
- * SPEC NOTE: this assumes the tile matrix ids are the zoom numbers of the
- * declared tile matrix set. Many services name them `EPSG:3857:7` or `07`, and
- * the document gives a client no way to know — resolving that needs the
- * capabilities XML, which the spec does not say to fetch.
+ * Why this client cannot draw a delivery it otherwise knows the type of.
+ * `undefined` means it can. This is the spec's "support is not binary": the
+ * choice between deliveries reads it, so a `wmts` entry with no `template`
+ * lets a plain `xyz` alternate be taken instead of being skipped outright.
  */
-export function wmtsTemplate(source: Source): string {
-  const url = new URL(source.href as string);
-  const params = url.searchParams;
-  params.set('SERVICE', 'WMTS');
-  params.set('REQUEST', 'GetTile');
-  params.set('VERSION', '1.0.0');
-  params.set('LAYER', source['layer'] as string);
-  params.set('STYLE', (source['style'] as string) ?? 'default');
-  params.set('TILEMATRIXSET', (source['tile_matrix_set'] as string) ?? 'WebMercatorQuad');
-  params.set('FORMAT', 'image/png');
-  for (const [key, value] of Object.entries((source['dimensions'] as Record<string, unknown>) ?? {})) params.set(key.toUpperCase(), String(value));
-  return `${url.toString()}&TILEMATRIX={z}&TILEROW={y}&TILECOL={x}`;
+export function unreadableReason(source: Source): string | undefined {
+  if (source.type === 'wmts' && wmtsTileTemplate(source) === null) {
+    return 'this client does not fetch WMTS capabilities, and the source carries no `template` to build tile URLs from';
+  }
+  return undefined;
 }
 
 /** An OGC API — Tiles `item` link template, rewritten to MapLibre's {z}/{x}/{y}. */
@@ -282,8 +273,13 @@ export async function resolveSource(layer: Layer, _sourceId: string): Promise<Re
 
     case 'wms':
       return rasterDef([wmsTemplate(source)]);
-    case 'wmts':
-      return rasterDef([wmtsTemplate(source)]);
+    case 'wmts': {
+      const template = wmtsTileTemplate(source);
+      // The engine skips such a layer before it gets here; this is the guard
+      // that keeps a fabricated URL from ever being requested.
+      if (!template) throw new Error(unreadableReason(source) as string);
+      return rasterDef([template]);
+    }
 
     case 'cog':
       // Drawn by @cngeo/maplibre's deck.gl COG renderer, not by a MapLibre source.

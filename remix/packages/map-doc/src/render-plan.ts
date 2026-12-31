@@ -9,7 +9,8 @@
 import { styleApplies } from './validate.ts';
 import { effectiveBBox, flatten } from './document.ts';
 import { extentZoomRange } from './normalize.ts';
-import type { Group, Layer, MapDocument, Slot } from './types.ts';
+import { groupParentCycles } from './groups.ts';
+import type { Group, Layer, MapDocument, Slot, View } from './types.ts';
 import { overlays } from './validate.ts';
 
 export interface PlanEntry {
@@ -56,6 +57,11 @@ export interface RenderPlan {
   maxZoom?: number;
   /** Groups then ungrouped layers, in the order the spec gives for the switcher. */
   switcher: SwitcherNode[];
+  /**
+   * Map-level status: the conditions that have no layer to report against —
+   * an ignored `projection`, a group cycle, an exclusive group that had to
+   * pick a winner. Every entry reads as an `approximated` for the document.
+   */
   warnings: string[];
 }
 
@@ -70,13 +76,21 @@ export interface ResolvedView {
 const WORLD_VIEW: ResolvedView = { center: [0, 20], zoom: 1 };
 
 /** A rough center/zoom for a box; a client with a map object refines it by
- * calling fitBounds (via the plan's `fitBbox`). This keeps the plan pure. */
-function viewFromBbox(box: [number, number, number, number]): ResolvedView {
+ * calling fitBounds (via the plan's `fitBbox`). This keeps the plan pure.
+ *
+ * "`bearing` and `pitch` apply to either form", so an authored view's two
+ * angles ride along with the box rather than being lost with its center. */
+function viewFromBbox(box: [number, number, number, number], from?: View): ResolvedView {
   const lon = (box[0] + box[2]) / 2;
   const lat = (box[1] + box[3]) / 2;
   const span = Math.max(Math.abs(box[2] - box[0]), 0.0001);
   const zoom = Math.max(0, Math.min(18, Math.log2(360 / span)));
-  return { center: [lon, lat], zoom: Number(zoom.toFixed(2)) };
+  return {
+    center: [lon, lat],
+    zoom: Number(zoom.toFixed(2)),
+    ...(from?.bearing !== undefined ? { bearing: from.bearing } : {}),
+    ...(from?.pitch !== undefined ? { pitch: from.pitch } : {}),
+  };
 }
 
 /** The default `view`: fit `extent.bbox`, else the union of layer bboxes, else the world. */
@@ -97,6 +111,33 @@ export function defaultView(doc: MapDocument): { view: ResolvedView; isDefault: 
 export function buildRenderPlan(doc: MapDocument): RenderPlan {
   const warnings: string[] = [];
   const groups = new Map<string, Group>((Array.isArray(doc.groups) ? doc.groups : []).map((g) => [g.id, g]));
+
+  // --- map-level status ---------------------------------------------------
+  //
+  // "Some conditions have no layer to report against: an unenforced `extent`,
+  // an ignored `projection`, an unsupported document-level field. Clients
+  // SHOULD report these at map level with the same vocabulary." `warnings` is
+  // that list for this client; every entry below is an `approximated`.
+
+  // A MapLibre map draws WebMercatorQuad and nothing else here, and "a
+  // display-only client … MUST report `approximated` at map level naming the
+  // projection, rather than claim the document was honoured". (`102100` has
+  // already been aliased to `EPSG:3857` at ingress.)
+  const projection = doc.projection;
+  const code = typeof projection === 'string' ? projection : typeof projection?.code === 'string' ? projection.code : undefined;
+  if (code !== undefined && code !== 'EPSG:3857') {
+    warnings.push(`Approximated: this map asks for ${code}; this client draws Web Mercator (EPSG:3857) and places the document's scale bounds accordingly.`);
+  }
+
+  // A cycle through `parent` makes the document invalid, but "a client that
+  // finds one SHOULD treat the groups in it as top-level and report at map
+  // level rather than hang" — which is what the flat switcher below does.
+  const cyclicGroups = groupParentCycles(doc.groups);
+  if (cyclicGroups.length) {
+    warnings.push(
+      `Approximated: ${cyclicGroups.map((id) => `"${id}"`).join(', ')} ${cyclicGroups.length === 1 ? 'is a group reachable' : 'are groups reachable'} from itself through parent; the cycle is read as top-level rather than followed.`,
+    );
+  }
 
   const entries: PlanEntry[] = overlays(doc).map((layer, index) => {
     const group = typeof layer.group === 'string' ? groups.get(layer.group) : undefined;
@@ -138,7 +179,7 @@ export function buildRenderPlan(doc: MapDocument): RenderPlan {
   const viewBbox = flatten(doc.view?.bbox);
   const authored = doc.view;
   const view: ResolvedView = viewBbox
-    ? viewFromBbox(viewBbox)
+    ? viewFromBbox(viewBbox, authored)
     : authored?.center !== undefined && authored.zoom !== undefined
       ? {
           center: authored.center,

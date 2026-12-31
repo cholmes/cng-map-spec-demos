@@ -18,6 +18,7 @@
 
 import type { Layer } from './types.ts';
 import type { PlanEntry, RenderPlan } from './render-plan.ts';
+import { isDegradingPurpose } from './delivery.ts';
 
 export type LayerStateKind = 'loading' | 'loaded' | 'approximated' | 'hidden' | 'hidden-by-group' | 'skipped' | 'failed';
 
@@ -33,11 +34,14 @@ export interface LayerState {
 
 /** What the client knows about a layer it tried to draw. */
 export interface LayerOutcome {
-  status: 'loading' | 'ready' | 'error';
+  /** `skipped` is "not drawn and not attempted": a fact about the client. */
+  status: 'loading' | 'ready' | 'error' | 'skipped';
   message?: string;
   featureCount?: number;
   /** The delivery used, when it was not the canonical source. */
   deliveredAs?: string;
+  /** That delivery's `purpose`, which decides whether the layer is approximated. */
+  deliveredPurpose?: string;
 }
 
 const TRANSPORT = /failed to fetch|networkerror|load failed/i;
@@ -97,6 +101,18 @@ export function layerState(plan: RenderPlan, entry: PlanEntry, outcome: LayerOut
     };
   }
 
+  // "Not drawn and not attempted — an unsupported source type, a CRS the
+  // client cannot reproject, a tiled source with no style and no
+  // `source_layers`." It outranks `hidden`: a reader who turns a skipped layer
+  // on still needs to be told why nothing appeared.
+  if (outcome?.status === 'skipped') {
+    return {
+      kind: 'skipped',
+      text: outcome.message ?? 'Not drawn: this client cannot read this layer.',
+      detail: 'Nothing was attempted, so this is a fact about this client rather than about the server.',
+    };
+  }
+
   // A reader who switches an exclusive group sees the other member turned off.
   // Whether the plan knocked it out (both were authored visible) or an editor
   // wrote `visible: false` into the document is an implementation detail: to
@@ -121,6 +137,16 @@ export function layerState(plan: RenderPlan, entry: PlanEntry, outcome: LayerOut
   }
 
   if (outcome?.deliveredAs) {
+    // "When it does take one it SHOULD report the layer `approximated` naming
+    // the purpose": a `fallback`, `lower-fidelity` or `rendered` delivery is
+    // less than the document asks for, and the reader is told which.
+    if (isDegradingPurpose(outcome.deliveredPurpose)) {
+      return {
+        kind: 'approximated',
+        text: `Drawn from the ${outcome.deliveredAs} delivery, which the document marks "${outcome.deliveredPurpose}".`,
+        detail: `This client cannot read the canonical ${layer.source.type} source, so the reader is seeing less than the document asks for.`,
+      };
+    }
     return {
       kind: 'loaded',
       text: `Drawn from the ${outcome.deliveredAs} delivery.`,

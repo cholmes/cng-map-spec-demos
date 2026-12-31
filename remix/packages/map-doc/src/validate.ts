@@ -20,6 +20,7 @@ import {
   type SourceType,
 } from './types.ts';
 import { normalizeMapDocument } from './normalize.ts';
+import { groupParentCycles } from './groups.ts';
 
 export interface Issue {
   path: string;
@@ -45,7 +46,9 @@ const KNOWN_SOURCE_FIELDS: Record<SourceType, string[]> = {
   geoparquet: [],
   flatgeobuf: [],
   wms: ['layers', 'styles', 'format', 'transparent', 'dimensions'],
-  wmts: ['layer', 'style', 'tile_matrix_set', 'dimensions'],
+  // `template` is the way to avoid the capabilities fetch, `format` the parity
+  // field with `wms`; both are spec fields and neither is an unknown.
+  wmts: ['layer', 'style', 'format', 'tile_matrix_set', 'template', 'dimensions'],
   'maplibre-style': [],
   local: ['name', 'media_type', 'size'],
 };
@@ -97,8 +100,19 @@ function validateSource(source: unknown, path: string, errors: Issue[], warnings
     return;
   }
   const type = source['type'];
-  if (!isString(type) || !SOURCE_TYPES.includes(type as SourceType)) {
-    errors.push({ path: `${path}.type`, message: `source.type must be one of ${SOURCE_TYPES.join(', ')}` });
+  if (!isString(type)) {
+    errors.push({ path: `${path}.type`, message: 'source.type is required' });
+    return;
+  }
+  if (!SOURCE_TYPES.includes(type as SourceType)) {
+    // "A client that does not support a source type SHOULD skip the layer and
+    // inform the user, and MUST NOT fail the whole map." A type this version
+    // does not define is the same case: the layer is reported `skipped`, the
+    // document opens.
+    warnings.push({
+      path: `${path}.type`,
+      message: `not a source type map_version 0.1.0 defines (${SOURCE_TYPES.join(', ')}); the layer is skipped, not the document`,
+    });
     return;
   }
   const t = type as SourceType;
@@ -277,7 +291,9 @@ function validateLayer(layer: unknown, path: string, isBasemap: boolean, errors:
       }
     }
     const src = layer['source'];
-    if (isObject(src) && isString(src['type']) && !styleApplies(src as Source)) {
+    // Only a type this version defines can be said to deliver imagery; an
+    // unknown one is skipped, and its `style` is not an error.
+    if (isObject(src) && isString(src['type']) && SOURCE_TYPES.includes(src['type'] as SourceType) && !styleApplies(src as Source)) {
       errors.push({ path: `${path}.style`, message: `style MUST NOT be given where the source delivers rendered imagery (source.type ${String(src['type'])})` });
     }
   }
@@ -353,14 +369,20 @@ export function validateMapDocument(doc: unknown): ValidationResult {
     if (!isObject(view)) {
       errors.push({ path: 'view', message: 'view must be an object' });
     } else {
+      // "Either `bbox`, or `center` AND `zoom`." `center`/`zoom` are REQUIRED
+      // only where `bbox` is absent — and `bbox` wins when both are present.
+      const hasBbox = view['bbox'] !== undefined;
+      if (hasBbox) checkBBox(view['bbox'], 'view.bbox', errors);
       const center = view['center'];
-      if (!Array.isArray(center) || center.length !== 2 || !center.every(isNumber)) {
-        errors.push({ path: 'view.center', message: 'center is required: [longitude, latitude] in WGS 84' });
-      } else if ((center[1] as number) < -90 || (center[1] as number) > 90) {
-        errors.push({ path: 'view.center', message: 'latitude outside -90..90' });
+      if (center !== undefined || !hasBbox) {
+        if (!Array.isArray(center) || center.length !== 2 || !center.every(isNumber)) {
+          errors.push({ path: 'view.center', message: 'a view needs bbox, or center ([longitude, latitude] in WGS 84) and zoom' });
+        } else if ((center[1] as number) < -90 || (center[1] as number) > 90) {
+          errors.push({ path: 'view.center', message: 'latitude outside -90..90' });
+        }
       }
-      if (view['zoom'] === undefined) errors.push({ path: 'view.zoom', message: 'zoom is required' });
-      else checkZoom(view['zoom'], 'view.zoom', errors);
+      if (view['zoom'] !== undefined) checkZoom(view['zoom'], 'view.zoom', errors);
+      else if (!hasBbox) errors.push({ path: 'view.zoom', message: 'a view needs bbox, or center and zoom' });
       if (view['pitch'] !== undefined && (!isNumber(view['pitch']) || view['pitch'] < 0 || view['pitch'] > 85)) {
         errors.push({ path: 'view.pitch', message: 'pitch must be 0..85' });
       }
@@ -474,26 +496,15 @@ export function validateMapDocument(doc: unknown): ValidationResult {
         }
       });
       // "A cycle — a group reachable from itself through `parent` — makes the
-      // document invalid; clients MUST NOT follow one."
-      const parents = new Map<string, string>();
-      for (const group of doc['groups']) {
-        if (isObject(group) && isString(group['id']) && isString(group['parent'])) parents.set(group['id'], group['parent']);
-      }
-      const reported = new Set<string>();
-      for (const start of parents.keys()) {
-        const seen = new Set<string>();
-        let at: string | undefined = start;
-        while (at !== undefined && parents.has(at)) {
-          if (seen.has(at)) {
-            if (!reported.has(at)) {
-              reported.add(at);
-              errors.push({ path: 'groups', message: `group ${JSON.stringify(at)} is reachable from itself through parent; groups MUST NOT form a cycle` });
-            }
-            break;
-          }
-          seen.add(at);
-          at = parents.get(at);
-        }
+      // document invalid; clients MUST NOT follow one, and a client that finds
+      // one SHOULD treat the groups in it as top-level and report at map level
+      // rather than hang." A reader is better served by the map than by a
+      // refusal, so this is a warning and the plan flattens the cycle.
+      for (const id of groupParentCycles(doc['groups'])) {
+        warnings.push({
+          path: 'groups',
+          message: `group ${JSON.stringify(id)} is reachable from itself through parent; groups MUST NOT form a cycle, and this one is read as top-level`,
+        });
       }
     }
   }

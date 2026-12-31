@@ -115,7 +115,13 @@ export function loadMap(id: string): StoredMap | undefined {
     return saved;
   }
   const sample = SAMPLES.find((s) => s.id === id);
-  return sample ? { id, doc: normalizeMapDocument(structuredClone(sample)), savedAt: sample.updated ?? '' } : undefined;
+  if (!sample) return undefined;
+  // Through the same door as a document opened by URL, file or link: the
+  // bundled samples used to be handed straight to the engine, so a validator
+  // rule they broke (a `view` with only a `bbox`, once) went unnoticed until
+  // someone opened the same map from the spec repo.
+  const { doc } = parseMapDocument(JSON.stringify(sample));
+  return { id, doc, savedAt: sample.updated ?? '' };
 }
 
 const derivedFromOf = (doc: MapDocument): string | undefined =>

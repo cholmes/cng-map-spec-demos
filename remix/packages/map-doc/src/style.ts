@@ -54,13 +54,32 @@ function absolute(href: string, base: string | undefined): string {
 }
 
 /**
+ * RFC 7396 JSON Merge Patch, as the Style Object's patch rule requires:
+ * objects merge recursively, an explicit `null` member deletes the member it
+ * names, and arrays and scalars replace outright (so a `filter` or a
+ * `line-dasharray` an override states wins whole, rather than merging
+ * index by index).
+ */
+function mergePatch(target: unknown, patch: unknown): unknown {
+  if (!isObject(patch)) return structuredClone(patch);
+  const out: Unknown = isObject(target) ? { ...(structuredClone(target) as Unknown) } : {};
+  for (const [key, value] of Object.entries(patch)) {
+    if (value === null) delete out[key];
+    else out[key] = mergePatch(out[key], value);
+  }
+  return out;
+}
+
+/**
  * Combine a fetched stylesheet with a layer's inline `layers`.
  *
- * SPEC NOTE: "an inline layer whose `id` matches a referenced style layer's
- * `id` replaces it; other inline layers apply after the referenced ones." The
- * replacement is read as whole-object replacement, not a deep merge: the spec
- * says "replaces it", and a deep merge has no defined answer for arrays
- * (`filter`, `line-dasharray`) or for removing a property.
+ * The patch rule: "an RFC 7396 JSON Merge Patch, with one exception: `layers`
+ * merges by each layer's `id`, and an override layer whose `id` the referenced
+ * style does not contain is ignored." So an override changes one colour and
+ * keeps every other property the publisher wrote, and one naming an id the
+ * style lacks is dropped — "an override is a statement about something that
+ * exists". With no `style.href` there is nothing to patch and the inline
+ * layers ARE the style; all of them apply.
  *
  * @param style the Layer Object's style (href already fetched into styleDoc)
  * @param styleDoc the parsed stylesheet at `style.href`, if there is one
@@ -96,14 +115,31 @@ export function resolveStyle(style: Style | undefined, styleDoc?: Unknown, style
 
   const inline = (style?.layers ?? []).filter((l): l is StyleLayer => isObject(l) && typeof l['id'] === 'string');
   const byId = new Map(inline.map((l) => [l.id, l]));
-  const used = new Set<string>();
-  const patched: StyleLayer[] = referenced.map((l) => {
-    const replacement = byId.get(l.id);
-    if (!replacement) return structuredClone(l);
-    used.add(l.id);
-    return structuredClone(replacement);
-  });
-  for (const l of inline) if (!used.has(l.id)) patched.push(structuredClone(l));
+  // There is something to patch only where the referenced stylesheet arrived.
+  // An `href` whose fetch failed leaves the inline layers as the whole style —
+  // the alternative is a layer with a style and nothing drawn.
+  const referencing = styleDoc !== undefined;
+  if (!referencing && typeof style?.href === 'string' && style.href !== '') {
+    notes.push('The referenced stylesheet could not be read; the inline layers are used whole rather than as a patch.');
+  }
+  let patched: StyleLayer[];
+  if (referencing) {
+    const used = new Set<string>();
+    patched = referenced.map((l) => {
+      const override = byId.get(l.id);
+      if (!override) return structuredClone(l);
+      used.add(l.id);
+      return mergePatch(l, override) as StyleLayer;
+    });
+    const ignored = inline.filter((l) => !used.has(l.id)).map((l) => l.id);
+    if (ignored.length) {
+      notes.push(`The referenced stylesheet has no layer ${ignored.map((id) => `"${id}"`).join(', ')}; the override is ignored, not appended.`);
+    }
+  } else {
+    // The inline-only form: there is no referenced style, so every inline
+    // layer is the style rather than an override of one.
+    patched = inline.map((l) => structuredClone(l));
+  }
 
   return {
     layers: patched,
@@ -292,12 +328,19 @@ export function mergeSprites(
   return out;
 }
 
+/** The reserved id a basemap style uses to declare where its labels begin. */
+export const LABEL_BOUNDARY_LAYER_ID = 'cng:label-boundary';
+
 /**
- * The *label boundary*: the index of the basemap style's first `symbol` layer
- * whose layout has a `text-field`, falling back to the first `symbol` layer,
- * else the end of the basemap's layers.
+ * The *label boundary*: the declared `cng:label-boundary` layer if the basemap
+ * publishes one — "Clients MUST locate it by its id, and MUST NOT locate it by
+ * position or index", and MUST prefer it to the heuristic — else the index of
+ * the first `symbol` layer whose layout has a `text-field`, falling back to the
+ * first `symbol` layer, else the end of the basemap's layers.
  */
 export function labelBoundary(basemapLayers: readonly StyleLayer[]): number {
+  const declared = basemapLayers.findIndex((l) => l?.id === LABEL_BOUNDARY_LAYER_ID);
+  if (declared !== -1) return declared;
   let firstSymbol = -1;
   for (let i = 0; i < basemapLayers.length; i++) {
     const layer = basemapLayers[i];
@@ -316,28 +359,49 @@ export function labelBoundaryId(basemapLayers: readonly StyleLayer[]): string | 
 }
 
 /**
- * A default portrayal for a data source with no `style`: fill, outline and
- * circles, each filtered to its own geometry type. The spec only says "clients
- * use a default portrayal" and defines nothing, so this is a client choice.
+ * The normative default portrayal, transcribed from the spec's own
+ * examples/default-portrayal.style.json: a fill, a polygon outline, a line and
+ * a circle, keyed on geometry type, in neutral grey-blue.
+ *
+ * "Clients rendering a feature source (`geojson`, `flatgeobuf`, `geoparquet`)
+ * with no `style` MUST draw it as that document describes, up to their own
+ * translation loss" — so the colours, widths and opacity here are not a client
+ * choice and MUST NOT be varied per layer. The only things added are the
+ * namespacing prefix every style layer gets and the `source-layer` injection
+ * the binding rules need; `source` is dropped because merge rule 2 replaces it.
  */
-export function defaultPortrayal(layerId: string, color: string, sourceLayer?: string): StyleLayer[] {
+export function defaultPortrayal(layerId: string, sourceLayer?: string): StyleLayer[] {
   const base: Unknown = sourceLayer ? { 'source-layer': sourceLayer } : {};
-  const geom = (types: string[]): unknown => ['match', ['geometry-type'], types, true, false];
   return [
-    { id: `${layerId}-fill`, type: 'fill', ...base, filter: geom(['Polygon', 'MultiPolygon']), paint: { 'fill-color': color, 'fill-opacity': 0.3 } },
     {
-      id: `${layerId}-line`,
-      type: 'line',
+      id: `${layerId}-default-fill`,
+      type: 'fill',
       ...base,
-      filter: geom(['LineString', 'MultiLineString', 'Polygon', 'MultiPolygon']),
-      paint: { 'line-color': color, 'line-width': 1.5 },
+      filter: ['==', ['geometry-type'], 'Polygon'],
+      paint: { 'fill-color': '#4a6f8a', 'fill-opacity': 0.35 },
     },
     {
-      id: `${layerId}-circle`,
+      id: `${layerId}-default-fill-outline`,
+      type: 'line',
+      ...base,
+      filter: ['==', ['geometry-type'], 'Polygon'],
+      layout: { 'line-join': 'round' },
+      paint: { 'line-color': '#2c4557', 'line-width': 1 },
+    },
+    {
+      id: `${layerId}-default-line`,
+      type: 'line',
+      ...base,
+      filter: ['==', ['geometry-type'], 'LineString'],
+      layout: { 'line-cap': 'round', 'line-join': 'round' },
+      paint: { 'line-color': '#2c4557', 'line-width': 1.5 },
+    },
+    {
+      id: `${layerId}-default-circle`,
       type: 'circle',
       ...base,
-      filter: geom(['Point', 'MultiPoint']),
-      paint: { 'circle-color': color, 'circle-radius': 4, 'circle-stroke-color': '#ffffff', 'circle-stroke-width': 1 },
+      filter: ['==', ['geometry-type'], 'Point'],
+      paint: { 'circle-color': '#4a6f8a', 'circle-radius': 4, 'circle-stroke-color': '#ffffff', 'circle-stroke-width': 1 },
     },
   ];
 }

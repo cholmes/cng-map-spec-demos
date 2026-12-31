@@ -7,6 +7,7 @@ import { test } from 'node:test';
 import { parseMapDocument, validateMapDocument } from '../src/validate.ts';
 import { extentZoomRange, normalizeMapDocument } from '../src/normalize.ts';
 import { buildRenderPlan } from '../src/render-plan.ts';
+import { groupParentCycles } from '../src/groups.ts';
 import { absolutizeMap, forkMap } from '../src/document.ts';
 import type { MapDocument } from '../src/types.ts';
 
@@ -182,8 +183,10 @@ test('new-field misuse is caught: interaction, projection, style_spec, auth, loc
       { id: 'b', parent: 'a' },
     ],
   });
-  assert.equal(cycle.valid, false);
-  assert.match(cycle.errors.map((e) => e.message).join(' '), /cycle/);
+  // A cycle is invalid, but "a client that finds one SHOULD treat the groups in
+  // it as top-level and report … rather than hang": the reader keeps the map.
+  assert.equal(cycle.valid, true);
+  assert.match(cycle.warnings.map((e) => e.message).join(' '), /cycle/);
 });
 
 // --- round-trip preservation --------------------------------------------------
@@ -227,4 +230,44 @@ test('normalization never writes the legacy spellings back', () => {
   assert.doesNotMatch(text, /minzoom|maxzoom|trigger/);
   assert.match(text, /zoom_range/);
   assert.match(text, /tooltip/);
+});
+
+test('102100 is read as EPSG:3857, in every spelling and on source.crs', () => {
+  // "`102100` MUST be read as `EPSG:3857`. It is Esri's code for Web Mercator
+  // and appears throughout ArcGIS Web Map JSON; a converter that passes it
+  // through unaliased produces a document no other client resolves."
+  for (const spelling of ['102100', 'EPSG:102100', 'epsg:102100', 'ESRI:102100']) {
+    assert.equal(normalizeMapDocument({ ...base(), projection: spelling }).projection, 'EPSG:3857');
+    const object = normalizeMapDocument({ ...base(), projection: { code: spelling, def: '+proj=merc' } });
+    assert.deepEqual(object.projection, { code: 'EPSG:3857', def: '+proj=merc' });
+  }
+  const layered = normalizeMapDocument({
+    ...base(),
+    basemap: { id: 'b', source: { type: 'xyz', href: 'https://x/{z}/{x}/{y}.png', crs: '102100' } },
+    layers: [
+      {
+        id: 'a',
+        source: {
+          type: 'geoparquet',
+          href: 'https://x/a.parquet',
+          crs: 'EPSG:102100',
+          alternates: [{ type: 'flatgeobuf', href: 'https://x/a.fgb', crs: '102100' }],
+        },
+      },
+    ],
+  });
+  assert.equal(layered.basemap?.source.crs, 'EPSG:3857');
+  assert.equal(layered.layers?.[0]?.source.crs, 'EPSG:3857');
+  assert.equal(layered.layers?.[0]?.source.alternates?.[0]?.crs, 'EPSG:3857');
+  // A projection the client cannot draw is passed through untouched.
+  assert.equal(normalizeMapDocument({ ...base(), projection: 'EPSG:28992' }).projection, 'EPSG:28992');
+});
+
+test('groupParentCycles names only the groups caught in the cycle', () => {
+  assert.deepEqual(groupParentCycles([{ id: 'a', parent: 'b' }, { id: 'b', parent: 'a' }]), ['a', 'b']);
+  // A group pointing INTO a cycle is not itself reachable from itself.
+  assert.deepEqual(groupParentCycles([{ id: 'c', parent: 'a' }, { id: 'a', parent: 'b' }, { id: 'b', parent: 'a' }]), ['a', 'b']);
+  assert.deepEqual(groupParentCycles([{ id: 'a', parent: 'a' }]), ['a']);
+  assert.deepEqual(groupParentCycles([{ id: 'a' }, { id: 'b', parent: 'a' }]), []);
+  assert.deepEqual(groupParentCycles(undefined), []);
 });

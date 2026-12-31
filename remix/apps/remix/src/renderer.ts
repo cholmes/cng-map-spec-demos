@@ -46,8 +46,6 @@ export interface CngPayload {
   /** The stylesheet at `layer.style.href`, already fetched by the engine. */
   styleDoc?: Unknown;
   styleUrl?: string;
-  /** Palette colour for a default portrayal. */
-  color: string;
   /** Set when the document's sprite set needs this layer's icons namespaced. */
   spriteId?: string;
   onResolved?: (resolved: { bbox?: [number, number, number, number]; featureCount?: number; styleLayers: StyleLayer[] }) => void;
@@ -60,10 +58,6 @@ interface Plan {
   /** The layer definitions as the style gave them, which opacity scales from. */
   base: Map<string, StyleLayer>;
 }
-
-const PALETTE = ['#2b6cb0', '#c05621', '#2f855a', '#6b46c1', '#b83280', '#276749'];
-
-export const paletteColor = (index: number): string => PALETTE[index % PALETTE.length] as string;
 
 // --- `highlight` -----------------------------------------------------------
 //
@@ -163,12 +157,13 @@ function dataPlan(payload: CngPayload, resolved: ResolvedSource, sourceId: strin
 
   let styleLayers = resolvedStyle.layers;
   if (!styleLayers.length) {
-    // "If no `style` is given for a data source, clients use a default
-    // portrayal." The spec defines none, so this is a client choice.
+    // "Clients rendering a feature source with no `style` MUST draw it as
+    // [examples/default-portrayal.style.json] describes" — the same neutral
+    // grey-blue for every layer, so two clients drawing the same style-less
+    // layer draw the same thing. "With `source_layers` given, apply the
+    // default portrayal to each named layer."
     const names = resolved.sourceLayers;
-    styleLayers = names?.length
-      ? names.flatMap((name, i) => defaultPortrayal(`${layer.id}-${name}`, paletteColor(i), name))
-      : defaultPortrayal(layer.id, payload.color);
+    styleLayers = names?.length ? names.flatMap((name) => defaultPortrayal(`${layer.id}-${name}`, name)) : defaultPortrayal(layer.id);
   }
 
   // Binding. A tiled source whose layer names cannot be discovered (an `xyz`

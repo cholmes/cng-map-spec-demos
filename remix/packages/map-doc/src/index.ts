@@ -46,7 +46,11 @@ export type {
 } from './types.ts';
 export { DATA_SOURCE_TYPES, DUAL_SOURCE_TYPES, IMAGERY_SOURCE_TYPES, MAP_MEDIA_TYPE, MAP_SUFFIX, MAP_VERSION, SOURCE_TYPES } from './types.ts';
 
-export { extentZoomRange, normalizeMapDocument } from './normalize.ts';
+export { extentZoomRange, normalizeCrsCode, normalizeMapDocument } from './normalize.ts';
+
+export { groupParentCycles } from './groups.ts';
+
+export { wmtsTileTemplate } from './wmts.ts';
 
 export type { CogRenderParams } from './cog.ts';
 export { cogRenderParams } from './cog.ts';
@@ -80,7 +84,7 @@ export type { LayerOutcome, LayerState, LayerStateKind } from './status.ts';
 export { basemapCover, failureReason, groupHolder, layerState } from './status.ts';
 
 export type { Delivery } from './delivery.ts';
-export { chooseDelivery, deliveries, layerAsDelivered, withAlternate } from './delivery.ts';
+export { chooseDelivery, deliveries, isDegradingPurpose, layerAsDelivered, withAlternate } from './delivery.ts';
 
 export type { ThumbnailOptions } from './thumbnail.ts';
 export { canvasToThumbnail, extractDataThumbnail, isDataThumbnail, isSuspectThumbnail, THUMBNAIL_HEIGHT, THUMBNAIL_MAX_BYTES, THUMBNAIL_MIN_BYTES, THUMBNAIL_WIDTH, withoutDataThumbnail } from './thumbnail.ts';
@@ -94,6 +98,7 @@ export {
   defaultPortrayal,
   IGNORED_STYLE_DOC_KEYS,
   labelBoundary,
+  LABEL_BOUNDARY_LAYER_ID,
   labelBoundaryId,
   mergeGlyphs,
   mergeSprites,
