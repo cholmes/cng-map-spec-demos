@@ -16,6 +16,52 @@ export type { SourceBuildContext, SourceBuildResult } from './common.js';
 export { SourceBuildError, statusOfError } from './common.js';
 
 /**
+ * Hosts whose tile services this client prefers during delivery
+ * selection. When a source offers a `tilejson` or `xyz` delivery
+ * (canonical or alternate) on one of these hosts, exact hostname or any
+ * subdomain, the client tries it first, ahead of every other delivery.
+ * This is a client preference for known-fast tile services, not a spec
+ * rule; the spec ranks deliveries by walk order alone. Override per
+ * build via `SourceBuildContext.fastTileHosts`.
+ */
+export const FAST_TILE_HOSTS: readonly string[] = ['portolan-sdi.org'];
+
+/** The candidate's hostname, if it is a tile delivery on a fast tile host. */
+function fastTileHostname(candidate: Source, hosts: readonly string[]): string | undefined {
+  if (candidate.type !== 'tilejson' && candidate.type !== 'xyz') return undefined;
+  if (!candidate.href) return undefined;
+  let hostname: string;
+  try {
+    hostname = new URL(candidate.href).hostname;
+  } catch {
+    return undefined;
+  }
+  return hosts.some((h) => hostname === h || hostname.endsWith(`.${h}`)) ? hostname : undefined;
+}
+
+/**
+ * Reorder a delivery walk so the first fast-tile-host `tilejson`/`xyz`
+ * candidate is tried first. The rest keep their order, so every later
+ * candidate (the canonical included) still gets its turn if the preferred
+ * one fails to build. Returns the reordered list and, when a reorder
+ * happened, a short note naming what was preferred.
+ */
+export function orderFastTilesFirst(
+  candidates: Source[],
+  resolveCandidate: (s: Source) => Source,
+  hosts: readonly string[] = FAST_TILE_HOSTS,
+): { candidates: Source[]; note?: string } {
+  const index = candidates.findIndex((c) => fastTileHostname(resolveCandidate(c), hosts) !== undefined);
+  if (index <= 0) return { candidates };
+  const fast = candidates[index];
+  const hostname = fastTileHostname(resolveCandidate(fast), hosts);
+  return {
+    candidates: [fast, ...candidates.slice(0, index), ...candidates.slice(index + 1)],
+    note: `preferred ${fast.type} delivery on ${hostname} (fast tile host) over canonical ${candidates[0].type}`,
+  };
+}
+
+/**
  * Walk a source's `alternates` list: build the containing source first,
  * then each alternate in order, returning the first one that builds
  * successfully. This implements the spec's "Alternate deliveries" rule —
@@ -40,7 +86,9 @@ export async function buildSourceLayerWithAlternates(
   ctx: SourceBuildContext,
   resolveSourceHref: (s: Source) => Source,
 ): Promise<SourceBuildResult> {
-  const candidates = [source, ...(source.alternates ?? [])];
+  const canonical = source;
+  const walk = orderFastTilesFirst([source, ...(source.alternates ?? [])], resolveSourceHref, ctx.fastTileHosts);
+  const candidates = walk.candidates;
   const errors: string[] = [];
   const statuses: ('skipped' | 'failed')[] = [];
   for (let i = 0; i < candidates.length; i++) {
@@ -56,10 +104,19 @@ export async function buildSourceLayerWithAlternates(
       // without this the only trace of the fallback having happened would
       // be a successful-looking map and these errors silently discarded.
       if (i > 0) {
+        // When the fast-tile reorder put a preferred delivery first and it
+        // failed, the walk can land back on the canonical source; say so
+        // rather than mislabel it an alternate.
+        const label = candidate === canonical ? `canonical ${candidate.type} delivery` : `alternate #${i} (${candidate.type})`;
         result.warnings = [
-          `used alternate #${i} (${candidate.type}) after ${i} earlier candidate(s) failed: ${errors.join('; ')}`,
+          `used ${label} after ${i} earlier candidate(s) failed: ${errors.join('; ')}`,
           ...result.warnings,
         ];
+      } else if (walk.note) {
+        // A fast tile delivery was chosen ahead of the canonical one. This
+        // is a client preference, not a degradation; the note is
+        // informational only.
+        result.warnings = [walk.note, ...result.warnings];
       }
       return result;
     } catch (err) {

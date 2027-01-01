@@ -28,6 +28,7 @@ export {
   parseMapDocument,
 } from './export.js';
 
+export { FAST_TILE_HOSTS, orderFastTilesFirst } from './sources/index.js';
 export { resolveHref, getBaseUrl, restoreTemplateBraces } from './resolve.js';
 export { resolutionAtZoom, specExtentZoomToOlView } from './zoom.js';
 

@@ -2,7 +2,7 @@ import LayerGroup from 'ol/layer/Group.js';
 import type BaseLayer from 'ol/layer/Base.js';
 import { apply as applyMapboxStyle } from 'ol-mapbox-style';
 import type { LayerObject, Source } from './types.js';
-import { buildSourceLayer } from './sources/index.js';
+import { buildSourceLayer, orderFastTilesFirst } from './sources/index.js';
 import { resolveHref } from './resolve.js';
 import { normalizePopupFields } from './popup.js';
 
@@ -226,7 +226,12 @@ export async function resolveBasemap(
 ): Promise<BasemapResult> {
   if (!basemap) return { layers: [], labelSplitIndex: 0, warnings: [] };
 
-  const candidates = [basemap.source, ...(basemap.source.alternates ?? [])];
+  const canonical = basemap.source;
+  const walk = orderFastTilesFirst(
+    [basemap.source, ...(basemap.source.alternates ?? [])],
+    (s) => ({ ...s, href: resolveHref(s.href, baseUrl) }) as Source,
+  );
+  const candidates = walk.candidates;
   const errors: string[] = [];
   for (let i = 0; i < candidates.length; i++) {
     const candidate = candidates[i];
@@ -236,10 +241,13 @@ export async function resolveBasemap(
       // buildSourceLayerWithAlternates: a successful fallback is still
       // worth surfacing as a warning, not just a silent save.
       if (i > 0) {
+        const label = candidate === canonical ? `canonical ${candidate.type} delivery` : `alternate #${i} (${candidate.type})`;
         result.warnings = [
-          `basemap: used alternate #${i} (${candidate.type}) after ${i} earlier candidate(s) failed: ${errors.join('; ')}`,
+          `basemap: used ${label} after ${i} earlier candidate(s) failed: ${errors.join('; ')}`,
           ...result.warnings,
         ];
+      } else if (walk.note) {
+        result.warnings = [`basemap: ${walk.note}`, ...result.warnings];
       }
       return result;
     } catch (err) {
