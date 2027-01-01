@@ -3,7 +3,7 @@
   "type": "Map",
   "id": "jamaica-on-paper",
   "title": "Jamaica, on paper",
-  "updated": "2027-01-01T17:37:41.961Z",
+  "updated": "2027-01-01T18:00:22.042Z",
   "view": {
     "bbox": [
       -78.51810205262751,
@@ -29,7 +29,7 @@
   },
   "layers": [
     {
-      "id": "52b0533e-2d5d-40cf-b296-f38f9270be94",
+      "id": "76cbd631-ea16-4710-8d2a-32d03714457e",
       "title": "Parishes of Jamaica",
       "source": {
         "type": "pmtiles",
@@ -49,7 +49,7 @@
       "style": {
         "layers": [
           {
-            "id": "52b0533e-2d5d-40cf-b296-f38f9270be94-fill",
+            "id": "76cbd631-ea16-4710-8d2a-32d03714457e-fill",
             "type": "fill",
             "source-layer": "parishes",
             "paint": {
@@ -58,7 +58,7 @@
             }
           },
           {
-            "id": "52b0533e-2d5d-40cf-b296-f38f9270be94-line",
+            "id": "76cbd631-ea16-4710-8d2a-32d03714457e-line",
             "type": "line",
             "source-layer": "parishes",
             "paint": {
@@ -74,7 +74,7 @@
       }
     },
     {
-      "id": "06dd7587-4cfe-480b-ac82-7a320a17df9b",
+      "id": "52b52694-3bda-43a8-a29d-7acc6145150b",
       "title": "Hurricane Melissa track",
       "source": {
         "type": "pmtiles",
@@ -94,16 +94,7 @@
       "style": {
         "layers": [
           {
-            "id": "06dd7587-4cfe-480b-ac82-7a320a17df9b-fill",
-            "type": "fill",
-            "source-layer": "best-track-line",
-            "paint": {
-              "fill-color": "#c0392b",
-              "fill-opacity": 0.6
-            }
-          },
-          {
-            "id": "06dd7587-4cfe-480b-ac82-7a320a17df9b-line",
+            "id": "52b52694-3bda-43a8-a29d-7acc6145150b-line",
             "type": "line",
             "source-layer": "best-track-line",
             "paint": {
