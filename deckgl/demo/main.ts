@@ -70,6 +70,12 @@ const DOCS: DemoEntry[] = [
     note: 'The two label layers differ only in `slot`: visible in interleaved mode, identical in overlaid mode.'
   },
   {
+    id: 'paper-final',
+    group: 'Spec samples',
+    label: 'Jamaica, on paper (built in GeoLibre, remixed)',
+    url: 'https://cholmes.github.io/cng-map-spec-demos/paper-final.map.json'
+  },
+  {
     id: 'simple',
     group: 'Spec samples',
     label: 'simple.map.json (All The Places cafes)',

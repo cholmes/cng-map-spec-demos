@@ -28,6 +28,7 @@ interface ExampleEntry {
 // link-checked), the teaching group is its examples/ directory (deliberate
 // placeholder URLs). Edit the documents there, not in demo/examples/.
 const examples: ExampleEntry[] = [
+  { group: 'Samples (real data)', label: 'Jamaica, on paper (built in GeoLibre, remixed)', path: 'https://cholmes.github.io/cng-map-spec-demos/paper-final.map.json' },
   { group: 'Samples (real data)', label: 'simple.map.json (All The Places cafes)', path: './examples/simple.map.json' },
   { group: 'Samples (real data)', label: 'Hurricane Melissa (groups, COG, alternates)', path: './examples/hurricane-melissa.map.json' },
   { group: 'Samples (real data)', label: 'maplibre-extension.map.json (maplibre: fields ignored)', path: './examples/maplibre-extension.map.json' },
