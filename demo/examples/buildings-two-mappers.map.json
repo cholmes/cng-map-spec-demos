@@ -7,13 +7,33 @@
   "license": "ODbL-1.0",
   "created": "2026-12-30T00:00:00Z",
   "updated": "2026-12-30T00:00:00Z",
-  "keywords": ["buildings", "google", "microsoft", "vida", "pmtiles"],
-  "view": { "center": [36.8219, -1.2921], "zoom": 14 },
-  "extent": { "zoom_range": [10, 18] },
+  "keywords": [
+    "buildings",
+    "google",
+    "microsoft",
+    "vida",
+    "pmtiles"
+  ],
+  "view": {
+    "center": [
+      36.8219,
+      -1.2921
+    ],
+    "zoom": 14
+  },
+  "extent": {
+    "zoom_range": [
+      10,
+      18
+    ]
+  },
   "basemap": {
     "id": "basemap",
     "title": "CARTO Positron",
-    "source": { "type": "maplibre-style", "href": "https://basemaps.cartocdn.com/gl/positron-gl-style/style.json" },
+    "source": {
+      "type": "maplibre-style",
+      "href": "https://basemaps.cartocdn.com/gl/positron-gl-style/style.json"
+    },
     "attribution": "© OpenStreetMap contributors © CARTO"
   },
   "layers": [
@@ -27,7 +47,9 @@
         "type": "pmtiles",
         "href": "https://data.source.coop/vida/google-microsoft-open-buildings/pmtiles/go_ms_building_footprints.pmtiles",
         "data_type": "vector",
-        "source_layers": ["building_footprints"],
+        "source_layers": [
+          "building_footprints"
+        ],
         "size": 208170636397
       },
       "style": {
@@ -38,9 +60,15 @@
             "source-layer": "building_footprints",
             "paint": {
               "fill-color": [
-                "match", ["get", "bf_source"],
-                "google", "#0072B2",
-                "microsoft", "#E69F00",
+                "match",
+                [
+                  "get",
+                  "bf_source"
+                ],
+                "google",
+                "#0072B2",
+                "microsoft",
+                "#E69F00",
                 "#999999"
               ],
               "fill-opacity": 0.75
@@ -53,9 +81,15 @@
             "minzoom": 14,
             "paint": {
               "line-color": [
-                "match", ["get", "bf_source"],
-                "google", "#00476f",
-                "microsoft", "#8f6400",
+                "match",
+                [
+                  "get",
+                  "bf_source"
+                ],
+                "google",
+                "#00476f",
+                "microsoft",
+                "#8f6400",
                 "#666666"
               ],
               "line-width": 0.5,
@@ -64,18 +98,55 @@
           }
         ]
       },
-      "tooltip": { "attributes": ["bf_source"] },
-      "popup": { "attributes": ["bf_source", "area_in_meters", "confidence"] },
+      "tooltip": {
+        "attributes": [
+          "bf_source"
+        ]
+      },
+      "popup": {
+        "attributes": [
+          "bf_source",
+          "area_in_meters",
+          "confidence"
+        ]
+      },
       "highlight": true,
       "legend": {
         "title": "Detected by",
         "field": "bf_source",
         "entries": [
-          { "label": "Google Open Buildings", "values": ["google"], "symbol": { "type": "fill", "color": "#0072B2", "opacity": 0.75, "outline": "#00476f" } },
-          { "label": "Microsoft Building Footprints", "values": ["microsoft"], "symbol": { "type": "fill", "color": "#E69F00", "opacity": 0.75, "outline": "#8f6400" } }
+          {
+            "label": "Google Open Buildings",
+            "values": [
+              "google"
+            ],
+            "symbol": {
+              "type": "fill",
+              "color": "#0072B2",
+              "opacity": 0.75,
+              "outline": "#00476f"
+            }
+          },
+          {
+            "label": "Microsoft Building Footprints",
+            "values": [
+              "microsoft"
+            ],
+            "symbol": {
+              "type": "fill",
+              "color": "#E69F00",
+              "opacity": 0.75,
+              "outline": "#8f6400"
+            }
+          }
         ]
       },
-      "bbox": [-180, -60, 180, 60]
+      "bbox": [
+        -180,
+        -60,
+        180,
+        60
+      ]
     }
   ],
   "links": [
@@ -85,5 +156,10 @@
       "type": "text/html",
       "title": "VIDA combined building footprints on Source Cooperative"
     }
+  ],
+  "extensions": [
+    "https://cholmes.github.io/cng-map-spec/extensions/styles/schema.json",
+    "https://cholmes.github.io/cng-map-spec/extensions/legends/schema.json",
+    "https://cholmes.github.io/cng-map-spec/extensions/popups/schema.json"
   ]
 }

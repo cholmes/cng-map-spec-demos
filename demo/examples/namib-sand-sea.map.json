@@ -8,17 +8,47 @@
   "attribution": "Contains modified Copernicus Sentinel data 2026, processed by Element 84",
   "created": "2026-12-30T00:00:00Z",
   "updated": "2026-12-30T00:00:00Z",
-  "keywords": ["sentinel-2", "cog", "namibia", "desert", "stac"],
-  "view": { "center": [15.37, -24.83], "zoom": 10.5 },
-  "extent": { "bbox": [14.6, -25.8, 16.2, -24.0], "zoom_range": [8, 15] },
+  "keywords": [
+    "sentinel-2",
+    "cog",
+    "namibia",
+    "desert",
+    "stac"
+  ],
+  "view": {
+    "center": [
+      15.37,
+      -24.83
+    ],
+    "zoom": 10.5
+  },
+  "extent": {
+    "bbox": [
+      14.6,
+      -25.8,
+      16.2,
+      -24.0
+    ],
+    "zoom_range": [
+      8,
+      15
+    ]
+  },
   "basemap": {
     "id": "basemap",
     "title": "CARTO Dark Matter",
-    "source": { "type": "maplibre-style", "href": "https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json" },
+    "source": {
+      "type": "maplibre-style",
+      "href": "https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json"
+    },
     "attribution": "© OpenStreetMap contributors © CARTO"
   },
   "groups": [
-    { "id": "bands", "title": "Scene rendering", "visibility_mode": "exclusive" }
+    {
+      "id": "bands",
+      "title": "Scene rendering",
+      "visibility_mode": "exclusive"
+    }
   ],
   "layers": [
     {
@@ -32,8 +62,15 @@
         "href": "https://sentinel-cogs.s3.us-west-2.amazonaws.com/sentinel-s2-l2a-cogs/33/J/WN/2026/12/S2A_33JWN_20261221_1_L2A/B04.tif",
         "crs": "EPSG:32733",
         "size": 130338845,
-        "bidx": [1],
-        "rescale": [[0, 4000]],
+        "bidx": [
+          1
+        ],
+        "rescale": [
+          [
+            0,
+            4000
+          ]
+        ],
         "nodata": 0,
         "resampling": "bilinear",
         "colormap_name": "magma"
@@ -43,7 +80,12 @@
         "type": "application/geo+json",
         "asset": "red"
       },
-      "bbox": [14.999811, -25.405045, 15.791187, -24.41137]
+      "bbox": [
+        14.999811,
+        -25.405045,
+        15.791187,
+        -24.41137
+      ]
     },
     {
       "id": "nir-band",
@@ -55,8 +97,15 @@
         "type": "cog",
         "href": "https://sentinel-cogs.s3.us-west-2.amazonaws.com/sentinel-s2-l2a-cogs/33/J/WN/2026/12/S2A_33JWN_20261221_1_L2A/B08.tif",
         "crs": "EPSG:32733",
-        "bidx": [1],
-        "rescale": [[0, 5000]],
+        "bidx": [
+          1
+        ],
+        "rescale": [
+          [
+            0,
+            5000
+          ]
+        ],
         "nodata": 0,
         "resampling": "bilinear"
       },
@@ -65,7 +114,12 @@
         "type": "application/geo+json",
         "asset": "nir"
       },
-      "bbox": [14.999811, -25.405045, 15.791187, -24.41137]
+      "bbox": [
+        14.999811,
+        -25.405045,
+        15.791187,
+        -24.41137
+      ]
     },
     {
       "id": "true-colour",
@@ -86,13 +140,24 @@
         "type": "application/geo+json",
         "asset": "visual"
       },
-      "bbox": [14.999811, -25.405045, 15.791187, -24.41137]
+      "bbox": [
+        14.999811,
+        -25.405045,
+        15.791187,
+        -24.41137
+      ]
     }
   ],
   "legend": {
     "title": "Scene",
     "entries": [
-      { "label": "Sentinel-2A, 2026-12-21, 0% cloud", "symbol": { "type": "fill", "color": "#b5651d" } }
+      {
+        "label": "Sentinel-2A, 2026-12-21, 0% cloud",
+        "symbol": {
+          "type": "fill",
+          "color": "#b5651d"
+        }
+      }
     ]
   },
   "links": [
@@ -102,5 +167,11 @@
       "type": "application/geo+json",
       "title": "Earth Search STAC item for this scene"
     }
+  ],
+  "extensions": [
+    "https://cholmes.github.io/cng-map-spec/extensions/legends/schema.json",
+    "https://cholmes.github.io/cng-map-spec/extensions/groups/schema.json",
+    "https://cholmes.github.io/cng-map-spec/extensions/projections/schema.json",
+    "https://cholmes.github.io/cng-map-spec/extensions/provenance/schema.json"
   ]
 }

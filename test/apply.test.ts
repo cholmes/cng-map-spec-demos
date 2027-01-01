@@ -104,3 +104,43 @@ test('a zero or absent pitch is not reported at all', async () => {
     assert.equal(result.statuses.some((s) => (s.reason ?? '').includes('view.pitch')), false);
   }
 });
+
+// --- extension declarations: note the official ones we do not implement ---
+
+const extUri = (name: string) => `https://cholmes.github.io/cng-map-spec/extensions/${name}/schema.json`;
+
+test('a declared official extension this client does not implement is a map-level approximated note', async () => {
+  const result = await applyMapDocument(
+    fakeMap(),
+    doc({ extensions: [extUri('provenance'), extUri('maplibre')] }),
+  );
+  const notes = result.statuses.filter((s) => (s.reason ?? '').includes('extension'));
+  assert.equal(notes.length, 2);
+  for (const n of notes) {
+    assert.equal(n.layerId, undefined, 'map level: no layerId');
+    assert.equal(n.status, 'approximated');
+  }
+  assert.match(notes[0].reason!, /"provenance"/);
+  assert.match(notes[1].reason!, /"maplibre"/);
+  assert.equal(result.warnings.filter((w) => w.includes('does not implement')).length, 2);
+});
+
+test('implemented official extensions and vendor extensions draw no note', async () => {
+  const result = await applyMapDocument(
+    fakeMap(),
+    doc({
+      extensions: [
+        extUri('styles'),
+        extUri('legends'),
+        extUri('popups'),
+        extUri('groups'),
+        extUri('projections'),
+        extUri('alternates'),
+        extUri('ogc-services'),
+        extUri('controls'),
+        'https://example.com/acme/schema.json',
+      ],
+    }),
+  );
+  assert.equal(result.statuses.some((s) => (s.reason ?? '').includes('does not implement')), false);
+});

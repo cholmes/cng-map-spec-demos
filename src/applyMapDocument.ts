@@ -30,6 +30,63 @@ export interface ApplyMapDocumentResult {
 }
 
 /**
+ * An official extension identifier: `extensions/<name>/schema.json` under the
+ * spec repository's pages. Any other `extensions` entry is a vendor
+ * extension, silently ignored per the unknown-fields rule.
+ */
+const OFFICIAL_EXTENSION_URI = /^https:\/\/cholmes\.github\.io\/cng-map-spec\/extensions\/([a-z0-9-]+)\/schema\.json$/;
+
+/**
+ * Official extensions this client implements: it reads their fields and either
+ * acts on them or reports the precise degradation where the field appears.
+ *
+ * - `styles` — style.ts via ol-mapbox-style.
+ * - `legends` — legend.ts.
+ * - `popups` — popup.ts (`popup`/`tooltip`/`highlight`).
+ * - `groups` — groups.ts (switcher tree, exclusive visibility).
+ * - `projections` — projection.ts (registered codes honoured; an
+ *   unregistered one is reported `approximated` where the field appears).
+ * - `alternates` — the candidate walk in sources/index.ts.
+ * - `ogc-services` — sources/wms.ts and sources/wmts.ts.
+ * - `controls` — interaction.ts.
+ *
+ * Not here, so declaring them draws a map-level `approximated` note:
+ * `provenance`, `filters`, `annotations`, `session-delta`, and `maplibre`
+ * (only `maplibre:paint-overrides` gets a per-layer warning; light, sky,
+ * terrain and transition are ignored with no OL equivalent).
+ */
+export const IMPLEMENTED_EXTENSIONS: ReadonlySet<string> = new Set([
+  'styles',
+  'legends',
+  'popups',
+  'groups',
+  'projections',
+  'alternates',
+  'ogc-services',
+  'controls'
+]);
+
+/**
+ * One warning per *official* extension the document declares that this client
+ * does not implement, named by short name; the caller reports each as a
+ * map-level `approximated` status. Vendor extensions (any other URI) stay
+ * silently ignored per the unknown-fields rule.
+ */
+export function unimplementedExtensionWarnings(extensions: string[] | undefined): string[] {
+  const out: string[] = [];
+  for (const uri of extensions ?? []) {
+    if (typeof uri !== 'string') continue;
+    const name = OFFICIAL_EXTENSION_URI.exec(uri)?.[1];
+    if (name && !IMPLEMENTED_EXTENSIONS.has(name)) {
+      out.push(
+        `document declares the official "${name}" extension, which this client does not implement; its fields are ignored and the map is drawn without them.`
+      );
+    }
+  }
+  return out;
+}
+
+/**
  * Render a Cloud-Native Map document into an existing `ol/Map`, following
  * the spec's "Rendering a map document" algorithm:
  *
@@ -74,6 +131,7 @@ export async function applyMapDocument(map: Map, docOrUrl: MapDocument | string)
     statuses.push({ status: 'approximated', reason: message });
   };
   for (const message of projectionWarnings(doc.projection)) mapWarning(message);
+  for (const message of unimplementedExtensionWarnings(doc.extensions)) mapWarning(message);
 
   const basemapResult = await resolveBasemap(doc.basemap, baseUrl, projection);
   warnings.push(...basemapResult.warnings);

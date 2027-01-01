@@ -7,12 +7,26 @@
   "license": "CC0-1.0",
   "created": "2026-12-30T00:00:00Z",
   "updated": "2026-12-30T00:00:00Z",
-  "keywords": ["earthquakes", "usgs", "live", "geojson"],
-  "view": { "center": [-150, 5], "zoom": 1.8 },
+  "keywords": [
+    "earthquakes",
+    "usgs",
+    "live",
+    "geojson"
+  ],
+  "view": {
+    "center": [
+      -150,
+      5
+    ],
+    "zoom": 1.8
+  },
   "basemap": {
     "id": "basemap",
     "title": "CARTO Dark Matter",
-    "source": { "type": "maplibre-style", "href": "https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json" },
+    "source": {
+      "type": "maplibre-style",
+      "href": "https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json"
+    },
     "attribution": "© OpenStreetMap contributors © CARTO"
   },
   "layers": [
@@ -32,26 +46,51 @@
             "type": "circle",
             "paint": {
               "circle-radius": [
-                "interpolate", ["linear"], ["get", "mag"],
-                2.5, 2,
-                4.5, 6,
-                6, 14,
-                7.5, 28
+                "interpolate",
+                [
+                  "linear"
+                ],
+                [
+                  "get",
+                  "mag"
+                ],
+                2.5,
+                2,
+                4.5,
+                6,
+                6,
+                14,
+                7.5,
+                28
               ],
               "circle-color": [
-                "step", ["get", "mag"],
+                "step",
+                [
+                  "get",
+                  "mag"
+                ],
                 "#fee08b",
-                4, "#fdae61",
-                5, "#f46d43",
-                6, "#d73027"
+                4,
+                "#fdae61",
+                5,
+                "#f46d43",
+                6,
+                "#d73027"
               ],
               "circle-opacity": 0.55,
               "circle-stroke-color": [
-                "step", ["get", "mag"],
+                "step",
+                [
+                  "get",
+                  "mag"
+                ],
                 "#fee08b",
-                4, "#fdae61",
-                5, "#f46d43",
-                6, "#d73027"
+                4,
+                "#fdae61",
+                5,
+                "#f46d43",
+                6,
+                "#d73027"
               ],
               "circle-stroke-width": 1,
               "circle-stroke-opacity": 0.9
@@ -59,20 +98,93 @@
           }
         ]
       },
-      "tooltip": { "attributes": ["title"] },
-      "popup": { "attributes": ["place", "mag", "magType", "time", "tsunami"] },
+      "tooltip": {
+        "attributes": [
+          "title"
+        ]
+      },
+      "popup": {
+        "attributes": [
+          "place",
+          "mag",
+          "magType",
+          "time",
+          "tsunami"
+        ]
+      },
       "highlight": true,
       "legend": {
         "title": "Magnitude",
         "field": "mag",
         "entries": [
-          { "label": "2.5 – 4", "values": [[2.5, 4]], "symbol": { "type": "circle", "color": "#fee08b", "radius": 3, "opacity": 0.8 } },
-          { "label": "4 – 5", "values": [[4, 5]], "symbol": { "type": "circle", "color": "#fdae61", "radius": 5, "opacity": 0.8 } },
-          { "label": "5 – 6", "values": [[5, 6]], "symbol": { "type": "circle", "color": "#f46d43", "radius": 8, "opacity": 0.8 } },
-          { "label": "6 +", "values": [[6, 10]], "symbol": { "type": "circle", "color": "#d73027", "radius": 12, "opacity": 0.8 } }
+          {
+            "label": "2.5 – 4",
+            "values": [
+              [
+                2.5,
+                4
+              ]
+            ],
+            "symbol": {
+              "type": "circle",
+              "color": "#fee08b",
+              "radius": 3,
+              "opacity": 0.8
+            }
+          },
+          {
+            "label": "4 – 5",
+            "values": [
+              [
+                4,
+                5
+              ]
+            ],
+            "symbol": {
+              "type": "circle",
+              "color": "#fdae61",
+              "radius": 5,
+              "opacity": 0.8
+            }
+          },
+          {
+            "label": "5 – 6",
+            "values": [
+              [
+                5,
+                6
+              ]
+            ],
+            "symbol": {
+              "type": "circle",
+              "color": "#f46d43",
+              "radius": 8,
+              "opacity": 0.8
+            }
+          },
+          {
+            "label": "6 +",
+            "values": [
+              [
+                6,
+                10
+              ]
+            ],
+            "symbol": {
+              "type": "circle",
+              "color": "#d73027",
+              "radius": 12,
+              "opacity": 0.8
+            }
+          }
         ]
       },
-      "bbox": [-180, -62, 180, 75]
+      "bbox": [
+        -180,
+        -62,
+        180,
+        75
+      ]
     }
   ],
   "links": [
@@ -82,5 +194,10 @@
       "type": "text/html",
       "title": "USGS GeoJSON feed documentation"
     }
+  ],
+  "extensions": [
+    "https://cholmes.github.io/cng-map-spec/extensions/styles/schema.json",
+    "https://cholmes.github.io/cng-map-spec/extensions/legends/schema.json",
+    "https://cholmes.github.io/cng-map-spec/extensions/popups/schema.json"
   ]
 }
