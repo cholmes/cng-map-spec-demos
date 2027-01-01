@@ -1,0 +1,22 @@
+{
+  "map_version": "0.1.0",
+  "type": "Map",
+  "title": "Jamaica, on paper",
+  "view": {
+    "center": [
+      -77.3,
+      18.1
+    ],
+    "zoom": 8.2
+  },
+  "basemap": {
+    "id": "basemap",
+    "title": "Portolan Paper",
+    "source": {
+      "type": "maplibre-style",
+      "href": "https://tiles.portolan-sdi.org/basemaps/styles/portolan-paper.json"
+    },
+    "attribution": "\u00a9 OpenStreetMap contributors, Protomaps"
+  },
+  "layers": []
+}
