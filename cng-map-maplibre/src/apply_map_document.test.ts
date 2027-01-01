@@ -1,4 +1,4 @@
-import {beforeEach, describe, expect, test} from 'vitest';
+import {beforeEach, describe, expect, test, vi} from 'vitest';
 import {beforeMapTest, createMap} from './test/util.ts';
 import {applyMapDocument, defaultBounds} from './apply_map_document.ts';
 
@@ -24,7 +24,7 @@ describe('applyMapDocument', () => {
     });
 
     test('moves the map to the document opening view', async () => {
-        await applyMapDocument(map, createDocument({view: {center: [-73.985, 40.727], zoom: 14, bearing: 30, pitch: 45}}));
+        await applyMapDocument(map, createDocument({view: {center: [-73.985, 40.727], zoom: 14, bearing: 30, pitch: 45}}), {animateView: 'jump'});
 
         expect(map.getCenter().lng).toBeCloseTo(-73.985);
         expect(map.getCenter().lat).toBeCloseTo(40.727);
@@ -34,11 +34,56 @@ describe('applyMapDocument', () => {
     });
 
     test('frames the view bbox, which wins over center and zoom', async () => {
-        await applyMapDocument(map, createDocument({view: {center: [0, 0], zoom: 1, bbox: [-125, 24, -66, 50]}}));
+        await applyMapDocument(map, createDocument({view: {center: [0, 0], zoom: 1, bbox: [-125, 24, -66, 50]}}), {animateView: 'jump'});
 
         expect(map.getCenter().lng).toBeCloseTo(-95.5);
         expect(map.getCenter().lat).toBeGreaterThan(30);
         expect(map.getZoom()).toBeGreaterThan(1);
+    });
+
+    test('flies to the opening view by default, so the layers load during the flight', async () => {
+        const flyTo = vi.spyOn(map, 'flyTo');
+
+        await applyMapDocument(map, createDocument({view: {center: [-73.985, 40.727], zoom: 14}}));
+
+        expect(flyTo).toHaveBeenCalledWith(expect.objectContaining({center: [-73.985, 40.727], zoom: 14}));
+    });
+
+    test('flies to the camera that frames a view bbox', async () => {
+        const flyTo = vi.spyOn(map, 'flyTo');
+
+        await applyMapDocument(map, createDocument({view: {bbox: [-125, 24, -66, 50]}}));
+
+        expect(flyTo).toHaveBeenCalledOnce();
+        const target = flyTo.mock.calls[0][0] as {center: {lng: number}; zoom: number};
+        expect(target.center.lng).toBeCloseTo(-95.5);
+        expect(target.zoom).toBeGreaterThan(1);
+    });
+
+    test('jumps instead of flying when the view barely changes', async () => {
+        map.jumpTo({center: [-73.985, 40.727], zoom: 14});
+        const flyTo = vi.spyOn(map, 'flyTo');
+
+        await applyMapDocument(map, createDocument({view: {center: [-73.985, 40.727], zoom: 14}}));
+
+        expect(flyTo).not.toHaveBeenCalled();
+        expect(map.getZoom()).toBeCloseTo(14);
+    });
+
+    test('jumps instead of flying when the reader prefers reduced motion', async () => {
+        window.matchMedia = vi.fn().mockImplementation(query => ({
+            matches: query === '(prefers-reduced-motion: reduce)',
+            media: query,
+            addEventListener: vi.fn(),
+            removeEventListener: vi.fn()
+        })) as never;
+        const flyTo = vi.spyOn(map, 'flyTo');
+
+        await applyMapDocument(map, createDocument({view: {center: [-73.985, 40.727], zoom: 14}}));
+
+        expect(flyTo).not.toHaveBeenCalled();
+        expect(map.getCenter().lng).toBeCloseTo(-73.985);
+        expect(map.getZoom()).toBeCloseTo(14);
     });
 
     test('applies the extent as navigation limits, both zoom bounds inclusive', async () => {

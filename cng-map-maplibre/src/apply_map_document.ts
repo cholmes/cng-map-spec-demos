@@ -19,6 +19,13 @@ export type ApplyMapDocumentOptions = {
     baseUrl?: string;
     /** Whether to apply the document's opening `view` to the map. */
     applyView?: boolean;
+    /**
+     * How the camera moves to the document's opening view. `'fly'`, the default, animates
+     * MapLibre's zoom-out/pan/zoom-in arc, so the document's layers load during the flight;
+     * `'jump'` cuts straight there. A fly falls back to a jump when the reader prefers reduced
+     * motion or when the move is too small to read as one.
+     */
+    animateView?: 'fly' | 'jump';
     /** Whether to apply the document's `extent` as navigation limits. */
     applyExtent?: boolean;
     /** Whether to apply the document's `interaction` as gesture settings. */
@@ -66,28 +73,78 @@ function bboxToBounds(bbox: number[]): Bounds {
         [bbox[0], bbox[1], bbox[2], bbox[3]];
 }
 
+/** A camera to compare against where the map already sits; fields left out count as unchanged. */
+type CameraTarget = {center?: [number, number] | {lng: number; lat: number}; zoom?: number; bearing?: number; pitch?: number};
+
+/**
+ * Whether the reader asked the platform for reduced motion, in which case every flight is a jump.
+ * MapLibre makes the same check inside `flyTo`, but only through the `Map`'s own media query hook;
+ * checking here keeps the promise even where that hook is absent, and keeps this module's choice of
+ * `flyTo` versus `jumpTo` honest.
+ */
+function prefersReducedMotion(): boolean {
+    return typeof window !== 'undefined' &&
+        typeof window.matchMedia === 'function' &&
+        window.matchMedia('(prefers-reduced-motion: reduce)').matches === true;
+}
+
+/** Whether the map already sits at the target, within less than a reader would see move. */
+function atCamera(map: MapLibreMap, target: CameraTarget): boolean {
+    if (target.center !== undefined) {
+        const [lng, lat] = Array.isArray(target.center) ?
+            target.center :
+            [target.center.lng, target.center.lat];
+        const current = map.getCenter();
+        if (Math.abs(current.lng - lng) > 1e-6 || Math.abs(current.lat - lat) > 1e-6) return false;
+    }
+    if (target.zoom !== undefined && Math.abs(map.getZoom() - target.zoom) > 1e-3) return false;
+    if (target.bearing !== undefined && Math.abs(map.getBearing() - target.bearing) > 1e-2) return false;
+    if (target.pitch !== undefined && Math.abs(map.getPitch() - target.pitch) > 1e-2) return false;
+    return true;
+}
+
+/** Frames the bounds: as a flight when asked and the move is real, instantly otherwise. */
+function moveToBounds(map: MapLibreMap, bounds: Bounds, view: {bearing?: number; pitch?: number} | undefined, fly: boolean): void {
+    const hasPose = view?.bearing !== undefined || view?.pitch !== undefined;
+    const pose = hasPose ? {bearing: view?.bearing ?? 0, pitch: view?.pitch ?? 0} : {};
+
+    if (fly) {
+        const camera = map.cameraForBounds(bounds, pose);
+        if (camera?.center && camera.zoom !== undefined) {
+            const target: CameraTarget = {center: camera.center as CameraTarget['center'], zoom: camera.zoom, ...pose};
+            if (!atCamera(map, target)) map.flyTo(target);
+            return;
+        }
+    }
+
+    map.fitBounds(bounds, {animate: false});
+    if (hasPose) map.jumpTo(pose);
+}
+
 /** Moves the map to the document's opening camera, or frames what the document says it covers. */
-function applyView(map: MapLibreMap, doc: MapDocumentSpecification): void {
+function applyView(map: MapLibreMap, doc: MapDocumentSpecification, mode: 'fly' | 'jump'): void {
+    const fly = mode !== 'jump' && !prefersReducedMotion();
+
     if (!doc.view) {
-        map.fitBounds(defaultBounds(doc), {animate: false});
+        moveToBounds(map, defaultBounds(doc), undefined, fly);
         return;
     }
 
     // The specification: a view's `bbox` wins over its `center` and `zoom` when both are given.
     if (doc.view.bbox) {
-        map.fitBounds(bboxToBounds(doc.view.bbox), {animate: false});
-        if (doc.view.bearing !== undefined || doc.view.pitch !== undefined) {
-            map.jumpTo({bearing: doc.view.bearing ?? 0, pitch: doc.view.pitch ?? 0});
-        }
+        moveToBounds(map, bboxToBounds(doc.view.bbox), doc.view, fly);
         return;
     }
 
-    map.jumpTo({
-        center: doc.view.center,
-        zoom: doc.view.zoom,
-        bearing: doc.view.bearing ?? 0,
-        pitch: doc.view.pitch ?? 0
-    });
+    const target: CameraTarget = {bearing: doc.view.bearing ?? 0, pitch: doc.view.pitch ?? 0};
+    if (doc.view.center !== undefined) target.center = doc.view.center;
+    if (doc.view.zoom !== undefined) target.zoom = doc.view.zoom;
+
+    if (fly && !atCamera(map, target)) {
+        map.flyTo(target);
+    } else {
+        map.jumpTo(target);
+    }
 }
 
 /**
@@ -219,7 +276,7 @@ export async function applyMapDocument(
     checkDeclaredExtensions(doc, built.statuses);
 
     map.setStyle(built.style);
-    if (options.applyView !== false) applyView(map, doc);
+    if (options.applyView !== false) applyView(map, doc, options.animateView ?? 'fly');
     if (options.applyExtent !== false) applyExtent(map, doc);
     if (options.applyInteraction !== false) applyInteraction(map, doc, built.statuses);
 

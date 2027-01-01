@@ -218,10 +218,13 @@
     picker.append(hosted);
 
     let current = null;
+    let firstDocument = true;
 
     /** Shows one document and rebuilds the panel around what it turned into. */
     async function show(doc, baseUrl) {
-        current = await applyMapDocument(map, doc, {baseUrl});
+        // The first document jumps straight to its view; switching flies there while it loads.
+        current = await applyMapDocument(map, doc, {baseUrl, animateView: firstDocument ? 'jump' : 'fly'});
+        firstDocument = false;
         document.getElementById('map-title').textContent = current.document.title ?? '';
         document.getElementById('map-description').textContent = current.document.description ?? '';
         renderWarnings(current.warnings);
