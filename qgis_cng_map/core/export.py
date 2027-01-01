@@ -15,6 +15,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
 
+from qgis_cng_map.core import extensions
 from qgis_cng_map.core.credentials import warning as credential_warning
 from qgis_cng_map.core.document import SPEC_VERSION, Layer, MapDocument
 from qgis_cng_map.core.hrefs import is_remote
@@ -32,7 +33,6 @@ CARRIED_DOCUMENT_FIELDS = (
     ("keywords", "the keywords"),
     ("links", "the links (self, derived_from, uses)"),
     ("legend", "the map-level legend"),
-    ("extensions", "the extensions list"),
 )
 # The same, per layer. ``slot`` and the two interaction objects ride along as
 # custom properties; QGIS drew nothing from them.
@@ -338,6 +338,11 @@ def build(draft: ProjectDraft, *, published: bool = False) -> tuple[dict[str, An
             continue
         layers.append(written)
     document["layers"] = layers
+    # The spec: exporters MUST declare every extension the document uses. The
+    # document's own entries (vendor extensions included) are kept as given.
+    declared = extensions.merged(draft.carried.get("extensions"), extensions.used(document))
+    if declared:
+        document["extensions"] = declared
     notes.extend(_carried_layer_notes(kept))
     if local_kept:
         notes.insert(0, WORKING_DOCUMENT_NOTE)
