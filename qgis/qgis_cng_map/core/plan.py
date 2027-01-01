@@ -10,6 +10,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from qgis_cng_map.core import extensions
 from qgis_cng_map.core.credentials import warning as credential_warning
 from qgis_cng_map.core.document import SPEC_VERSION, Group, Layer, MapDocument, Source, bbox_2d
 from qgis_cng_map.core.hrefs import local_path
@@ -186,6 +187,11 @@ def build(document: MapDocument) -> Plan:
     latitude = reference_latitude(document)
     plan = Plan(document=document, latitude=latitude)
     plan.notes.extend(_version_notes(document))
+    for uri in extensions.unknown(document.extensions):
+        plan.notes.append(
+            f"The document declares the extension {uri}, which this plugin does not "
+            "implement; its fields are ignored."
+        )
     cycles = group_cycles(document)
     if cycles:
         plan.notes.append(
