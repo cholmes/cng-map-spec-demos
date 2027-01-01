@@ -18,6 +18,7 @@ export { applyGroupExclusivity, setExclusiveLayer, buildGroupTree } from './grou
 export type { GroupNode } from './groups.js';
 
 export { findLabelBoundaryLayer, labelSplit, LABEL_BOUNDARY_ID } from './basemap.js';
+export type { LabelSplitPlan } from './basemap.js';
 export { mergePatch, resolveStyleLayers, DEFAULT_PORTRAYAL } from './style.js';
 
 export { findLayerById, getLayerPopup } from './layer.js';

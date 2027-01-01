@@ -98,7 +98,7 @@ test('labelSplit finds an exact seam when the boundary starts its run', () => {
   assert.equal(result.placementDegraded, undefined);
 });
 
-test('labelSplit degrades rather than splicing when the boundary is buried in a merged run (the Liberty shape)', () => {
+test('labelSplit plans a split (never a wrong-seam splice) when the boundary is buried in a merged run (the Liberty shape)', () => {
   // 1 background + 1 standalone source + a 109-layer run whose labels sit
   // at the end: ol-mapbox-style produces 3 OL layers, run sizes 1/1/109.
   const layers: GlStyleLayerLite[] = [
@@ -109,9 +109,31 @@ test('labelSplit degrades rather than splicing when the boundary is buried in a 
     ...Array.from({ length: 20 }, (_, i) => ({ id: `label-${i + 1}`, type: 'symbol', source: 'openmaptiles' })),
   ];
   const result = labelSplit(layers, 3);
-  assert.equal(result.labelSplitIndex, 3, 'every overlay goes above the whole basemap');
+  // The plan: cut OL layer 2 at the boundary — 88 fills stay, the 21
+  // label layers (boundary first) move to a new layer sharing the source.
+  assert.equal(result.split?.olLayerIndex, 2);
+  assert.equal(result.split?.belowIds.length, 88);
+  assert.equal(result.split?.labelIds.length, 21);
+  assert.equal(result.split?.labelIds[0], 'label-0');
+  assert.ok(result.split!.belowIds.every((id) => id.startsWith('fill-')));
+  // The fallback, should carrying the plan out fail: degraded, above the
+  // whole basemap, never spliced at a wrong seam.
+  assert.equal(result.labelSplitIndex, 3, 'fallback: every overlay goes above the whole basemap');
   assert.match(result.placementDegraded!, /could not be honoured/);
   assert.match(result.placementDegraded!, /above the whole basemap/);
+});
+
+test('labelSplit stays purely degraded when the runs do not map onto the OL layers', () => {
+  const layers: GlStyleLayerLite[] = [
+    { id: 'fill', type: 'fill', source: 'base' },
+    { id: 'label', type: 'symbol', source: 'base', layout: { 'text-field': '{name}' } },
+  ];
+  // olLayerCount 2 disagrees with the single run: no way to locate the
+  // merged layer, so no split plan.
+  const result = labelSplit(layers, 2);
+  assert.equal(result.split, undefined);
+  assert.equal(result.labelSplitIndex, 2);
+  assert.match(result.placementDegraded!, /could not be honoured/);
 });
 
 test('labelSplit does not call a label-less basemap degraded', () => {

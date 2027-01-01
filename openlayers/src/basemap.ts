@@ -1,6 +1,7 @@
 import LayerGroup from 'ol/layer/Group.js';
 import type BaseLayer from 'ol/layer/Base.js';
-import { apply as applyMapboxStyle } from 'ol-mapbox-style';
+import VectorTileLayer from 'ol/layer/VectorTile.js';
+import { apply as applyMapboxStyle, applyStyle } from 'ol-mapbox-style';
 import type { LayerObject, Source } from './types.js';
 import { buildSourceLayer, orderFastTilesFirst } from './sources/index.js';
 import { resolveHref } from './resolve.js';
@@ -34,6 +35,19 @@ export interface BasemapResult {
    */
   placementDegraded?: string;
   warnings: string[];
+}
+
+/**
+ * How to cut one merged OL layer in two at the label boundary: the OL
+ * layer at `olLayerIndex` keeps `belowIds` (the style layers below the
+ * boundary) and a new layer sharing its source takes `labelIds` (the
+ * boundary and everything above it in the same run). All ids in one run
+ * share one style source, which is exactly what `applyStyle` requires.
+ */
+export interface LabelSplitPlan {
+  olLayerIndex: number;
+  belowIds: string[];
+  labelIds: string[];
 }
 
 /** The reserved id a basemap style uses to declare where its labels begin. */
@@ -93,27 +107,26 @@ export function groupIntoRuns(layers: GlStyleLayerLite[]): GlStyleLayerLite[][] 
  *
  * For a `maplibre-style` source, the whole style is loaded with
  * `ol-mapbox-style`'s `apply()` onto a scratch `ol/layer/Group`. `apply()`
- * builds **one OL layer per style `source`** (not per style layer) — so to
- * splice overlays in "before the label boundary" at anything finer than
- * whole-source granularity is not possible through `ol-mapbox-style`'s
- * public API; the finest available seam is between two OL layers that
- * back two different sources. We compute the label boundary's source and
- * its position in the sources' first-reference order, then flatten the
- * group's layers (in that same order) into the main layer array, so
- * `applyMapDocument` can splice `below-labels` overlays in at that seam.
+ * builds **one OL layer per consecutive run of style layers sharing a
+ * `source`** (not per style layer), so the label boundary usually lands
+ * *inside* one merged OL layer (OpenFreeMap Liberty: 71 style layers →
+ * 2 OL layers, the boundary buried in the 70-layer run). When `labelSplit`
+ * can locate that layer it hands back a `LabelSplitPlan` and the merged
+ * layer is cut in two at the boundary — the original keeps the below-run
+ * style layers, a new `VectorTileLayer` sharing the same source takes the
+ * boundary and everything above it — making the seam exact, so
+ * `below-labels` overlays really go below the basemap's labels. This is a
+ * true split of the rendered style, never a splice at a wrong boundary,
+ * which the spec forbids ("disappears under buildings and casings, which
+ * is worse than ignoring the field").
  *
- * **Degraded placement.** If the basemap style's labels and non-label
- * layers for the *same* source are interleaved (e.g. one vector source
- * backs both road casings below labels and road-name `symbol` layers above
- * them — a common real-world basemap shape, OpenFreeMap Liberty included),
- * both end up on the one OL layer `apply()` built for that source and
- * nothing can be inserted between them. The spec names this exact case and
- * forbids splicing anyway: an overlay spliced in at the only available
- * boundary "disappears under buildings and casings, which is worse than
- * ignoring the field". So when the seam is not exact we set
- * `labelSplitIndex` to `layers.length` (every overlay above the whole
- * basemap) and return `placementDegraded`, which `applyMapDocument`
- * reports as `approximated` once per affected `below-labels` layer.
+ * **Degraded placement.** Only when the boundary cannot be located against
+ * the OL layers `apply()` built (runs don't map one-to-one), or the split
+ * itself fails (the merged layer isn't a vector-tile layer, restyle
+ * rejects), does `labelSplitIndex` fall back to `layers.length` (every
+ * overlay above the whole basemap) with `placementDegraded` set, which
+ * `applyMapDocument` reports as `approximated` once per affected
+ * `below-labels` layer.
  */
 /**
  * Try building the basemap from exactly one Source Object candidate
@@ -166,30 +179,85 @@ async function resolveOneBasemapCandidate(
     if (tooltip) l.set('cng-tooltip', tooltip);
   });
 
-  const { labelSplitIndex, placementDegraded } = labelSplit(glLayers, layers.length);
+  let { labelSplitIndex, placementDegraded, split } = labelSplit(glLayers, layers.length);
+  if (split) {
+    // The boundary is buried inside one merged OL layer: split that layer
+    // in two at the boundary so the seam becomes exact (see labelSplit's
+    // doc comment). If the split cannot be performed, fall back to the
+    // degraded placement already computed.
+    try {
+      const labelLayer = await splitMergedLayerAtBoundary(layers[split.olLayerIndex], styleDoc, styleUrl, split);
+      layers.splice(split.olLayerIndex + 1, 0, labelLayer);
+      labelSplitIndex = split.olLayerIndex + 1;
+      placementDegraded = undefined;
+      labelLayer.set('cng-id', basemap.id);
+      labelLayer.set('cng-title', basemap.title ?? basemap.id);
+      labelLayer.set('cng-attribution', basemap.attribution);
+      if (tooltip) labelLayer.set('cng-tooltip', tooltip);
+    } catch (err) {
+      placementDegraded = `the "below-labels" slot could not be honoured: splitting the basemap at its label boundary failed (${(err as Error).message}). ${placementDegraded}`;
+    }
+  }
   return { layers, labelSplitIndex, placementDegraded, warnings };
+}
+
+/**
+ * Split one merged OL layer in two at the label boundary: the original
+ * layer keeps the style layers below the boundary, and a new
+ * `VectorTileLayer` **sharing the same source** (one tile pipeline, no
+ * second fetch) takes the boundary and everything above it. Both halves
+ * are restyled through `ol-mapbox-style`'s `applyStyle` with an explicit
+ * `layers` list and `updateSource: false`, which also rewrites each
+ * layer's `mapbox-layers` property so `updateMapboxLayer`-style tooling
+ * keeps working. The label half inherits the original's declutter group
+ * and resolution bounds, so its symbols still declutter exactly as they
+ * did inside the merged layer.
+ */
+async function splitMergedLayerAtBoundary(
+  merged: BaseLayer,
+  styleDoc: unknown,
+  styleUrl: string,
+  split: LabelSplitPlan,
+): Promise<VectorTileLayer> {
+  if (!(merged instanceof VectorTileLayer)) {
+    throw new Error(`the merged layer carrying the boundary is not a vector-tile layer`);
+  }
+  const labelLayer = new VectorTileLayer({
+    source: merged.getSource() ?? undefined,
+    declutter: merged.getDeclutter(),
+    minResolution: merged.getMinResolution(),
+    maxResolution: merged.getMaxResolution(),
+  });
+  await Promise.all([
+    applyStyle(merged, styleDoc, { layers: split.belowIds, updateSource: false, styleUrl }),
+    applyStyle(labelLayer, styleDoc, { layers: split.labelIds, updateSource: false, styleUrl }),
+  ]);
+  return labelLayer;
 }
 
 /**
  * Where `below-labels` overlays go, given a basemap style's layers and the
  * number of OL layers `ol-mapbox-style` built from them.
  *
- * The seam is exact only when the label boundary *starts* a run and the
+ * The seam is already exact when the label boundary *starts* a run and the
  * runs map one-to-one onto the OL layers: then "immediately before the
- * boundary" and "before this OL layer" are the same place. Otherwise this
- * is the spec's own third renderer family — "a renderer whose basemap
- * pipeline merges runs of style layers sharing a source (OpenLayers via
- * `ol-mapbox-style`: OpenFreeMap Liberty's 111 style layers collapse to 3
- * layers, run sizes 1/1/109, with the label boundary buried inside the
- * 109)" — which "MUST place every overlay above the whole basemap" and
- * "MUST NOT silently place overlays below the basemap's fills and lines".
- * So the split goes to the end of the basemap and a reason comes back for
- * every affected layer to be reported `approximated` with.
+ * boundary" and "before this OL layer" are the same place. When instead the
+ * boundary is buried inside a merged run (the spec's third renderer family:
+ * "a renderer whose basemap pipeline merges runs of style layers sharing a
+ * source", OpenFreeMap Liberty's shape) but the runs still map one-to-one
+ * onto the OL layers, the answer is a `split` plan: cut that one OL layer
+ * in two at the boundary (see `splitMergedLayerAtBoundary`), after which
+ * the seam is exact too. `labelSplitIndex`/`placementDegraded` in that
+ * return are the **fallback** if the caller cannot carry the plan out.
+ * Only when the boundary cannot be located against the OL layers at all is
+ * the answer purely degraded: every overlay above the whole basemap
+ * (never "below the basemap's fills and lines", which the spec forbids),
+ * with a reason to report `approximated` per affected layer.
  */
 export function labelSplit(
   glLayers: GlStyleLayerLite[],
   olLayerCount: number,
-): { labelSplitIndex: number; placementDegraded?: string } {
+): { labelSplitIndex: number; placementDegraded?: string; split?: LabelSplitPlan } {
   const boundaryLayer = findLabelBoundaryLayer(glLayers);
   if (!boundaryLayer) {
     // No labels at all: below and above coincide, which is not a
@@ -199,18 +267,44 @@ export function labelSplit(
 
   const runs = groupIntoRuns(glLayers);
   const runIdx = runs.findIndex((run) => run.some((l) => l.id === boundaryLayer.id));
-  if (runIdx >= 0 && runs.length === olLayerCount && runs[runIdx][0].id === boundaryLayer.id) {
-    return { labelSplitIndex: runIdx };
+  if (runIdx >= 0 && runs.length === olLayerCount) {
+    if (runs[runIdx][0].id === boundaryLayer.id) {
+      return { labelSplitIndex: runIdx };
+    }
+    // The boundary is buried inside one merged OL layer, but the runs map
+    // one-to-one onto the OL layers, so we know exactly which layer to cut
+    // and where: hand the caller a plan (plus the degraded report to fall
+    // back on if carrying it out fails).
+    const at = runs[runIdx].findIndex((l) => l.id === boundaryLayer.id);
+    return {
+      labelSplitIndex: olLayerCount,
+      placementDegraded: degradedReason(glLayers, olLayerCount, boundaryLayer.id, runs[runIdx].length),
+      split: {
+        olLayerIndex: runIdx,
+        belowIds: runs[runIdx].slice(0, at).map((l) => l.id),
+        labelIds: runs[runIdx].slice(at).map((l) => l.id),
+      },
+    };
   }
 
-  const position =
-    runIdx >= 0
-      ? `inside the run of ${runs[runIdx].length} style layer(s) ol-mapbox-style merged into one`
-      : 'in no run this client could locate';
   return {
     labelSplitIndex: olLayerCount,
-    placementDegraded: `the "below-labels" slot could not be honoured: ol-mapbox-style merged this basemap's ${glLayers.length} style layers into ${olLayerCount} OpenLayers layer(s), leaving the label boundary ("${boundaryLayer.id}") ${position}, so there is no seam to insert before. The layer is drawn above the whole basemap instead of below its labels.`,
+    placementDegraded: degradedReason(glLayers, olLayerCount, boundaryLayer.id, undefined),
   };
+}
+
+/** Where `below-labels` overlays could not go, said once, precisely. */
+function degradedReason(
+  glLayers: GlStyleLayerLite[],
+  olLayerCount: number,
+  boundaryId: string,
+  mergedRunSize: number | undefined,
+): string {
+  const position =
+    mergedRunSize !== undefined
+      ? `inside the run of ${mergedRunSize} style layer(s) ol-mapbox-style merged into one`
+      : 'in no run this client could locate';
+  return `the "below-labels" slot could not be honoured: ol-mapbox-style merged this basemap's ${glLayers.length} style layers into ${olLayerCount} OpenLayers layer(s), leaving the label boundary ("${boundaryId}") ${position}, so there is no seam to insert before. The layer is drawn above the whole basemap instead of below its labels.`;
 }
 
 /**
