@@ -1,0 +1,177 @@
+{
+  "map_version": "0.1.0",
+  "type": "Map",
+  "id": "jamaica-on-paper",
+  "title": "Jamaica, on paper",
+  "updated": "2027-01-01T17:37:41.961Z",
+  "view": {
+    "bbox": [
+      -78.51810205262751,
+      17.093449690566068,
+      -76.03440894737236,
+      19.13128744343131
+    ]
+  },
+  "extent": {
+    "zoom_range": [
+      0,
+      24
+    ]
+  },
+  "basemap": {
+    "id": "basemap",
+    "title": "Basemap",
+    "source": {
+      "type": "maplibre-style",
+      "href": "https://tiles.portolan-sdi.org/basemaps/styles/portolan-paper.json"
+    },
+    "visible": true
+  },
+  "layers": [
+    {
+      "id": "52b0533e-2d5d-40cf-b296-f38f9270be94",
+      "title": "Parishes of Jamaica",
+      "source": {
+        "type": "pmtiles",
+        "href": "https://storage.googleapis.com/carto-open-catalogs/ocha-cod-jamaica/main/parishes/parishes.pmtiles",
+        "data_type": "vector",
+        "source_layers": [
+          "parishes"
+        ]
+      },
+      "visible": true,
+      "bbox": [
+        -78.369219,
+        17.705825,
+        -76.183292,
+        18.524969
+      ],
+      "style": {
+        "layers": [
+          {
+            "id": "52b0533e-2d5d-40cf-b296-f38f9270be94-fill",
+            "type": "fill",
+            "source-layer": "parishes",
+            "paint": {
+              "fill-color": "#e8c88f",
+              "fill-opacity": 0.6
+            }
+          },
+          {
+            "id": "52b0533e-2d5d-40cf-b296-f38f9270be94-line",
+            "type": "line",
+            "source-layer": "parishes",
+            "paint": {
+              "line-color": "#9a6b3f",
+              "line-width": 2
+            }
+          }
+        ]
+      },
+      "geolibre:style": {
+        "fillColor": "#e8c88f",
+        "strokeColor": "#9a6b3f"
+      }
+    },
+    {
+      "id": "06dd7587-4cfe-480b-ac82-7a320a17df9b",
+      "title": "Hurricane Melissa track",
+      "source": {
+        "type": "pmtiles",
+        "href": "https://storage.googleapis.com/carto-open-catalogs/nhc-hurricane-melissa-2025/main/best-track/line/best-track-line.pmtiles",
+        "data_type": "vector",
+        "source_layers": [
+          "best-track-line"
+        ]
+      },
+      "visible": true,
+      "bbox": [
+        -78.6,
+        14,
+        -51.3,
+        46.6
+      ],
+      "style": {
+        "layers": [
+          {
+            "id": "06dd7587-4cfe-480b-ac82-7a320a17df9b-fill",
+            "type": "fill",
+            "source-layer": "best-track-line",
+            "paint": {
+              "fill-color": "#c0392b",
+              "fill-opacity": 0.6
+            }
+          },
+          {
+            "id": "06dd7587-4cfe-480b-ac82-7a320a17df9b-line",
+            "type": "line",
+            "source-layer": "best-track-line",
+            "paint": {
+              "line-color": "#c0392b",
+              "line-width": 2
+            }
+          }
+        ]
+      },
+      "geolibre:style": {
+        "fillColor": "#c0392b",
+        "strokeColor": "#c0392b"
+      }
+    }
+  ],
+  "extensions": [
+    "https://cholmes.github.io/cng-map-spec/extensions/geolibre/v0.1.0/schema.json",
+    "https://cholmes.github.io/cng-map-spec/extensions/styles/schema.json"
+  ],
+  "geolibre:version": "0.2.0",
+  "geolibre:preferences": {
+    "map": {
+      "restrictBounds": false,
+      "bounds": [
+        -180,
+        -85,
+        180,
+        85
+      ],
+      "minZoom": 0,
+      "maxZoom": 24,
+      "maxPitch": 85,
+      "renderWorldCopies": true,
+      "projection": "globe",
+      "ellipsoidId": "earth",
+      "scaleUnit": "metric",
+      "showPointerElevation": false,
+      "terrainEnabled": false,
+      "coordinateFormat": "dd",
+      "zoomToNewLayers": true,
+      "offscreenFeatureArrows": false,
+      "mapboxStyleUrl": "mapbox://styles/mapbox/standard",
+      "arcgisBasemap": "arcgis/streets",
+      "cesiumBasemap": "bing-aerial"
+    },
+    "environmentVariables": [],
+    "geocoding": {
+      "providerId": "nominatim",
+      "apiKeys": {}
+    }
+  },
+  "geolibre:plugins": {
+    "manifestUrls": [],
+    "activePluginIds": [
+      "maplibre-layer-control",
+      "maplibre-atmosphere-effects",
+      "maplibre-deckgl-viz",
+      "cng-map"
+    ],
+    "mapControlPositions": {
+      "maplibre-layer-control": "top-right",
+      "maplibre-gl-geo-editor": "top-left",
+      "maplibre-gl-annotations": "top-left",
+      "maplibre-gl-dimensions": "top-left",
+      "maplibre-gl-streetview": "top-right",
+      "maplibre-gl-mapillary": "top-left",
+      "maplibre-gl-components": "top-right"
+    },
+    "settings": {}
+  }
+}
