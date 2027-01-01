@@ -3,7 +3,7 @@
   "type": "Map",
   "id": "jamaica-on-paper",
   "title": "Jamaica, on paper",
-  "updated": "2027-01-01T18:02:57.381Z",
+  "updated": "2027-01-01T18:35:48.413Z",
   "view": {
     "bbox": [
       -78.51810205262751,
@@ -114,7 +114,8 @@
       "title": "Predicted building damage",
       "source": {
         "type": "pmtiles",
-        "href": "https://storage.googleapis.com/carto-open-catalogs/hurricane-melissa-impact/main/building-damage-h3/data.pmtiles"
+        "href": "https://storage.googleapis.com/carto-open-catalogs/hurricane-melissa-impact/main/building-damage-h3/data.pmtiles",
+        "data_type": "vector"
       }
     }
   ],
