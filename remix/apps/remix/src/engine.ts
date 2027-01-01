@@ -18,6 +18,8 @@ import {
   actOnFailure,
   buildRenderPlan,
   canvasToThumbnail,
+  FLY_MAX_DURATION_MS,
+  planCameraTransition,
   chooseDelivery,
   cogRenderParams,
   deliveryAfter,
@@ -38,6 +40,7 @@ import {
   type MapDocument,
   type PlanEntry,
   type RenderPlan,
+  type ResolvedView,
   type SpriteRef,
   type StyleLayer,
   type Unknown,
@@ -222,15 +225,25 @@ export class MapEngine {
   private hoverKey: string | null = null;
   /** Layers already reported approximated because a hovered feature had no id. */
   private readonly highlightApproximated = new Set<string>();
+  /**
+   * Whether a document's camera has been applied on this engine. The first
+   * application is the document opening, and may fly; every later one is an
+   * edit re-render, and keeps the jump.
+   */
+  private hasApplied = false;
 
-  constructor(container: HTMLElement, events: EngineEvents = {}) {
+  constructor(container: HTMLElement, events: EngineEvents = {}, initialView?: ResolvedView) {
     registerPmtiles();
     this.events = events;
     this.map = new maplibregl.Map({
       container,
       style: { version: 8, sources: {}, layers: [{ id: 'bg', type: 'background', paint: { 'background-color': '#dfe3e8' } }], glyphs: FALLBACK_GLYPHS },
-      center: [0, 20],
-      zoom: 1,
+      // A new engine for a new document starts where the old one was looking,
+      // so the opening flight leaves from there rather than from the world.
+      center: initialView?.center ?? [0, 20],
+      zoom: initialView?.zoom ?? 1,
+      bearing: initialView?.bearing ?? 0,
+      pitch: initialView?.pitch ?? 0,
       attributionControl: false,
       hash: false,
       // The spec's `thumbnail` wants a picture of the map, and a WebGL canvas
@@ -598,26 +611,80 @@ export class MapEngine {
     this.events.onStatus?.(new Map(this.statuses));
   }
 
+  /** Where the camera is right now, in the plan's own terms. */
+  currentView(): ResolvedView {
+    const center = this.map.getCenter();
+    return {
+      center: [center.lng, center.lat],
+      zoom: this.map.getZoom(),
+      bearing: this.map.getBearing(),
+      pitch: this.map.getPitch(),
+    };
+  }
+
   private applyCamera(plan: RenderPlan): void {
-    if (plan.maxBounds) this.map.setMaxBounds([[plan.maxBounds[0], plan.maxBounds[1]], [plan.maxBounds[2], plan.maxBounds[3]]]);
-    else this.map.setMaxBounds(null);
-    this.map.setMinZoom(plan.minZoom ?? 0);
-    // `extent.zoom_range[1]` is the highest REACHABLE zoom, inclusive, which
-    // is what MapLibre's own `maxZoom` option means.
-    this.map.setMaxZoom(plan.maxZoom ?? 22);
     // "`bearing` and `pitch` apply to either form", so a fitted box keeps the
     // authored angles instead of snapping the camera back to north and nadir.
     const angles = {
       ...(plan.view.bearing !== undefined ? { bearing: plan.view.bearing } : {}),
       ...(plan.view.pitch !== undefined ? { pitch: plan.view.pitch } : {}),
     };
-    if (plan.fitBbox) {
-      // An authored `view.bbox` wins over `center`/`zoom`: fit it exactly.
-      this.map.fitBounds([[plan.fitBbox[0], plan.fitBbox[1]], [plan.fitBbox[2], plan.fitBbox[3]]], { animate: false, padding: 40, ...angles });
-    } else if (plan.viewIsDefault && plan.maxBounds) {
-      this.map.fitBounds([[plan.maxBounds[0], plan.maxBounds[1]], [plan.maxBounds[2], plan.maxBounds[3]]], { animate: false, padding: 40, ...angles });
+    // An authored `view.bbox` wins over `center`/`zoom`: fit it exactly.
+    const fit = plan.fitBbox ?? (plan.viewIsDefault && plan.maxBounds ? plan.maxBounds : undefined);
+
+    // Opening a document flies the camera there — zoom out, pan, zoom in,
+    // covering the layers' own loading — from wherever the map is: the view
+    // the previous document left (seeded through `initialView`), or the world
+    // on a fresh page. Every later render of the same engine is an edit, not
+    // an open, and keeps today's jump. Reduced motion and invisible deltas
+    // jump too; the destination is identical either way.
+    const reducedMotion = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const target: ResolvedView | undefined = fit
+      ? (() => {
+          const camera = this.map.cameraForBounds([[fit[0], fit[1]], [fit[2], fit[3]]], { padding: 40, ...(plan.view.bearing !== undefined ? { bearing: plan.view.bearing } : {}) });
+          if (!camera?.center || camera.zoom === undefined) return undefined;
+          const center = maplibregl.LngLat.convert(camera.center);
+          return { center: [center.lng, center.lat], zoom: camera.zoom, ...angles };
+        })()
+      : plan.view;
+    const fly = !this.hasApplied && planCameraTransition(this.currentView(), target, { reducedMotion }) === 'fly';
+    this.hasApplied = true;
+
+    // The limits — `extent.bbox` as maxBounds, `extent.zoom_range` as
+    // min/maxZoom ("the highest REACHABLE zoom, inclusive", MapLibre's own
+    // `maxZoom` meaning). Applied before a jump, exactly as ever. A flight
+    // applies them when it lands instead: setMaxBounds snaps the camera
+    // inside the bounds immediately, which from across the world would teleport
+    // the start of the very flight meant to replace that teleport. The
+    // destination is the document's own view, which its own limits admit, so
+    // landing inside them and then locking changes nothing visible.
+    const applyLimits = (): void => {
+      if (plan.maxBounds) this.map.setMaxBounds([[plan.maxBounds[0], plan.maxBounds[1]], [plan.maxBounds[2], plan.maxBounds[3]]]);
+      else this.map.setMaxBounds(null);
+      this.map.setMinZoom(plan.minZoom ?? 0);
+      this.map.setMaxZoom(plan.maxZoom ?? 22);
+    };
+    if (!fly) {
+      applyLimits();
+      if (fit) {
+        this.map.fitBounds([[fit[0], fit[1]], [fit[2], fit[3]]], { animate: false, padding: 40, ...angles });
+      } else {
+        this.map.jumpTo({ center: plan.view.center, zoom: plan.view.zoom, bearing: plan.view.bearing ?? 0, pitch: plan.view.pitch ?? 0 });
+      }
+      return;
+    }
+
+    // `moveend` fires when the flight lands — or when the reader interrupts
+    // it, which also deserves the limits. A new document mid-flight bumps the
+    // epoch, and its own applyCamera takes over.
+    const epoch = this.styleEpoch;
+    this.map.once('moveend', () => {
+      if (epoch === this.styleEpoch) applyLimits();
+    });
+    if (fit) {
+      this.map.fitBounds([[fit[0], fit[1]], [fit[2], fit[3]]], { padding: 40, maxDuration: FLY_MAX_DURATION_MS, ...angles });
     } else {
-      this.map.jumpTo({ center: plan.view.center, zoom: plan.view.zoom, bearing: plan.view.bearing ?? 0, pitch: plan.view.pitch ?? 0 });
+      this.map.flyTo({ center: plan.view.center, zoom: plan.view.zoom, bearing: plan.view.bearing ?? 0, pitch: plan.view.pitch ?? 0, maxDuration: FLY_MAX_DURATION_MS });
     }
   }
 

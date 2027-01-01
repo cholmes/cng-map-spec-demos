@@ -118,7 +118,10 @@ export {
   STYLE_DOC_KEYS,
 } from './style.ts';
 
-export type { PlanEntry, RenderPlan, SwitcherGroup, SwitcherNode } from './render-plan.ts';
+export type { CameraTransition } from './camera.ts';
+export { FLY_MAX_DURATION_MS, planCameraTransition, viewDeltaNegligible } from './camera.ts';
+
+export type { PlanEntry, RenderPlan, ResolvedView, SwitcherGroup, SwitcherNode } from './render-plan.ts';
 export { activeAttribution, applyExclusiveToggle, buildRenderPlan, defaultView, slotOrder } from './render-plan.ts';
 
 export type { Conversion, FromLayerSpecOptions, LayerAttribution, LayerKind, LayerSpec } from './layerspec.ts';

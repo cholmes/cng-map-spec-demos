@@ -22,6 +22,7 @@ import {
   type Layer,
   type MapDocument,
   type RenderPlan,
+  type ResolvedView,
   type Slot,
 } from '@cng-map-remix/map-doc';
 import { MapEngine, type FeatureHover, type LayerStatus } from './engine.ts';
@@ -50,6 +51,13 @@ interface Session {
 let session: Session | null = null;
 let engine: MapEngine | null = null;
 let plan: RenderPlan | null = null;
+/**
+ * The view the last map was left at, carried across engines so opening the
+ * next document flies there from here instead of cutting to the world. It
+ * survives a trip through the gallery: leave Venice, open Namibia, and the
+ * flight still departs from Venice.
+ */
+let priorView: ResolvedView | undefined;
 let statuses = new Map<string, LayerStatus>();
 let panel: ReturnType<typeof createPanel> | null = null;
 let basemapPicker: ReturnType<typeof createBasemapPicker> | null = null;
@@ -145,6 +153,9 @@ function symbolSwatch(symbol: Record<string, unknown>): HTMLElement {
 
 function openMapView(): void {
   if (!session) return;
+  // A rebuild over a live engine (saving re-takes the thumbnail and rebuilds)
+  // departs from exactly where that engine is looking.
+  if (engine) priorView = engine.currentView();
   const doc = session.doc;
   const derivedFrom = linkRel(doc, 'derived_from');
 
@@ -296,7 +307,7 @@ function openMapView(): void {
     },
     onFeatureClick: (layer, properties, lngLat) => showPopup(layer, properties, lngLat),
     onFeatureHover: (hover) => showTooltip(hover),
-  });
+  }, priorView);
 
   // The documented way to regenerate the bundled sample pictures.
   (globalThis as unknown as { cngCaptureThumbnail?: () => Promise<string | undefined> }).cngCaptureThumbnail = () =>
@@ -572,6 +583,7 @@ function attachGeocoder(instance: MapEngine): void {
 // --- session -----------------------------------------------------------------
 
 function openDoc(doc: MapDocument, retrievedFrom: string | undefined, fromSample: boolean): void {
+  if (engine) priorView = engine.currentView();
   engine?.destroy();
   engine = null;
   statuses = new Map();
@@ -648,6 +660,7 @@ async function openFromUrl(url: string): Promise<void> {
 
 async function leaveMap(): Promise<void> {
   if (session?.dirty && !confirm('This map has unsaved changes. Leave anyway?')) return;
+  if (engine) priorView = engine.currentView();
   engine?.destroy();
   engine = null;
   session = null;
