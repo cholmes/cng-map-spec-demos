@@ -231,6 +231,8 @@ const REPRESENTED_DOC = new Set([
   'map_version', 'type', 'id', 'title', 'description', 'attribution', 'license',
   'created', 'updated', 'keywords', 'thumbnail', 'view', 'extent', 'interaction',
   'projection', 'basemap', 'layers', 'groups', 'legend', 'links',
+  // Managed, not carried: declareExtensions() rewrites it on every export.
+  'extensions',
 ]);
 
 /** Layer fields this client represents. `description` is notably absent. */

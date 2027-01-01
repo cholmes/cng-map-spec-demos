@@ -331,7 +331,8 @@ test('carriedFieldNotes surfaces what this client round-trips without showing', 
   // One note per CLASS of field, counting occurrences, per the spec's example.
   assert.equal(notes.filter((n) => n.includes('`description` on 2 layers')).length, 1);
   assert.ok(notes.some((n) => n.includes('`style_spec`')));
-  assert.ok(notes.some((n) => n.includes('`extensions`')));
+  // `extensions` is managed by declareExtensions() now, so it is represented, not carried.
+  assert.equal(notes.some((n) => n.includes('`extensions`')), false);
   assert.ok(notes.some((n) => n.includes('`cnm:annotations`')));
   assert.ok(notes.some((n) => n.includes('1 `license` link')));
   // Represented fields and link relations get no note.
