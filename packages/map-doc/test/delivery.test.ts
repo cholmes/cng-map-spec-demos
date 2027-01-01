@@ -9,6 +9,7 @@ import {
   deliveryAfter,
   deliveryOrder,
   isDegradingPurpose,
+  isFastTileDelivery,
   layerAsDelivered,
   unresolvedReferences,
   validateMapDocument,
@@ -383,4 +384,69 @@ test('an attempt that never reached the manager list may act', () => {
   const source = withAlternate(archive, { ...tiles, purpose: 'faster' });
   const first = chooseDelivery(source) as Delivery;
   assert.equal(actOnFailure(first, undefined, undefined), true);
+});
+
+// Fast tile hosts: a client preference for tile services from the portolan
+// registry, not a spec rule. See FAST_TILE_HOSTS in delivery.ts.
+
+const portolanTiles: Source = {
+  type: 'tilejson',
+  href: 'https://tiles.portolan-sdi.org/places/tilejson.json',
+  data_type: 'vector',
+  purpose: 'faster',
+};
+
+test('a portolan tilejson alternate is preferred over a readable canonical pmtiles', () => {
+  const source = withAlternate(archive, portolanTiles);
+  const chosen = chooseDelivery(source);
+  assert.equal(chosen?.source.href, portolanTiles.href);
+  assert.equal(chosen?.canonical, false);
+  assert.equal(chosen?.degrading, undefined);
+  assert.match(chosen?.reason ?? '', /rather than reading the pmtiles source directly/);
+});
+
+test('a portolan tile service beats an earlier non-portolan tile service of the same type', () => {
+  // Author order lists the example.com tiles first; ties used to go to the
+  // earlier entry, but the portolan host wins the tie now.
+  const source = withAlternate(withAlternate(archive, { ...tiles, purpose: 'faster' }), portolanTiles);
+  const chosen = chooseDelivery(source);
+  assert.equal(chosen?.source.href, portolanTiles.href);
+});
+
+test('a non-portolan tilejson alternate gets no fast-host preference', () => {
+  // With two equal tile services and neither on a fast host, the author's
+  // order still decides.
+  const other: Source = { type: 'tilejson', href: 'https://tiles.other.example.net/places/tilejson.json', purpose: 'faster' };
+  const source = withAlternate(withAlternate(archive, { ...tiles, purpose: 'faster' }), other);
+  const chosen = chooseDelivery(source);
+  assert.equal(chosen?.source.href, tiles.href);
+});
+
+test('with no portolan delivery the order is exactly what it was', () => {
+  const source = withAlternate(withAlternate(archive, { ...tiles, purpose: 'faster' }), { type: 'geoparquet', href: 'https://data.example.com/places.parquet', purpose: 'fallback' });
+  const withDefault = deliveryOrder(source).map((d) => d.source.href);
+  const withNoHosts = deliveryOrder(source, () => true, []).map((d) => d.source.href);
+  assert.deepEqual(withDefault, withNoHosts);
+});
+
+test('the fast-host preference matches the bare host, subdomains, and xyz; not lookalikes or pmtiles', () => {
+  assert.equal(isFastTileDelivery({ type: 'tilejson', href: 'https://portolan-sdi.org/t.json' }), true);
+  assert.equal(isFastTileDelivery({ type: 'xyz', href: 'https://tiles.portolan-sdi.org/{z}/{x}/{y}.mvt' }), true);
+  assert.equal(isFastTileDelivery({ type: 'tilejson', href: 'https://notportolan-sdi.org/t.json' }), false);
+  assert.equal(isFastTileDelivery({ type: 'tilejson', href: 'https://portolan-sdi.org.evil.example/t.json' }), false);
+  assert.equal(isFastTileDelivery({ type: 'pmtiles', href: 'https://tiles.portolan-sdi.org/places.pmtiles' }), false);
+  assert.equal(isFastTileDelivery({ type: 'tilejson', href: 'not a url' }), false);
+});
+
+test('the supports gate still applies to a portolan delivery', () => {
+  const source = withAlternate(archive, portolanTiles);
+  const chosen = chooseDelivery(source, (candidate) => candidate.type !== 'tilejson');
+  assert.equal(chosen?.source.type, 'pmtiles');
+});
+
+test('a degrading portolan delivery still waits behind non-degrading ones', () => {
+  const source = withAlternate(archive, { ...portolanTiles, purpose: 'rendered' });
+  const chosen = chooseDelivery(source);
+  assert.equal(chosen?.source.type, 'pmtiles');
+  assert.equal(chosen?.canonical, true);
 });

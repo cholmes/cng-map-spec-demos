@@ -91,7 +91,7 @@ export type { LayerOutcome, LayerState, LayerStateKind } from './status.ts';
 export { basemapCover, failureReason, groupHolder, layerState } from './status.ts';
 
 export type { Delivery } from './delivery.ts';
-export { actOnFailure, chooseDelivery, deliveries, deliveryAfter, deliveryOrder, isDegradingPurpose, layerAsDelivered, withAlternate, withDelivery } from './delivery.ts';
+export { actOnFailure, chooseDelivery, deliveries, deliveryAfter, deliveryOrder, FAST_TILE_HOSTS, isDegradingPurpose, isFastTileDelivery, layerAsDelivered, withAlternate, withDelivery } from './delivery.ts';
 
 export type { ParquetFeaturesResult } from './geoparquet.ts';
 export { decodeRowGeometry, featuresFromParquetRows, wkbToGeoJson } from './geoparquet.ts';
