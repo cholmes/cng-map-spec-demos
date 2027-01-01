@@ -672,6 +672,67 @@ describe('mergeMapDocument', () => {
         expect(warnings).toEqual([]);
     });
 
+    test('prefers a preferred-host tilejson alternate over a readable canonical pmtiles', () => {
+        registerProtocol('pmtiles');
+        const doc = createDocument([{
+            id: 'counties',
+            source: {
+                type: 'pmtiles',
+                href: 'https://data.example.com/counties.pmtiles',
+                data_type: 'vector',
+                source_layers: ['counties'],
+                alternates: [{type: 'tilejson', href: 'https://tiles.portolan-sdi.org/counties.json', data_type: 'vector', purpose: 'faster'}]
+            },
+            style: {layers: [{id: 'income', type: 'fill', source: 'data', 'source-layer': 'counties'}]}
+        }]);
+
+        const {style, layers, warnings} = mergeMapDocument(doc);
+
+        expect(style.sources.counties).toEqual({type: 'vector', url: 'https://tiles.portolan-sdi.org/counties.json', attribution: undefined});
+        expect(layers[0]).toMatchObject({id: 'counties', status: 'loaded'});
+        expect(warnings).toEqual([{layerId: 'counties', note: true, message: 'Using the faster `tilejson` tile delivery.'}]);
+    });
+
+    test('does not prefer a tilejson alternate on another host over a readable canonical', () => {
+        registerProtocol('pmtiles');
+        const doc = createDocument([{
+            id: 'counties',
+            source: {
+                type: 'pmtiles',
+                href: 'https://data.example.com/counties.pmtiles',
+                data_type: 'vector',
+                source_layers: ['counties'],
+                alternates: [{type: 'tilejson', href: 'https://tiles.example.com/counties.json', data_type: 'vector', purpose: 'faster'}]
+            },
+            style: {layers: [{id: 'income', type: 'fill', source: 'data', 'source-layer': 'counties'}]}
+        }]);
+
+        const {style, warnings} = mergeMapDocument(doc);
+
+        expect(style.sources.counties).toEqual({type: 'vector', url: 'pmtiles://https://data.example.com/counties.pmtiles', attribution: undefined});
+        expect(warnings).toEqual([]);
+    });
+
+    test('skips a preferred-host delivery it cannot draw', () => {
+        // The portolan tilejson is tiled vector data with no style and no source_layers, so it is
+        // undrawable; the raster canonical pmtiles must still win despite the host preference.
+        registerProtocol('pmtiles');
+        const doc = createDocument([{
+            id: 'imagery',
+            source: {
+                type: 'pmtiles',
+                href: 'https://data.example.com/imagery.pmtiles',
+                data_type: 'raster',
+                alternates: [{type: 'tilejson', href: 'https://tiles.portolan-sdi.org/imagery.json', data_type: 'vector', purpose: 'faster'}]
+            }
+        }]);
+
+        const {style, warnings} = mergeMapDocument(doc);
+
+        expect(style.sources.imagery).toEqual({type: 'raster', url: 'pmtiles://https://data.example.com/imagery.pmtiles', tileSize: 256, attribution: undefined});
+        expect(warnings).toEqual([]);
+    });
+
     test('passes over a readable vector delivery it could not draw for a raster alternate that renders', () => {
         // The pmtiles protocol is registered, so the vector delivery is readable; but with no style
         // and no source_layers there is nothing to draw it with, and the raster fallback must win.

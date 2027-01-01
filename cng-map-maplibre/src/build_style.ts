@@ -38,7 +38,17 @@ export type MapDocumentOptions = {
      * absolute references.
      */
     baseUrl?: string;
+    /**
+     * Hosts whose tile services this client prefers over every other delivery, canonical included,
+     * because it knows them to be fast. A delivery of type `tilejson` or `xyz` counts when its URL
+     * host is one of these names or a subdomain of one. Defaults to {@link PREFERRED_TILE_HOSTS}.
+     * This is a client preference, not a specification rule.
+     */
+    preferredTileHosts?: string[];
 };
+
+/** The hosts whose tile services this client prefers by default: the Portolan registry's. */
+export const PREFERRED_TILE_HOSTS = ['portolan-sdi.org'];
 
 /**
  * The paint properties each style layer type multiplies a document layer's `opacity` into. A type
@@ -275,6 +285,26 @@ function undrawableReason(layer: MapDocumentLayer, source: MapDocumentSource): s
     return undefined;
 }
 
+/**
+ * Whether a delivery is a tile service on a host this client prefers: `tilejson` or `xyz`, with a
+ * URL whose host is one of the preferred names or a subdomain of one. A relative `href` resolves
+ * against the document's base first, and one that still parses to no URL does not match.
+ */
+function isPreferredTileDelivery(source: MapDocumentSource, hosts: string[], baseUrl?: string): boolean {
+    if ((source.type !== 'tilejson' && source.type !== 'xyz') || !source.href) return false;
+    const href = source.type === 'xyz' ? resolveTemplate(source.href, baseUrl) : resolveReference(source.href, baseUrl);
+    let host: string;
+    try {
+        host = new URL(href).hostname.toLowerCase();
+    } catch {
+        return false;
+    }
+    return hosts.some(preferred => {
+        const name = preferred.toLowerCase();
+        return host === name || host.endsWith(`.${name}`);
+    });
+}
+
 /** The alternates of a source, in the order a client should attempt them. */
 function orderAlternates(source: MapDocumentSource): MapDocumentSource[] {
     return (source.alternates ?? [])
@@ -300,14 +330,29 @@ function orderAlternates(source: MapDocumentSource): MapDocumentSource[] {
  * reached. Failover after a delivery errors at load time is a separate mechanism
  * the specification allows a client to skip, and this one does: a chosen delivery that 404s is a
  * source error like any other.
+ *
+ * One client preference sits ahead of all of that: a drawable tile delivery on a host named in
+ * `preferredTileHosts` is taken first, canonical or not, because this client knows those hosts to
+ * be fast. The specification does not prefer one delivery over another here; this client does.
  */
-export function chooseDelivery(layer: MapDocumentLayer, warnings: MapDocumentWarning[]): MapDocumentSource | undefined {
+export function chooseDelivery(layer: MapDocumentLayer, warnings: MapDocumentWarning[], options: MapDocumentOptions = {}): MapDocumentSource | undefined {
     const primary = layer.source;
+    const alternates = orderAlternates(primary);
+
+    const hosts = options.preferredTileHosts ?? PREFERRED_TILE_HOSTS;
+    const fast = [primary, ...alternates].find(delivery =>
+        isPreferredTileDelivery(delivery, hosts, options.baseUrl) && !undrawableReason(layer, delivery));
+    if (fast) {
+        if (fast !== primary) {
+            warnings.push({layerId: layer.id, note: true, message: `Using the faster \`${fast.type}\` tile delivery.`});
+        }
+        return fast;
+    }
+
     const unreadable = unreadableReason(primary);
     const reason = unreadable ?? undrawableReason(layer, primary);
     if (!reason) return primary;
 
-    const alternates = orderAlternates(primary);
     const chosen = alternates.find(alternate => !undrawableReason(layer, alternate));
     if (chosen) {
         const purpose = chosen.purpose ? ` (purpose \`${chosen.purpose}\`)` : '';
@@ -568,7 +613,10 @@ function layerStatus(
     if (hiddenBy) return {status: 'hidden-by-group', reason: `\`${hiddenBy}\` is the visible member of group \`${layer.group}\`.`};
     if (!visible) return {status: 'hidden'};
 
-    const reasons = layerWarnings.filter(warning => warning.layerId === layer.id).map(warning => warning.message);
+    // A note reports a choice, not a degradation, so it never moves a layer off `loaded`.
+    const reasons = layerWarnings
+        .filter(warning => warning.layerId === layer.id && !warning.note)
+        .map(warning => warning.message);
     return reasons.length ? {status: 'approximated', reason: reasons.join(' ')} : {status: 'loaded'};
 }
 
@@ -589,7 +637,7 @@ function skippedState(layer: MapDocumentLayer, layerWarnings: MapDocumentWarning
 }
 
 /** The style a basemap layer becomes, which for a `maplibre-style` source is the document itself. */
-function buildBasemapStyle(doc: MapDocumentSpecification, resources: MapDocumentResources, baseUrl: string | undefined, warnings: MapDocumentWarning[]): StyleSpecification {
+function buildBasemapStyle(doc: MapDocumentSpecification, resources: MapDocumentResources, baseUrl: string | undefined, warnings: MapDocumentWarning[], options: MapDocumentOptions = {}): StyleSpecification {
     const blank: StyleSpecification = {version: 8, sources: {}, layers: []};
     const basemap = doc.basemap;
     if (!basemap) return blank;
@@ -605,7 +653,7 @@ function buildBasemapStyle(doc: MapDocumentSpecification, resources: MapDocument
         return style;
     }
 
-    const delivery = chooseDelivery(basemap, warnings);
+    const delivery = chooseDelivery(basemap, warnings, {...options, baseUrl});
     if (!delivery) return blank;
 
     const source = buildSource(basemap, delivery, deliversVectorData(basemap, warnings, delivery), baseUrl, warnings);
@@ -639,7 +687,7 @@ export function mergeMapDocument(
 ): BuiltMapDocument {
     const warnings: MapDocumentWarning[] = [];
     const baseUrl = documentBase(doc, options);
-    const style = buildBasemapStyle(doc, resources, baseUrl, warnings);
+    const style = buildBasemapStyle(doc, resources, baseUrl, warnings, options);
 
     const boundary = labelBoundaryIndex(style.layers);
     const basemapLayers = style.layers;
@@ -670,7 +718,7 @@ export function mergeMapDocument(
             continue;
         }
 
-        const delivery = chooseDelivery(layer, warnings);
+        const delivery = chooseDelivery(layer, warnings, {...options, baseUrl});
         if (!delivery) {
             states.push(skippedState(layer, warnings.slice(firstWarning)));
             continue;

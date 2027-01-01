@@ -247,6 +247,8 @@ export type MapDocumentWarning = {
     /** The `id` of the layer the warning is about, absent for document-level warnings. */
     layerId?: string;
     message: string;
+    /** True for a neutral note, such as a faster tile delivery being used: nothing is degraded. */
+    note?: boolean;
 };
 
 /**

@@ -8,6 +8,7 @@
 export {applyMapDocument, defaultBounds} from './apply_map_document.ts';
 export {
     LABEL_BOUNDARY_ID,
+    PREFERRED_TILE_HOSTS,
     buildMapDocumentStyle,
     chooseDelivery,
     deliversVectorData,

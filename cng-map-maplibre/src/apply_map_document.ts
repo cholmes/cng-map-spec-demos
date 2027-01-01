@@ -23,6 +23,8 @@ export type ApplyMapDocumentOptions = {
     applyExtent?: boolean;
     /** Whether to apply the document's `interaction` as gesture settings. */
     applyInteraction?: boolean;
+    /** Tile hosts to prefer over every other delivery. Defaults to `PREFERRED_TILE_HOSTS`. */
+    preferredTileHosts?: string[];
 };
 
 /** What a map document turned into, and what the client needs to build its UI around it. */
@@ -212,7 +214,7 @@ export async function applyMapDocument(
         throw new Error('Not a map document: `type` must be "Map" and `map_version` must be a string.');
     }
 
-    const built = await buildMapDocumentStyle(doc, {baseUrl});
+    const built = await buildMapDocumentStyle(doc, {baseUrl, preferredTileHosts: options.preferredTileHosts});
     checkProjection(doc, built.warnings, built.statuses);
     checkDeclaredExtensions(doc, built.statuses);
 
