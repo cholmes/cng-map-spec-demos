@@ -5,6 +5,14 @@ export interface SourceBuildContext {
   baseUrl?: string;
   /** The map's display projection, e.g. "EPSG:3857". */
   projection: string;
+  /**
+   * Hostnames whose `tilejson`/`xyz` deliveries this client prefers over
+   * every other delivery of the same source, canonical included (exact
+   * hostname or any subdomain). Defaults to `FAST_TILE_HOSTS`. This is a
+   * client preference, not a spec rule; the spec ranks deliveries by walk
+   * order alone.
+   */
+  fastTileHosts?: readonly string[];
 }
 
 export interface SourceBuildResult {
