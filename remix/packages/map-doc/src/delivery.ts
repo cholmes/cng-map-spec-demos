@@ -85,6 +85,36 @@ const PREFERENCE: Record<SourceType, number> = {
   local: 0,
 };
 
+/**
+ * Hosts whose tile services this client prefers over every other delivery it
+ * can draw. A client preference, not a spec rule: the portolan registry serves
+ * tiles it knows to be fast, so a `tilejson` or `xyz` delivery from one of
+ * these hosts (the host itself or any subdomain) is taken ahead of a readable
+ * canonical such as pmtiles. Callers may pass their own list to
+ * `deliveryOrder`, `chooseDelivery`, `deliveryAfter` or `layerAsDelivered`;
+ * this is the default.
+ */
+export const FAST_TILE_HOSTS: readonly string[] = ['portolan-sdi.org'];
+
+/** The tile service types the fast-host preference applies to. */
+const FAST_TILE_TYPES: readonly SourceType[] = ['tilejson', 'xyz'];
+
+/** Whether this delivery is a tile service from one of the preferred hosts. */
+export function isFastTileDelivery(source: Source, hosts: readonly string[] = FAST_TILE_HOSTS): boolean {
+  if (!FAST_TILE_TYPES.includes(source.type)) return false;
+  if (typeof source.href !== 'string') return false;
+  let hostname: string;
+  try {
+    hostname = new URL(source.href).hostname.toLowerCase();
+  } catch {
+    return false;
+  }
+  return hosts.some((host) => {
+    const wanted = host.toLowerCase();
+    return hostname === wanted || hostname.endsWith(`.${wanted}`);
+  });
+}
+
 /** Every delivery of a source, canonical first, in the author's order. */
 export function deliveries(source: Source): Delivery[] {
   const entry = (candidate: Source, position: number, reason: string): Delivery => {
@@ -109,13 +139,15 @@ export function deliveries(source: Source): Delivery[] {
  * client draws and a delivery it cannot.
  *
  * Among the deliveries it can draw, a degrading `purpose` is taken only when
- * nothing else is left; within either set the highest type preference wins,
+ * nothing else is left; within either set a tile service from a fast host
+ * (see `FAST_TILE_HOSTS`) comes first, then the highest type preference wins,
  * ties going to the earlier entry so the author's order decides between equals.
  */
-export function deliveryOrder(source: Source, supports: (candidate: Source) => boolean = () => true): Delivery[] {
+export function deliveryOrder(source: Source, supports: (candidate: Source) => boolean = () => true, fastTileHosts: readonly string[] = FAST_TILE_HOSTS): Delivery[] {
   const usable = deliveries(source).filter((d) => supports(d.source));
-  // Sort is stable, so equal type preferences keep the author's order.
-  const ranked = (pool: Delivery[]): Delivery[] => [...pool].sort((a, b) => (PREFERENCE[b.source.type] ?? 0) - (PREFERENCE[a.source.type] ?? 0));
+  const fast = (d: Delivery): number => (isFastTileDelivery(d.source, fastTileHosts) ? 1 : 0);
+  // Sort is stable, so equal rankings keep the author's order.
+  const ranked = (pool: Delivery[]): Delivery[] => [...pool].sort((a, b) => fast(b) - fast(a) || (PREFERENCE[b.source.type] ?? 0) - (PREFERENCE[a.source.type] ?? 0));
   const order = [...ranked(usable.filter((d) => !d.degrading)), ...ranked(usable.filter((d) => d.degrading))];
   return order.map((delivery) =>
     delivery.canonical
@@ -129,8 +161,8 @@ export function deliveryOrder(source: Source, supports: (candidate: Source) => b
   );
 }
 
-export function chooseDelivery(source: Source, supports: (candidate: Source) => boolean = () => true): Delivery | undefined {
-  return deliveryOrder(source, supports)[0];
+export function chooseDelivery(source: Source, supports: (candidate: Source) => boolean = () => true, fastTileHosts: readonly string[] = FAST_TILE_HOSTS): Delivery | undefined {
+  return deliveryOrder(source, supports, fastTileHosts)[0];
 }
 
 /**
@@ -141,8 +173,8 @@ export function chooseDelivery(source: Source, supports: (candidate: Source) => 
  * cannot read it: the two are different facts, and only one of them is about
  * the server.
  */
-export function deliveryAfter(source: Source, failed: Delivery, supports: (candidate: Source) => boolean = () => true): Delivery | undefined {
-  const order = deliveryOrder(source, supports);
+export function deliveryAfter(source: Source, failed: Delivery, supports: (candidate: Source) => boolean = () => true, fastTileHosts: readonly string[] = FAST_TILE_HOSTS): Delivery | undefined {
+  const order = deliveryOrder(source, supports, fastTileHosts);
   const at = order.findIndex((d) => d.position === failed.position);
   const next = at < 0 ? undefined : order[at + 1];
   if (!next) return undefined;
@@ -191,8 +223,8 @@ export function withDelivery(layer: Layer, delivery: Delivery): Layer {
 }
 
 /** The layer as it will actually be drawn: source replaced by the delivery. */
-export function layerAsDelivered(layer: Layer, supports?: (candidate: Source) => boolean): { layer: Layer; delivery: Delivery | undefined } {
-  const delivery = chooseDelivery(layer.source, supports);
+export function layerAsDelivered(layer: Layer, supports?: (candidate: Source) => boolean, fastTileHosts: readonly string[] = FAST_TILE_HOSTS): { layer: Layer; delivery: Delivery | undefined } {
+  const delivery = chooseDelivery(layer.source, supports, fastTileHosts);
   if (!delivery) return { layer, delivery };
   return { layer: withDelivery(layer, delivery), delivery };
 }
