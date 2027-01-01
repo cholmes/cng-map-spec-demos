@@ -484,6 +484,67 @@ describe('alternates', () => {
     expect(d.some((x) => x.message.includes('forbids'))).toBe(true);
   });
 
+  it('prefers a fast-host tilejson alternate over a readable canonical pmtiles', () => {
+    const d = diags();
+    const src: Source = {
+      type: 'pmtiles',
+      href: 'https://example.com/a.pmtiles',
+      data_type: 'vector',
+      alternates: [
+        { type: 'tilejson', href: 'https://tiles.portolan-sdi.org/a.json', data_type: 'vector' }
+      ]
+    };
+    const chosen = chooseDelivery(src, 'L', d)!;
+    expect(chosen.index).toBe(0);
+    expect(chosen.source.type).toBe('tilejson');
+    const note = d.find((x) => x.construct === 'alternates')!;
+    expect(note.kind).toBe('loaded');
+    expect(note.message).toContain('fast tile host');
+    expect(d.some((x) => x.kind === 'approximated')).toBe(false);
+  });
+
+  it('does not prefer a non-fast-host tilejson alternate over a canonical pmtiles', () => {
+    const d = diags();
+    const src: Source = {
+      type: 'pmtiles',
+      href: 'https://example.com/a.pmtiles',
+      data_type: 'vector',
+      alternates: [
+        { type: 'tilejson', href: 'https://tiles.example.com/a.json', data_type: 'vector' }
+      ]
+    };
+    expect(chooseDelivery(src, 'L', d)!.index).toBe(-1);
+  });
+
+  it('honours a custom fast tile host list', () => {
+    const d = diags();
+    const src: Source = {
+      type: 'pmtiles',
+      href: 'https://example.com/a.pmtiles',
+      data_type: 'vector',
+      alternates: [
+        { type: 'xyz', href: 'https://tiles.example.com/{z}/{x}/{y}.mvt', format: 'mvt' } as Source
+      ]
+    };
+    expect(chooseDelivery(src, 'L', d, { fastTileHosts: ['example.com'] })!.index).toBe(0);
+  });
+
+  it('is unchanged when no delivery is on a fast tile host', () => {
+    const d = diags();
+    const src: Source = {
+      type: 'geoparquet',
+      href: 'https://example.com/a.parquet',
+      alternates: [
+        { type: 'pmtiles', href: 'https://example.com/a.pmtiles', data_type: 'vector' }
+      ]
+    };
+    const chosen = chooseDelivery(src, 'L', d)!;
+    expect(chosen.index).toBe(0);
+    expect(d.some((x) => x.kind === 'approximated' && x.message.includes('serves it better'))).toBe(
+      true
+    );
+  });
+
   it('scores a wmts delivery by whether it carries a template', () => {
     expect(supportability({ type: 'wmts', href: 'a', layer: 'x' } as Source)).toBe(0);
     expect(
