@@ -19,7 +19,7 @@ import {
   openXyz,
   type TiledSource
 } from './tiles.js';
-import { chooseDelivery, supportability } from './alternates.js';
+import { chooseDelivery, supportability, type ChooseDeliveryOptions } from './alternates.js';
 
 export type ResolvedSource = (
   | { kind: 'features'; data: FeatureSet }
@@ -40,7 +40,12 @@ export type { TiledSource, FeatureSet, CogTileSource, CogGpuSource };
 export { selectFeatures } from './features.js';
 export { COG_PARAMETERS, tileBoundsWgs84 } from './cog.js';
 export { COG_GPU_PARAMETERS, cogGpuEnabled, setCogGpuEnabled } from './cog-gpu.js';
-export { chooseDelivery, supportability } from './alternates.js';
+export {
+  chooseDelivery,
+  supportability,
+  FAST_TILE_HOSTS,
+  type ChooseDeliveryOptions
+} from './alternates.js';
 
 /** Source types that deliver rendered imagery, where `style` MUST NOT appear. */
 export const IMAGERY_TYPES = new Set(['cog', 'wms', 'wmts', 'maplibre-style']);
@@ -104,7 +109,8 @@ function restrictBinding(resolved: ResolvedSource, source: Source): ResolvedSour
 export async function resolveSource(
   layer: MapLayer,
   diagnostics: Diagnostic[],
-  fetcher: (u: string) => Promise<Response> = fetch
+  fetcher: (u: string) => Promise<Response> = fetch,
+  deliveryOptions: ChooseDeliveryOptions = {}
 ): Promise<ResolvedSource> {
   const scope = layer.id;
   const bbox = layer.bbox;
@@ -123,7 +129,7 @@ export async function resolveSource(
   reportMissingDataType(layer.source, scope, diagnostics);
   for (const alt of layer.source.alternates ?? []) reportMissingDataType(alt, scope, diagnostics);
 
-  const chosen = chooseDelivery(layer.source, scope, diagnostics);
+  const chosen = chooseDelivery(layer.source, scope, diagnostics, deliveryOptions);
   if (!chosen) {
     if (layer.source.type === 'local') {
       const name = (layer.source as { name?: string }).name;

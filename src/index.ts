@@ -91,6 +91,8 @@ export {
   selectFeatures,
   chooseDelivery,
   supportability,
+  FAST_TILE_HOSTS,
+  type ChooseDeliveryOptions,
   COG_PARAMETERS,
   COG_GPU_PARAMETERS,
   cogGpuEnabled,
@@ -162,6 +164,13 @@ export interface ApplyOptions {
    * continuously at no cost.
    */
   zoomStep?: number;
+  /**
+   * Hosts whose `tilejson` or `xyz` deliveries are preferred over every other
+   * delivery when choosing among a source and its alternates. A client-level
+   * preference; default `FAST_TILE_HOSTS` (`["portolan-sdi.org"]`, subdomains
+   * included).
+   */
+  fastTileHosts?: string[];
 }
 
 export interface PopupContent {
@@ -277,7 +286,9 @@ export async function applyMapDocument(
   }
 
   for (const layer of doc.layers ?? []) {
-    const resolved = await resolveSource(layer, diagnostics, fetcher);
+    const resolved = await resolveSource(layer, diagnostics, fetcher, {
+      fastTileHosts: options.fastTileHosts
+    });
     let styleLayers: TranslatedStyleLayer[] = [];
 
     // Keyed on the delivery actually used, not the canonical source: an

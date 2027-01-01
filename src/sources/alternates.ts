@@ -22,6 +22,34 @@ const PURPOSE_MEANING: Record<SourcePurpose, string> = {
   rendered: 'It is a *rendering* of the data rather than the data.'
 };
 
+/**
+ * Hosts whose tile services this client prefers over any other delivery.
+ * A client-level preference, not a spec rule: the Portolan registry serves
+ * fast tiles, so a `tilejson` or `xyz` delivery on one of these hosts (or a
+ * subdomain of one) wins over every other renderable delivery, canonical
+ * included. Override per call via `ChooseDeliveryOptions.fastTileHosts`.
+ */
+export const FAST_TILE_HOSTS = ['portolan-sdi.org'];
+
+export interface ChooseDeliveryOptions {
+  /** Hosts treated as fast tile hosts. Default `FAST_TILE_HOSTS`. */
+  fastTileHosts?: string[];
+}
+
+/** True when the delivery is a tile service on a fast tile host. */
+function isFastTileDelivery(source: Source, hosts: string[]): boolean {
+  if (source.type !== 'tilejson' && source.type !== 'xyz') return false;
+  const href = (source as { href?: string }).href;
+  if (!href) return false;
+  let host: string;
+  try {
+    host = new URL(href).hostname;
+  } catch {
+    return false;
+  }
+  return hosts.some((h) => host === h || host.endsWith(`.${h}`));
+}
+
 /** How well this renderer handles a delivery. Higher is better; 0 is unsupported. */
 export type Supportability = 0 | 1 | 2 | 3;
 
@@ -83,8 +111,10 @@ export function supportability(source: Source): Supportability {
 export function chooseDelivery(
   source: Source,
   scope: string,
-  diagnostics: Diagnostic[]
+  diagnostics: Diagnostic[],
+  options: ChooseDeliveryOptions = {}
 ): DeliveryChoice | null {
+  const fastTileHosts = options.fastTileHosts ?? FAST_TILE_HOSTS;
   const candidates: DeliveryChoice[] = [{ source, index: -1 }];
   const alternates = source.alternates ?? [];
   alternates.forEach((alt, i) => {
@@ -130,9 +160,24 @@ export function chooseDelivery(
       c === first ||
       (c.source.purpose !== 'lower-fidelity' && c.source.purpose !== 'rendered')
   );
-  const best = upgradeable.reduce((a, b) => (b.score > a.score ? b : a));
+  let best = upgradeable.reduce((a, b) => (b.score > a.score ? b : a));
 
-  if (best.index !== -1) {
+  // Client preference: a tile service on a fast tile host wins over every
+  // other renderable delivery, canonical included. Walk order breaks ties.
+  const fast = supported.find((c) => isFastTileDelivery(c.source, fastTileHosts));
+  const fastPreferred = fast !== undefined && fast !== best;
+  if (fast && fastPreferred) best = fast;
+
+  if (fastPreferred && best.index !== -1) {
+    diagnostics.push({
+      scope,
+      kind: 'loaded',
+      construct: 'alternates',
+      message:
+        `rendered alternate ${best.index} (\`${best.source.type}\`) rather than the canonical ` +
+        `\`${source.type}\` source: its host is a preferred fast tile host.`
+    });
+  } else if (best.index !== -1) {
     /*
      * Any delivery but the containing one is a non-canonical delivery, and
      * "where a client renders a delivery other than the canonical `source` …
