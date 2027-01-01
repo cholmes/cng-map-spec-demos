@@ -1,0 +1,1 @@
+import{F as a}from"./plugin-ids-C6Rh7k6H.js";import{a as l,i as r,n as i,r as p,t as e}from"./maplibre-mapillary-ByAyOCyK.js";export{a as MAPILLARY_PLUGIN_ID,e as __applyCurrentImageForTests,i as lngLatToSlippyTile,p as maplibreMapillaryPlugin,r as pickMapillaryTileFeature,l as setMapillaryLabels};

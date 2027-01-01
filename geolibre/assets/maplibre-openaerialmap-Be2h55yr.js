@@ -1,1 +1,0 @@
-import{z as A}from"./plugin-ids-C6Rh7k6H.js";import{n as a,r as e,t as r}from"./maplibre-openaerialmap-BCsJrbK7.js";export{r as DEFAULT_OPENAERIALMAP_LABELS,A as OPENAERIALMAP_PLUGIN_ID,a as default,a as maplibreOpenAerialMapPlugin,e as setOpenAerialMapLabels};
