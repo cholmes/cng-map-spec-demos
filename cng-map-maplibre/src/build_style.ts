@@ -250,6 +250,31 @@ function unreadableReason(source: MapDocumentSource): string | undefined {
     return undefined;
 }
 
+/**
+ * Why this renderer, given this layer, cannot *draw* a delivery it may well be able to read: a tiled
+ * vector delivery where the layer has no style and the delivery names no `source_layers` has nothing
+ * to draw it with, since the default portrayal needs the source-layer names and the specification
+ * says such a layer is reported rather than guessed at. Choice stays a pure function of the document
+ * and the client's capabilities: the layer's style and the delivery's `source_layers` are both in the
+ * document, and nothing is fetched to decide. A delivery that would only be skipped downstream is
+ * passed over here, so the walk can reach an alternate that renders.
+ */
+function undrawableReason(layer: MapDocumentLayer, source: MapDocumentSource): string | undefined {
+    const reason = unreadableReason(source);
+    if (reason) return reason;
+
+    if (layer.style || source.source_layers?.length || source.type === 'geojson') return undefined;
+
+    // Vectorness read quietly off the delivery, mirroring `deliversVectorData`: an `xyz` delivery is
+    // vector only as `mvt`, a tiled one says so in `data_type`, and one that says nothing is taken as
+    // raster here exactly because the layer has no style.
+    const vector = source.type === 'xyz' ? source.format === 'mvt' : source.data_type === 'vector';
+    if (DATA_SOURCE_TYPES.has(source.type) && vector) {
+        return `the \`${source.type}\` delivery is tiled vector data, the layer has no style, and the document does not name its source-layers, so there is nothing to draw it with.`;
+    }
+    return undefined;
+}
+
 /** The alternates of a source, in the order a client should attempt them. */
 function orderAlternates(source: MapDocumentSource): MapDocumentSource[] {
     return (source.alternates ?? [])
@@ -269,22 +294,28 @@ function orderAlternates(source: MapDocumentSource): MapDocumentSource[] {
  * nothing is fetched to decide — and says a client takes the first delivery it renders *natively*.
  * The canonical source therefore wins whenever it is readable, however cheap an alternate claims to
  * be: a `faster` entry is a failover target here, not an optimisation, because this renderer has no
- * way to measure the claim. Failover after a delivery errors at load time is a separate mechanism
+ * way to measure the claim. Readable is not the whole of it, though: the specification says a client
+ * takes the first delivery it renders *natively*, and a delivery this renderer could only skip
+ * downstream (see {@link undrawableReason}) is passed over the same way, so a drawable alternate is
+ * reached. Failover after a delivery errors at load time is a separate mechanism
  * the specification allows a client to skip, and this one does: a chosen delivery that 404s is a
  * source error like any other.
  */
 export function chooseDelivery(layer: MapDocumentLayer, warnings: MapDocumentWarning[]): MapDocumentSource | undefined {
     const primary = layer.source;
-    const reason = unreadableReason(primary);
+    const unreadable = unreadableReason(primary);
+    const reason = unreadable ?? undrawableReason(layer, primary);
     if (!reason) return primary;
 
     const alternates = orderAlternates(primary);
-    const chosen = alternates.find(alternate => !unreadableReason(alternate));
+    const chosen = alternates.find(alternate => !undrawableReason(layer, alternate));
     if (chosen) {
         const purpose = chosen.purpose ? ` (purpose \`${chosen.purpose}\`)` : '';
         warnings.push({
             layerId: layer.id,
-            message: `Drawn from the \`${chosen.type}\` delivery${purpose}; \`${primary.type}\` is not readable by MapLibre GL JS.`
+            message: unreadable ?
+                `Drawn from the \`${chosen.type}\` delivery${purpose}; \`${primary.type}\` is not readable by MapLibre GL JS.` :
+                `Drawn from the \`${chosen.type}\` delivery${purpose}; ${reason}`
         });
         return chosen;
     }

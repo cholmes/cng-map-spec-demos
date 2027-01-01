@@ -672,6 +672,33 @@ describe('mergeMapDocument', () => {
         expect(warnings).toEqual([]);
     });
 
+    test('passes over a readable vector delivery it could not draw for a raster alternate that renders', () => {
+        // The pmtiles protocol is registered, so the vector delivery is readable; but with no style
+        // and no source_layers there is nothing to draw it with, and the raster fallback must win.
+        registerProtocol('pmtiles');
+        const doc = createDocument([{
+            id: 'fallback-demo',
+            source: {
+                type: 'pmtiles',
+                href: 'https://example.invalid/does-not-exist/area.pmtiles',
+                data_type: 'vector',
+                alternates: [
+                    {type: 'xyz', href: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png', format: 'png', purpose: 'fallback'}
+                ]
+            }
+        }]);
+
+        const {style, layers, warnings} = mergeMapDocument(doc);
+
+        expect(style.sources['fallback-demo']).toMatchObject({type: 'raster', tiles: ['https://tile.openstreetmap.org/{z}/{x}/{y}.png']});
+        expect(style.layers.map(layer => layer.id)).toEqual(['fallback-demo:raster']);
+        expect(layers[0]).toMatchObject({id: 'fallback-demo', status: 'approximated'});
+        expect(warnings).toEqual([{
+            layerId: 'fallback-demo',
+            message: 'Drawn from the `xyz` delivery (purpose `fallback`); the `pmtiles` delivery is tiled vector data, the layer has no style, and the document does not name its source-layers, so there is nothing to draw it with.'
+        }]);
+    });
+
     test('skips a layer whose every delivery is unreadable with one warning naming what was tried', () => {
         const doc = createDocument([{
             id: 'counties',
