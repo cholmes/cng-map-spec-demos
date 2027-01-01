@@ -19,6 +19,7 @@ from qgis.core import (
     QgsVectorTileLayer,
 )
 
+from qgis_cng_map.core import labels as labelling
 from qgis_cng_map.core import style as styling
 from qgis_cng_map.core.document import Source
 from qgis_cng_map.core.maplibre import PMTILES_SCHEME, StyleSource, split, zoom_range
@@ -128,6 +129,7 @@ def _tiles(style_source: StyleSource) -> tuple[str, int | None, int | None] | No
 
 def apply_style(layer: QgsVectorTileLayer, style: dict[str, Any]) -> list[str]:
     """Convert the style layers of one source onto a vector tile layer."""
+    style, label_notes = _readable_labels(style)
     converter = QgsMapBoxGlStyleConverter()
     context = QgsMapBoxGlStyleConversionContext()
     converter.convert(style, context)
@@ -139,8 +141,62 @@ def apply_style(layer: QgsVectorTileLayer, style: dict[str, Any]) -> list[str]:
     if renderer is not None:
         notes.extend(repair_data_colours(renderer, style.get("layers")))
         layer.setRenderer(renderer)
-        layer.setLabeling(converter.labeling())
-    return notes
+        labeling = converter.labeling()
+        if labeling is not None:
+            label_notes.extend(repair_label_sizes(labeling, style.get("layers")))
+        layer.setLabeling(labeling)
+    return notes + label_notes
+
+
+def _readable_labels(style: dict[str, Any]) -> tuple[dict[str, Any], list[str]]:
+    """Return the style with a label layout QGIS's GL converter can read."""
+    style_layers = style.get("layers")
+    if not isinstance(style_layers, list):
+        return style, []
+    repaired, notes = labelling.repair(
+        [entry for entry in style_layers if isinstance(entry, dict)]
+    )
+    return {**style, "layers": repaired}, notes
+
+
+def repair_label_sizes(labeling: Any, style_layers: object) -> list[str]:
+    """Give a text size to the label styles QGIS's converter left at zero.
+
+    A Protomaps style sizes a place label by an ``interpolate`` whose stops are
+    themselves ``case`` expressions over ``population_rank``. The converter
+    writes that interpolation as a data-defined size but leaves the format's
+    own size at 0, and a label style whose font size is 0 draws nothing where
+    the expression yields nothing. The smallest size the style names is a
+    truer stand-in.
+    """
+    if not isinstance(style_layers, list) or not hasattr(labeling, "styles"):
+        return []
+    sizes = {
+        str(entry["id"]): labelling.text_size(entry.get("layout"))
+        for entry in style_layers
+        if isinstance(entry, dict) and isinstance(entry.get("id"), str)
+    }
+    styles = list(labeling.styles())
+    repaired: list[str] = []
+    for style in styles:
+        settings = style.labelSettings()
+        text_format = settings.format()
+        if text_format.size() > 0:
+            continue
+        size = sizes.get(style.styleName())
+        if size is None:
+            continue
+        text_format.setSize(size)
+        settings.setFormat(text_format)
+        style.setLabelSettings(settings)
+        repaired.append(style.styleName())
+    if repaired:
+        labeling.setStyles(styles)
+        return [
+            f"QGIS's converter left the text size of {len(repaired)} label styles at zero; "
+            "the plugin wrote the smallest size each style names."
+        ]
+    return []
 
 
 def repair_data_colours(renderer: Any, style_layers: object) -> list[str]:
