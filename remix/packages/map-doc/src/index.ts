@@ -48,6 +48,9 @@ export { DATA_SOURCE_TYPES, DUAL_SOURCE_TYPES, IMAGERY_SOURCE_TYPES, MAP_MEDIA_T
 
 export { extentZoomRange, normalizeCrsCode, normalizeMapDocument } from './normalize.ts';
 
+export type { DetectableExtension } from './extensions.ts';
+export { declareExtensions, DETECTABLE_EXTENSIONS, detectExtensions, EXTENSION_BASE, extensionUri, IMPLEMENTED_EXTENSIONS, unknownExtensions } from './extensions.ts';
+
 export { groupParentCycles } from './groups.ts';
 
 export { wmtsTileTemplate } from './wmts.ts';
