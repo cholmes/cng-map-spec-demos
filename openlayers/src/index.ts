@@ -1,5 +1,8 @@
 export { applyMapDocument, unimplementedExtensionWarnings, IMPLEMENTED_EXTENSIONS } from './applyMapDocument.js';
-export type { ApplyMapDocumentResult } from './applyMapDocument.js';
+export type { ApplyMapDocumentResult, ApplyMapDocumentOptions } from './applyMapDocument.js';
+
+export { applyView, flyToPlan } from './view.js';
+export type { ApplyViewOptions } from './view.js';
 
 export { wirePopups, normalizePopupFields } from './popup.js';
 export type { PopupController } from './popup.js';

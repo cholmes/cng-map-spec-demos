@@ -4,7 +4,7 @@ import type { MapDocument, StatusEntry } from './types.js';
 import { getBaseUrl } from './resolve.js';
 import { resolveBasemap } from './basemap.js';
 import { buildOverlayLayer } from './layer.js';
-import { applyView } from './view.js';
+import { applyView, type ApplyViewOptions } from './view.js';
 import { applyGroupExclusivity, buildGroupTree } from './groups.js';
 import { applyInteraction } from './interaction.js';
 import { resolvedProjectionCode, projectionWarnings } from './projection.js';
@@ -103,7 +103,19 @@ export function unimplementedExtensionWarnings(extensions: string[] | undefined)
  * unreachable basemap) still reject the returned promise, since there is
  * no map left to render without them.
  */
-export async function applyMapDocument(map: Map, docOrUrl: MapDocument | string): Promise<ApplyMapDocumentResult> {
+export interface ApplyMapDocumentOptions {
+  /**
+   * Camera handling when a document was already showing: fly to the new
+   * document's view (default) or jump. See `ApplyViewOptions.animate`.
+   */
+  animate?: boolean;
+}
+
+export async function applyMapDocument(
+  map: Map,
+  docOrUrl: MapDocument | string,
+  options?: ApplyMapDocumentOptions,
+): Promise<ApplyMapDocumentResult> {
   let doc: MapDocument;
   let retrievedFrom: string | undefined;
   if (typeof docOrUrl === 'string') {
@@ -198,7 +210,7 @@ export async function applyMapDocument(map: Map, docOrUrl: MapDocument | string)
   }
   const groupTree = buildGroupTree(doc.groups);
   for (const message of groupTree.warnings) mapWarning(message);
-  for (const message of applyView(map, doc)) mapWarning(message);
+  for (const message of applyView(map, doc, options satisfies ApplyViewOptions | undefined)) mapWarning(message);
   applyInteraction(map, doc.interaction);
 
   map.set('cng-doc', doc);
