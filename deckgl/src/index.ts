@@ -36,6 +36,12 @@ import {
   type Fetcher
 } from './document.js';
 import { buildBasemapStyle, placementDiagnostics } from './basemap.js';
+import {
+  planCameraMove,
+  prefersReducedMotion,
+  type CameraMode,
+  type CameraState
+} from './camera.js';
 import { deliversData, resolveSource } from './sources/index.js';
 import { defaultPortrayalFor } from './style/defaults.js';
 import { type TranslatedStyleLayer } from './style/translate.js';
@@ -99,6 +105,14 @@ export {
   setCogGpuEnabled
 } from './sources/index.js';
 export { legendFromStyle, renderLegend, renderLegendSymbol } from './legend.js';
+export {
+  planCameraMove,
+  prefersReducedMotion,
+  viewIsEssentiallyUnchanged,
+  type CameraMode,
+  type CameraPlanOptions,
+  type CameraState
+} from './camera.js';
 export {
   getCurrentView,
   exportMapDocument,
@@ -171,6 +185,21 @@ export interface ApplyOptions {
    * included).
    */
   fastTileHosts?: string[];
+  /**
+   * How the camera reaches the document's view. `"jump"` (the default) cuts
+   * to it; `"fly"` takes MapLibre's arc — out, across and back in — started
+   * before the overlays are built, so the document's layers load while the
+   * camera is still moving.
+   *
+   * `"fly"` degrades to a jump by itself when there is nothing to animate:
+   * a view the camera is already at, or a reader who asked for reduced
+   * motion. The first document of a session is the caller's call — a flight
+   * from wherever the map was constructed is a flight from nowhere — so the
+   * demo passes `"jump"` for it and `"fly"` for every document after.
+   */
+  camera?: CameraMode;
+  /** Passed to `flyTo` under `camera: "fly"`: `speed`, `curve`, `maxDuration`. */
+  flyOptions?: Record<string, unknown>;
 }
 
 export interface PopupContent {
@@ -402,12 +431,17 @@ export async function applyMapDocument(
 
   /* ---- step 4: camera and limits ---- */
   const view: ResolvedView = defaultView(doc);
-  map.jumpTo({
-    center: view.center,
-    zoom: view.zoom,
-    bearing: view.bearing ?? 0,
-    pitch: view.pitch ?? 0
-  });
+  /*
+   * Limits first, and the previous document's limits cleared before them:
+   * MapLibre keeps `maxBounds` and the zoom range across a `setStyle`, so a
+   * document with a tight `extent` would otherwise hold the camera over its
+   * own corner of the world for every document opened after it. They are set
+   * *before* the move so that the move's destination is already legal — and
+   * so a flight is bent by this document's limits, not the last one's.
+   */
+  map.setMaxBounds(null);
+  map.setMinZoom(null);
+  map.setMaxZoom(null);
   if (doc.extent?.bbox) {
     const b = doc.extent.bbox;
     const [w, s, e, n] =
@@ -423,6 +457,28 @@ export async function applyMapDocument(
   const zoomRange = extentZoomRange(doc.extent);
   if (zoomRange.min !== undefined) map.setMinZoom(zoomRange.min);
   if (zoomRange.max !== undefined) map.setMaxZoom(zoomRange.max);
+
+  /*
+   * The move itself. `flyTo` is started here, before the overlays are built
+   * in step 5, so the new layers load while the camera is in the air.
+   */
+  const target = {
+    center: view.center,
+    zoom: view.zoom,
+    bearing: view.bearing ?? 0,
+    pitch: view.pitch ?? 0
+  };
+  const move = planCameraMove(currentCamera(map), target, {
+    camera: options.camera,
+    reducedMotion: prefersReducedMotion()
+  });
+  if (move === 'fly') {
+    // `essential: true` keeps the flight for readers whose reduced-motion
+    // preference we have already honoured by not getting here.
+    map.flyTo({ ...target, essential: true, ...options.flyOptions });
+  } else {
+    map.jumpTo(target);
+  }
   const projCode = projectionCode(doc.projection);
   if (projCode !== 'EPSG:3857') {
     diagnostics.push({
@@ -562,6 +618,17 @@ export async function applyMapDocument(
       map.off('move', onMove);
       map.removeControl(overlay);
     }
+  };
+}
+
+/** Where the camera is now, in `planCameraMove`'s shape. */
+function currentCamera(map: MapLibreMap): CameraState {
+  const { lng, lat } = map.getCenter();
+  return {
+    center: [lng, lat],
+    zoom: map.getZoom(),
+    bearing: map.getBearing(),
+    pitch: map.getPitch()
   };
 }
 

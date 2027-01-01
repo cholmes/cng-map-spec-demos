@@ -146,6 +146,93 @@ describe('a layer that starts visible:false and is toggled on', () => {
   });
 });
 
+/**
+ * Regression: a vector-tiled layer drew darker bands along every tile edge.
+ * A tiler repeats a feature into the buffer of every tile it touches, so two
+ * neighbours both carry the geometry that straddles their shared edge and both
+ * draw it; with a translucent fill the two copies stack. deck.gl's `MVTLayer`
+ * clips each sublayer to its tile for this reason (visgl/deck.gl#10727, which
+ * also covers the WGS 84 case); this mapper drives a bare `TileLayer`, so the
+ * clip has to be applied here.
+ */
+describe('vector tiles clip each sublayer to its tile', () => {
+  const mapLayer = {
+    id: 'damage',
+    source: { type: 'pmtiles', href: 'https://example.com/x.pmtiles', source_layers: ['data'] }
+  } as unknown as MapLayer;
+
+  const tiled = (styleLayers: MapLibreStyleLayer[]): PreparedLayer => ({
+    layer: mapLayer,
+    resolved: {
+      kind: 'vector-tiles',
+      minZoom: 0,
+      maxZoom: 12,
+      availableLayers: ['data'],
+      getTile: async () => []
+    },
+    styleLayers: prepareStyleLayers(mapLayer, styleLayers),
+    visible: true
+  });
+
+  const subLayers = (prepared: PreparedLayer, tile: unknown, feature: Feature = poly('a')) => {
+    const [tileLayer] = buildDeckLayers([prepared], { zoom: 10, interleaved: false });
+    const render = (tileLayer!.props as unknown as { renderSubLayers: (p: unknown) => unknown })
+      .renderSubLayers;
+    return render({ id: 'damage:tiles-0-0-0', data: [feature], tile }) as
+      | { props: Record<string, unknown> }[]
+      | null;
+  };
+
+  const tile = { boundingBox: [[-78.75, 17.64], [-78.04, 18.31]] };
+
+  it('passes the tile bounds as clipBounds and adds ClipExtension', () => {
+    const out = subLayers(tiled([{ id: 'fill', type: 'fill', 'source-layer': 'data' }]), tile);
+    expect(out).toHaveLength(1);
+    expect(out![0]!.props.clipBounds).toEqual([-78.75, 17.64, -78.04, 18.31]);
+    const names = (out![0]!.props.extensions as { constructor: { name: string } }[]).map(
+      (e) => e.constructor.name
+    );
+    expect(names).toContain('ClipExtension');
+  });
+
+  it('keeps the extensions array reference-stable across rebuilds', () => {
+    const prepared = tiled([{ id: 'fill', type: 'fill', 'source-layer': 'data' }]);
+    const first = subLayers(prepared, tile)![0]!.props.extensions;
+    const second = subLayers(prepared, tile)![0]!.props.extensions;
+    expect(second).toBe(first);
+  });
+
+  it('leaves an untiled layer unclipped', () => {
+    const prepared: PreparedLayer = {
+      layer: mapLayer,
+      resolved: { kind: 'features', data: { features: [poly('a')], diagnostics: [] } },
+      styleLayers: prepareStyleLayers(mapLayer, [{ id: 'fill', type: 'fill' }]),
+      visible: true
+    };
+    const [l] = buildDeckLayers([prepared], { zoom: 10, interleaved: false });
+    expect((l!.props as Record<string, unknown>).clipBounds).toBeUndefined();
+    const names = ((l!.props as { extensions: { constructor: { name: string } }[] }).extensions).map(
+      (e) => e.constructor.name
+    );
+    expect(names).not.toContain('ClipExtension');
+  });
+
+  it('does not clip a tiled heatmap, which aggregates rather than draws', () => {
+    const out = subLayers(
+      tiled([{ id: 'h', type: 'heatmap', 'source-layer': 'data' } as MapLibreStyleLayer]),
+      tile,
+      point('a')
+    );
+    expect(out).toHaveLength(1);
+    expect(out![0]!.props.clipBounds).toBeUndefined();
+  });
+
+  it('leaves the sublayer unclipped when the tile has no usable bounding box', () => {
+    const out = subLayers(tiled([{ id: 'fill', type: 'fill', 'source-layer': 'data' }]), {});
+    expect(out![0]!.props.clipBounds).toBeUndefined();
+  });
+});
+
 describe('layerActiveAtZoom', () => {
   it('is minzoom-inclusive and maxzoom-exclusive', () => {
     const layer = { id: 'l', source: { type: 'geojson' }, minzoom: 4, maxzoom: 8 } as never;

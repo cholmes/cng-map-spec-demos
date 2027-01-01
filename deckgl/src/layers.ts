@@ -12,7 +12,7 @@ import { GeoJsonLayer, TextLayer, BitmapLayer } from '@deck.gl/layers';
 import { TileLayer } from '@deck.gl/geo-layers';
 import { COGLayer } from '@developmentseed/deck.gl-geotiff';
 import { HeatmapLayer } from '@deck.gl/aggregation-layers';
-import { PathStyleExtension, CollisionFilterExtension } from '@deck.gl/extensions';
+import { PathStyleExtension, CollisionFilterExtension, ClipExtension } from '@deck.gl/extensions';
 import type { Feature } from 'geojson';
 
 import type { MapLayer, MapLibreStyleLayer } from './types.js';
@@ -54,6 +54,12 @@ export interface BuildOptions {
 
 const pathStyle = new PathStyleExtension({ dash: true, offset: true });
 const collision = new CollisionFilterExtension();
+/*
+ * One instance for every tiled sublayer: `ClipExtension` keeps nothing of its
+ * own per layer (`clipByInstance` is deduced into the *layer's* state), and
+ * deck.gl compares `extensions` by identity, so sharing it keeps rebuilds free.
+ */
+const clip = new ClipExtension();
 
 /* ------------------------------------------------------------------ *
  * Keeping `data` and `extensions` identical between rebuilds
@@ -118,8 +124,12 @@ function sameFeatures(a: Feature[], b: Feature[]): boolean {
   return true;
 }
 
-/** `extensions` is compared by identity too, so hand back the same array. */
-const extensionsCache = new WeakMap<TranslatedStyleLayer, unknown[]>();
+/**
+ * `extensions` is compared by identity too, so hand back the same array —
+ * one per style layer and per clipped/unclipped variant (tiled sublayers add
+ * `ClipExtension`, untiled ones do not).
+ */
+const extensionsCache = new WeakMap<TranslatedStyleLayer, Map<string, unknown[]>>();
 
 /*
  * TileLayer treats a new `getTileData` as a new way of fetching and drops its
@@ -207,14 +217,48 @@ function interaction(layer: MapLayer, opts: BuildOptions): Record<string, unknow
   };
 }
 
-function extensionsFor(t: TranslatedStyleLayer): unknown[] {
-  const cached = extensionsCache.get(t);
+function extensionsFor(t: TranslatedStyleLayer, clipped = false): unknown[] {
+  let per = extensionsCache.get(t);
+  if (!per) {
+    per = new Map();
+    extensionsCache.set(t, per);
+  }
+  const key = clipped ? 'clipped' : 'plain';
+  const cached = per.get(key);
   if (cached) return cached;
   const ext: unknown[] = [];
   if (t.needs.includes('path-style')) ext.push(pathStyle);
   if (t.needs.includes('collision')) ext.push(collision);
-  extensionsCache.set(t, ext);
+  if (clipped) ext.push(clip);
+  per.set(key, ext);
   return ext;
+}
+
+/**
+ * The tile's own lng/lat bounds, for `ClipExtension`.
+ *
+ * A tiler writes a feature into the buffer of every tile it touches, so each
+ * tile must paint only its own area or the shared geometry is drawn once per
+ * tile — visible as a darker band along every tile edge wherever the fill is
+ * translucent. deck.gl's own `MVTLayer` clips its sublayers for exactly this
+ * reason (visgl/deck.gl#10727); this mapper drives a bare `TileLayer` so that
+ * one tile fetch can feed every style layer, which means doing that clip here.
+ *
+ * `clip_isInBounds` is half-open (`>= west && < east`), so a feature exactly on
+ * a shared edge is drawn by one of the two tiles rather than both.
+ */
+export function tileClipBounds(tile: {
+  boundingBox?: [number[], number[]] | number[][];
+}): [number, number, number, number] | null {
+  const bb = tile?.boundingBox;
+  if (!bb || bb.length !== 2) return null;
+  const [min, max] = bb as [number[], number[]];
+  const [west, south] = min ?? [];
+  const [east, north] = max ?? [];
+  if (![west, south, east, north].every((v) => typeof v === 'number' && Number.isFinite(v))) {
+    return null;
+  }
+  return [west!, south!, east!, north!];
 }
 
 function buildOne(p: PreparedLayer, opts: BuildOptions): Layer[] {
@@ -271,6 +315,11 @@ function buildOne(p: PreparedLayer, opts: BuildOptions): Layer[] {
           renderSubLayers: (props) => {
             const features = (props.data ?? []) as Feature[];
             if (features.length === 0) return null;
+            // The features arrive in WGS 84 (see `decodeMvt`), so the clip is
+            // against the tile's own lng/lat bounds, not a tile-local square.
+            const clipBounds = tileClipBounds(
+              (props as { tile?: { boundingBox?: number[][] } }).tile ?? {}
+            );
             return active
               .map((t) => {
                 const bound = bindSourceLayer(t, available);
@@ -287,7 +336,8 @@ function buildOne(p: PreparedLayer, opts: BuildOptions): Layer[] {
                   data,
                   { ...picking, id: `${props.id}:${t.styleLayerId}` },
                   opts.zoom,
-                  attributeZoom
+                  attributeZoom,
+                  clipBounds
                 );
               })
               .filter((l): l is Layer => l !== null);
@@ -468,14 +518,23 @@ function instantiate(
   data: Feature[],
   extra: Record<string, unknown>,
   zoom: number,
-  attributeZoom: number = zoom
+  attributeZoom: number = zoom,
+  clipBounds?: [number, number, number, number] | null
 ): Layer {
   const triggers = attributeTriggers(t, attributeZoom);
+  /*
+   * `HeatmapLayer` aggregates into a texture rather than drawing the features,
+   * so a per-fragment clip has nothing to act on; leave it unclipped. A tiled
+   * heatmap double-counts points in tile buffers, which is a defect of the
+   * aggregation, not of the clip.
+   */
+  const clipped = Boolean(clipBounds) && t.kind !== 'heatmap';
   const props = {
     id: t.id,
     data,
     ...materialize(t, zoom, attributeZoom),
-    extensions: extensionsFor(t),
+    extensions: extensionsFor(t, clipped),
+    ...(clipped ? { clipBounds } : {}),
     ...(triggers ? { updateTriggers: triggers } : {}),
     ...extra
   } as Record<string, unknown>;

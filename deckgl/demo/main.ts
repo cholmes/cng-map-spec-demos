@@ -274,6 +274,13 @@ const hidden = new Set<Diagnostic['kind']>();
 /** Serialises loads: switching document and mode fires two changes at once. */
 let pending: Promise<void> = Promise.resolve();
 let generation = 0;
+/**
+ * The first document of the session has nowhere to fly *from* — the map was
+ * constructed at a default view it was never meant to show — so it cuts to
+ * its view. Every document after it is a move between two real places, which
+ * is what the arc is for.
+ */
+let firstLoad = true;
 
 function escapeHtml(s: unknown): string {
   return String(s ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -450,11 +457,13 @@ async function loadNow(): Promise<void> {
     const input = entry.doc ?? new URL(entry.url!, location.href).toString();
     const cng = await applyMapDocument(map, input, {
       interleaved,
+      camera: firstLoad ? 'jump' : 'fly',
       onPopup: showPopup,
       onTooltip: showTooltip,
       onDiagnostics: renderDiagnostics
     });
     current = cng;
+    firstLoad = false;
 
     const parts = [cng.doc.description, entry.note].filter(Boolean);
     descriptionEl.innerHTML = parts.map((p) => escapeHtml(p)).join('<br><br>');
