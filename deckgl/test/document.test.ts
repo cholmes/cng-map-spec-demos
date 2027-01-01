@@ -55,6 +55,42 @@ describe('version tolerance', () => {
   });
 });
 
+describe('extension declarations', () => {
+  const uri = (name: string): string => `https://cholmes.github.io/cng-map-spec/extensions/${name}/schema.json`;
+
+  it('reports an official extension this client does not implement as a map-level approximated note', async () => {
+    const loaded = await loadMapDocument(doc({ extensions: [uri('provenance'), uri('filters')] }));
+    const notes = loaded.diagnostics.filter((d) => d.construct === 'extensions');
+    expect(notes).toHaveLength(2);
+    for (const n of notes) {
+      expect(n.scope).toBe('map');
+      expect(n.kind).toBe('approximated');
+    }
+    expect(notes[0]!.message).toContain('"provenance"');
+    expect(notes[1]!.message).toContain('"filters"');
+  });
+
+  it('stays silent on implemented official extensions and on vendor extensions', async () => {
+    const loaded = await loadMapDocument(
+      doc({
+        extensions: [
+          uri('styles'),
+          uri('legends'),
+          uri('popups'),
+          uri('groups'),
+          uri('projections'),
+          uri('alternates'),
+          uri('ogc-services'),
+          uri('controls'),
+          uri('maplibre'),
+          'https://example.com/acme/schema.json'
+        ]
+      })
+    );
+    expect(loaded.diagnostics.filter((d) => d.construct === 'extensions')).toHaveLength(0);
+  });
+});
+
 describe('relative references', () => {
   it('resolves hrefs against the self link', () => {
     const d = absolutize(

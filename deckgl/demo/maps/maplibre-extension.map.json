@@ -12,7 +12,11 @@
     "alps"
   ],
   "extensions": [
-    "https://cholmes.github.io/cng-map-spec/extensions/maplibre/schema.json"
+    "https://cholmes.github.io/cng-map-spec/extensions/maplibre/schema.json",
+    "https://cholmes.github.io/cng-map-spec/extensions/styles/schema.json",
+    "https://cholmes.github.io/cng-map-spec/extensions/legends/schema.json",
+    "https://cholmes.github.io/cng-map-spec/extensions/popups/schema.json",
+    "https://cholmes.github.io/cng-map-spec/extensions/projections/schema.json"
   ],
   "projection": "EPSG:3857",
   "view": {
@@ -36,7 +40,7 @@
     {
       "id": "topo",
       "title": "Topographic",
-      "attribution": "\u00a9 OpenTopoMap (CC-BY-SA)",
+      "attribution": "© OpenTopoMap (CC-BY-SA)",
       "source": {
         "type": "xyz",
         "href": "https://tile.opentopomap.org/{z}/{x}/{y}.png",
