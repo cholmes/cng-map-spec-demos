@@ -24,7 +24,7 @@
     {
       "id": "cog",
       "title": "rio-tiler test COG (UTM 21N)",
-      "attribution": "© rio-tiler contributors (BSD-3-Clause test fixture)",
+      "attribution": "\u00a9 rio-tiler contributors (BSD-3-Clause test fixture)",
       "source": {
         "type": "cog",
         "href": "https://raw.githubusercontent.com/cogeotiff/rio-tiler/main/tests/fixtures/cog.tif",
@@ -33,8 +33,8 @@
         ],
         "rescale": [
           [
-            0,
-            255
+            1,
+            6900
           ]
         ],
         "resampling": "bilinear"
