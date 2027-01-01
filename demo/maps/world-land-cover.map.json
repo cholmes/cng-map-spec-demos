@@ -8,14 +8,36 @@
   "attribution": "© ESA WorldCover project 2021. Contains modified Copernicus Sentinel data (2021) processed by the ESA WorldCover consortium.",
   "created": "2026-12-30T00:00:00Z",
   "updated": "2026-12-30T00:00:00Z",
-  "keywords": ["land cover", "esa", "worldcover", "cog", "global"],
-  "view": { "center": [15, 12], "zoom": 2.1 },
-  "extent": { "zoom_range": [0, 8] },
-  "interaction": { "scroll_zoom": false },
+  "keywords": [
+    "land cover",
+    "esa",
+    "worldcover",
+    "cog",
+    "global"
+  ],
+  "view": {
+    "center": [
+      15,
+      12
+    ],
+    "zoom": 2.1
+  },
+  "extent": {
+    "zoom_range": [
+      0,
+      8
+    ]
+  },
+  "interaction": {
+    "scroll_zoom": false
+  },
   "basemap": {
     "id": "basemap",
     "title": "Portolan Dark",
-    "source": { "type": "maplibre-style", "href": "https://tiles.portolan-sdi.org/basemaps/styles/portolan-dark.json" },
+    "source": {
+      "type": "maplibre-style",
+      "href": "https://tiles.portolan-sdi.org/basemaps/styles/portolan-dark.json"
+    },
     "attribution": "© OpenStreetMap contributors, Protomaps"
   },
   "layers": [
@@ -41,24 +63,95 @@
       "legend": {
         "title": "Land cover class",
         "entries": [
-          { "label": "Tree cover", "symbol": { "type": "fill", "color": "#006400" } },
-          { "label": "Shrubland", "symbol": { "type": "fill", "color": "#FFBB22" } },
-          { "label": "Grassland", "symbol": { "type": "fill", "color": "#FFFF4C" } },
-          { "label": "Cropland", "symbol": { "type": "fill", "color": "#F096FF" } },
-          { "label": "Built-up", "symbol": { "type": "fill", "color": "#FA0000" } },
-          { "label": "Bare / sparse vegetation", "symbol": { "type": "fill", "color": "#B4B4B4" } },
-          { "label": "Snow and ice", "symbol": { "type": "fill", "color": "#F0F0F0" } },
-          { "label": "Permanent water bodies", "symbol": { "type": "fill", "color": "#0064C8" } },
-          { "label": "Herbaceous wetland", "symbol": { "type": "fill", "color": "#0096A0" } },
-          { "label": "Mangroves", "symbol": { "type": "fill", "color": "#00CF75" } },
-          { "label": "Moss and lichen", "symbol": { "type": "fill", "color": "#FAE6A0" } }
+          {
+            "label": "Tree cover",
+            "symbol": {
+              "type": "fill",
+              "color": "#006400"
+            }
+          },
+          {
+            "label": "Shrubland",
+            "symbol": {
+              "type": "fill",
+              "color": "#FFBB22"
+            }
+          },
+          {
+            "label": "Grassland",
+            "symbol": {
+              "type": "fill",
+              "color": "#FFFF4C"
+            }
+          },
+          {
+            "label": "Cropland",
+            "symbol": {
+              "type": "fill",
+              "color": "#F096FF"
+            }
+          },
+          {
+            "label": "Built-up",
+            "symbol": {
+              "type": "fill",
+              "color": "#FA0000"
+            }
+          },
+          {
+            "label": "Bare / sparse vegetation",
+            "symbol": {
+              "type": "fill",
+              "color": "#B4B4B4"
+            }
+          },
+          {
+            "label": "Snow and ice",
+            "symbol": {
+              "type": "fill",
+              "color": "#F0F0F0"
+            }
+          },
+          {
+            "label": "Permanent water bodies",
+            "symbol": {
+              "type": "fill",
+              "color": "#0064C8"
+            }
+          },
+          {
+            "label": "Herbaceous wetland",
+            "symbol": {
+              "type": "fill",
+              "color": "#0096A0"
+            }
+          },
+          {
+            "label": "Mangroves",
+            "symbol": {
+              "type": "fill",
+              "color": "#00CF75"
+            }
+          },
+          {
+            "label": "Moss and lichen",
+            "symbol": {
+              "type": "fill",
+              "color": "#FAE6A0"
+            }
+          }
         ]
       },
       "provenance": {
         "href": "https://data.source.coop/portolan-mirrors/esa-worldcover/worldcover-2021-v200/collection.json",
         "type": "application/json"
       },
-      "bbox": [-180, -60, 180, 84]
+      "bbox": [
+        -180,
+        -60,
+        180,
+        84
+      ]
     }
   ],
   "links": [
@@ -68,5 +161,11 @@
       "type": "application/json",
       "title": "ESA WorldCover 2021 v200 (Portolan mirror)"
     }
+  ],
+  "extensions": [
+    "https://cholmes.github.io/cng-map-spec/extensions/legends/schema.json",
+    "https://cholmes.github.io/cng-map-spec/extensions/provenance/schema.json",
+    "https://cholmes.github.io/cng-map-spec/extensions/alternates/schema.json",
+    "https://cholmes.github.io/cng-map-spec/extensions/controls/schema.json"
   ]
 }

@@ -7,13 +7,34 @@
   "license": "CC0-1.0",
   "created": "2026-12-30T00:00:00Z",
   "updated": "2026-12-30T00:00:00Z",
-  "keywords": ["census", "income", "choropleth", "geoparquet", "acs"],
-  "view": { "bbox": [-125, 24, -66, 50] },
-  "extent": { "zoom_range": [2, 12] },
+  "keywords": [
+    "census",
+    "income",
+    "choropleth",
+    "geoparquet",
+    "acs"
+  ],
+  "view": {
+    "bbox": [
+      -125,
+      24,
+      -66,
+      50
+    ]
+  },
+  "extent": {
+    "zoom_range": [
+      2,
+      12
+    ]
+  },
   "basemap": {
     "id": "basemap",
     "title": "Portolan Light",
-    "source": { "type": "maplibre-style", "href": "https://tiles.portolan-sdi.org/basemaps/styles/portolan-light.json" },
+    "source": {
+      "type": "maplibre-style",
+      "href": "https://tiles.portolan-sdi.org/basemaps/styles/portolan-light.json"
+    },
     "attribution": "© OpenStreetMap contributors, Protomaps"
   },
   "layers": [
@@ -31,7 +52,9 @@
             "type": "pmtiles",
             "href": "https://data.source.coop/portolan-mirrors/us-census-catalog/counties/counties.pmtiles",
             "data_type": "vector",
-            "source_layers": ["counties"],
+            "source_layers": [
+              "counties"
+            ],
             "size": 55918131,
             "purpose": "faster"
           },
@@ -51,13 +74,29 @@
             "source-layer": "counties",
             "paint": {
               "fill-color": [
-                "step", ["coalesce", ["to-number", ["get", "median_hh_income"]], 0],
+                "step",
+                [
+                  "coalesce",
+                  [
+                    "to-number",
+                    [
+                      "get",
+                      "median_hh_income"
+                    ]
+                  ],
+                  0
+                ],
                 "#ffffcc",
-                35000, "#c7e9b4",
-                50000, "#7fcdbb",
-                65000, "#41b6c4",
-                85000, "#2c7fb8",
-                110000, "#253494"
+                35000,
+                "#c7e9b4",
+                50000,
+                "#7fcdbb",
+                65000,
+                "#41b6c4",
+                85000,
+                "#2c7fb8",
+                110000,
+                "#253494"
               ],
               "fill-opacity": 0.9
             }
@@ -68,25 +107,122 @@
             "source-layer": "counties",
             "paint": {
               "line-color": "#ffffff",
-              "line-width": ["interpolate", ["linear"], ["zoom"], 3, 0.2, 9, 1.2],
+              "line-width": [
+                "interpolate",
+                [
+                  "linear"
+                ],
+                [
+                  "zoom"
+                ],
+                3,
+                0.2,
+                9,
+                1.2
+              ],
               "line-opacity": 0.6
             }
           }
         ]
       },
-      "tooltip": { "attributes": ["name"] },
-      "popup": { "attributes": ["name", "state", "median_hh_income", "per_capita_income", "population"] },
+      "tooltip": {
+        "attributes": [
+          "name"
+        ]
+      },
+      "popup": {
+        "attributes": [
+          "name",
+          "state",
+          "median_hh_income",
+          "per_capita_income",
+          "population"
+        ]
+      },
       "highlight": true,
       "legend": {
         "title": "Median household income (USD)",
         "field": "median_hh_income",
         "entries": [
-          { "label": "under $35k", "values": [[0, 35000]], "symbol": { "type": "fill", "color": "#ffffcc", "outline": "#bbbbbb" } },
-          { "label": "$35k – $50k", "values": [[35000, 50000]], "symbol": { "type": "fill", "color": "#c7e9b4" } },
-          { "label": "$50k – $65k", "values": [[50000, 65000]], "symbol": { "type": "fill", "color": "#7fcdbb" } },
-          { "label": "$65k – $85k", "values": [[65000, 85000]], "symbol": { "type": "fill", "color": "#41b6c4" } },
-          { "label": "$85k – $110k", "values": [[85000, 110000]], "symbol": { "type": "fill", "color": "#2c7fb8" } },
-          { "label": "over $110k", "values": [[110000, 182000]], "symbol": { "type": "fill", "color": "#253494" } }
+          {
+            "label": "under $35k",
+            "values": [
+              [
+                0,
+                35000
+              ]
+            ],
+            "symbol": {
+              "type": "fill",
+              "color": "#ffffcc",
+              "outline": "#bbbbbb"
+            }
+          },
+          {
+            "label": "$35k – $50k",
+            "values": [
+              [
+                35000,
+                50000
+              ]
+            ],
+            "symbol": {
+              "type": "fill",
+              "color": "#c7e9b4"
+            }
+          },
+          {
+            "label": "$50k – $65k",
+            "values": [
+              [
+                50000,
+                65000
+              ]
+            ],
+            "symbol": {
+              "type": "fill",
+              "color": "#7fcdbb"
+            }
+          },
+          {
+            "label": "$65k – $85k",
+            "values": [
+              [
+                65000,
+                85000
+              ]
+            ],
+            "symbol": {
+              "type": "fill",
+              "color": "#41b6c4"
+            }
+          },
+          {
+            "label": "$85k – $110k",
+            "values": [
+              [
+                85000,
+                110000
+              ]
+            ],
+            "symbol": {
+              "type": "fill",
+              "color": "#2c7fb8"
+            }
+          },
+          {
+            "label": "over $110k",
+            "values": [
+              [
+                110000,
+                182000
+              ]
+            ],
+            "symbol": {
+              "type": "fill",
+              "color": "#253494"
+            }
+          }
         ]
       },
       "provenance": {
@@ -94,7 +230,12 @@
         "type": "application/json",
         "asset": "counties"
       },
-      "bbox": [-179.15, -14.55, 179.78, 71.39]
+      "bbox": [
+        -179.15,
+        -14.55,
+        179.78,
+        71.39
+      ]
     }
   ],
   "links": [
@@ -104,5 +245,12 @@
       "type": "application/json",
       "title": "US Census county demographics (Portolan mirror)"
     }
+  ],
+  "extensions": [
+    "https://cholmes.github.io/cng-map-spec/extensions/styles/schema.json",
+    "https://cholmes.github.io/cng-map-spec/extensions/legends/schema.json",
+    "https://cholmes.github.io/cng-map-spec/extensions/popups/schema.json",
+    "https://cholmes.github.io/cng-map-spec/extensions/provenance/schema.json",
+    "https://cholmes.github.io/cng-map-spec/extensions/alternates/schema.json"
   ]
 }

@@ -7,15 +7,35 @@
   "license": "CC-BY-SA-4.0",
   "created": "2026-12-30T00:00:00Z",
   "updated": "2026-12-30T00:00:00Z",
-  "keywords": ["earthquakes", "faults", "tectonics", "pmtiles", "filters"],
-  "extensions": [
-    "https://cholmes.github.io/cng-map-spec/extensions/filters/schema.json"
+  "keywords": [
+    "earthquakes",
+    "faults",
+    "tectonics",
+    "pmtiles",
+    "filters"
   ],
-  "view": { "center": [155, 5], "zoom": 2.4 },
+  "extensions": [
+    "https://cholmes.github.io/cng-map-spec/extensions/filters/schema.json",
+    "https://cholmes.github.io/cng-map-spec/extensions/styles/schema.json",
+    "https://cholmes.github.io/cng-map-spec/extensions/legends/schema.json",
+    "https://cholmes.github.io/cng-map-spec/extensions/popups/schema.json",
+    "https://cholmes.github.io/cng-map-spec/extensions/provenance/schema.json",
+    "https://cholmes.github.io/cng-map-spec/extensions/alternates/schema.json"
+  ],
+  "view": {
+    "center": [
+      155,
+      5
+    ],
+    "zoom": 2.4
+  },
   "basemap": {
     "id": "basemap",
     "title": "Portolan Dark",
-    "source": { "type": "maplibre-style", "href": "https://tiles.portolan-sdi.org/basemaps/styles/portolan-dark.json" },
+    "source": {
+      "type": "maplibre-style",
+      "href": "https://tiles.portolan-sdi.org/basemaps/styles/portolan-dark.json"
+    },
     "attribution": "© OpenStreetMap contributors, Protomaps"
   },
   "layers": [
@@ -27,7 +47,9 @@
         "type": "pmtiles",
         "href": "https://data.source.coop/portolan-mirrors/gem-active-faults/active-faults-harmonized/active-faults-harmonized.pmtiles",
         "data_type": "vector",
-        "source_layers": ["active-faults-harmonized"],
+        "source_layers": [
+          "active-faults-harmonized"
+        ],
         "size": 20271775,
         "alternates": [
           {
@@ -52,35 +74,133 @@
             "source-layer": "active-faults-harmonized",
             "paint": {
               "line-color": [
-                "match", ["get", "slip_type"],
-                ["Normal", "Normal-Dextral", "Normal-Sinistral", "Normal-Strike-Slip", "Spreading_Ridge"], "#ee6677",
-                ["Reverse", "Subduction_Thrust", "Reverse-Strike-Slip", "Anticline", "Blind_Thrust"], "#ccbb44",
-                ["Dextral", "Dextral_Transform", "Dextral-Reverse", "Dextral-Normal", "Sinistral", "Sinistral_Transform", "Sinistral-Reverse", "Sinistral-Normal", "Strike-Slip"], "#66ccee",
+                "match",
+                [
+                  "get",
+                  "slip_type"
+                ],
+                [
+                  "Normal",
+                  "Normal-Dextral",
+                  "Normal-Sinistral",
+                  "Normal-Strike-Slip",
+                  "Spreading_Ridge"
+                ],
+                "#ee6677",
+                [
+                  "Reverse",
+                  "Subduction_Thrust",
+                  "Reverse-Strike-Slip",
+                  "Anticline",
+                  "Blind_Thrust"
+                ],
+                "#ccbb44",
+                [
+                  "Dextral",
+                  "Dextral_Transform",
+                  "Dextral-Reverse",
+                  "Dextral-Normal",
+                  "Sinistral",
+                  "Sinistral_Transform",
+                  "Sinistral-Reverse",
+                  "Sinistral-Normal",
+                  "Strike-Slip"
+                ],
+                "#66ccee",
                 "#8c8c8c"
               ],
-              "line-width": ["interpolate", ["linear"], ["zoom"], 2, 0.7, 8, 2],
+              "line-width": [
+                "interpolate",
+                [
+                  "linear"
+                ],
+                [
+                  "zoom"
+                ],
+                2,
+                0.7,
+                8,
+                2
+              ],
               "line-opacity": 0.85
             }
           }
         ]
       },
-      "tooltip": { "attributes": ["name"] },
-      "popup": { "attributes": ["name", "slip_type", "net_slip_rate_most_likely", "catalog_name"] },
+      "tooltip": {
+        "attributes": [
+          "name"
+        ]
+      },
+      "popup": {
+        "attributes": [
+          "name",
+          "slip_type",
+          "net_slip_rate_most_likely",
+          "catalog_name"
+        ]
+      },
       "legend": {
         "title": "Fault slip type",
         "field": "slip_type",
         "entries": [
-          { "label": "Normal / spreading", "values": ["Normal", "Spreading_Ridge"], "symbol": { "type": "line", "color": "#ee6677", "width": 2 } },
-          { "label": "Reverse / thrust", "values": ["Reverse", "Subduction_Thrust"], "symbol": { "type": "line", "color": "#ccbb44", "width": 2 } },
-          { "label": "Strike-slip", "values": ["Dextral", "Sinistral", "Strike-Slip"], "symbol": { "type": "line", "color": "#66ccee", "width": 2 } },
-          { "label": "Other / unreported", "symbol": { "type": "line", "color": "#8c8c8c", "width": 2 } }
+          {
+            "label": "Normal / spreading",
+            "values": [
+              "Normal",
+              "Spreading_Ridge"
+            ],
+            "symbol": {
+              "type": "line",
+              "color": "#ee6677",
+              "width": 2
+            }
+          },
+          {
+            "label": "Reverse / thrust",
+            "values": [
+              "Reverse",
+              "Subduction_Thrust"
+            ],
+            "symbol": {
+              "type": "line",
+              "color": "#ccbb44",
+              "width": 2
+            }
+          },
+          {
+            "label": "Strike-slip",
+            "values": [
+              "Dextral",
+              "Sinistral",
+              "Strike-Slip"
+            ],
+            "symbol": {
+              "type": "line",
+              "color": "#66ccee",
+              "width": 2
+            }
+          },
+          {
+            "label": "Other / unreported",
+            "symbol": {
+              "type": "line",
+              "color": "#8c8c8c",
+              "width": 2
+            }
+          }
         ]
       },
       "provenance": {
         "href": "https://data.source.coop/portolan-mirrors/gem-active-faults/active-faults-harmonized/collection.json",
         "type": "application/json"
       },
-      "bbox": [-180, -66, 180, 85]
+      "bbox": [
+        -180,
+        -66,
+        180,
+        85
+      ]
     },
     {
       "id": "quakes",
@@ -90,7 +210,9 @@
         "type": "pmtiles",
         "href": "https://data.source.coop/portolan-mirrors/usgs-comcat/events/events.pmtiles",
         "data_type": "vector",
-        "source_layers": ["events"],
+        "source_layers": [
+          "events"
+        ],
         "size": 221186260,
         "alternates": [
           {
@@ -107,21 +229,46 @@
             "id": "quake-circles",
             "type": "circle",
             "source-layer": "events",
-            "filter": [">=", ["get", "mag"], 5],
+            "filter": [
+              ">=",
+              [
+                "get",
+                "mag"
+              ],
+              5
+            ],
             "paint": {
               "circle-radius": [
-                "interpolate", ["linear"], ["get", "mag"],
-                5, 1.5,
-                6.5, 5,
-                8, 14,
-                9.5, 26
+                "interpolate",
+                [
+                  "linear"
+                ],
+                [
+                  "get",
+                  "mag"
+                ],
+                5,
+                1.5,
+                6.5,
+                5,
+                8,
+                14,
+                9.5,
+                26
               ],
               "circle-color": [
-                "step", ["get", "mag"],
+                "step",
+                [
+                  "get",
+                  "mag"
+                ],
                 "#fee08b",
-                6, "#fdae61",
-                7, "#f46d43",
-                8, "#d73027"
+                6,
+                "#fdae61",
+                7,
+                "#f46d43",
+                8,
+                "#d73027"
               ],
               "circle-opacity": 0.5,
               "circle-stroke-color": "#fff7e0",
@@ -131,24 +278,97 @@
           }
         ]
       },
-      "tooltip": { "attributes": ["place"] },
-      "popup": { "attributes": ["place", "mag", "magType", "depth", "year"] },
+      "tooltip": {
+        "attributes": [
+          "place"
+        ]
+      },
+      "popup": {
+        "attributes": [
+          "place",
+          "mag",
+          "magType",
+          "depth",
+          "year"
+        ]
+      },
       "highlight": true,
       "legend": {
         "title": "Magnitude",
         "field": "mag",
         "entries": [
-          { "label": "5 – 6", "values": [[5, 6]], "symbol": { "type": "circle", "color": "#fee08b", "radius": 3, "opacity": 0.8 } },
-          { "label": "6 – 7", "values": [[6, 7]], "symbol": { "type": "circle", "color": "#fdae61", "radius": 6, "opacity": 0.8 } },
-          { "label": "7 – 8", "values": [[7, 8]], "symbol": { "type": "circle", "color": "#f46d43", "radius": 10, "opacity": 0.8 } },
-          { "label": "8 +", "values": [[8, 10]], "symbol": { "type": "circle", "color": "#d73027", "radius": 14, "opacity": 0.8 } }
+          {
+            "label": "5 – 6",
+            "values": [
+              [
+                5,
+                6
+              ]
+            ],
+            "symbol": {
+              "type": "circle",
+              "color": "#fee08b",
+              "radius": 3,
+              "opacity": 0.8
+            }
+          },
+          {
+            "label": "6 – 7",
+            "values": [
+              [
+                6,
+                7
+              ]
+            ],
+            "symbol": {
+              "type": "circle",
+              "color": "#fdae61",
+              "radius": 6,
+              "opacity": 0.8
+            }
+          },
+          {
+            "label": "7 – 8",
+            "values": [
+              [
+                7,
+                8
+              ]
+            ],
+            "symbol": {
+              "type": "circle",
+              "color": "#f46d43",
+              "radius": 10,
+              "opacity": 0.8
+            }
+          },
+          {
+            "label": "8 +",
+            "values": [
+              [
+                8,
+                10
+              ]
+            ],
+            "symbol": {
+              "type": "circle",
+              "color": "#d73027",
+              "radius": 14,
+              "opacity": 0.8
+            }
+          }
         ]
       },
       "provenance": {
         "href": "https://data.source.coop/portolan-mirrors/usgs-comcat/events/collection.json",
         "type": "application/json"
       },
-      "bbox": [-180, -78, 180, 87]
+      "bbox": [
+        -180,
+        -78,
+        180,
+        87
+      ]
     }
   ],
   "filters:filters": [
@@ -156,9 +376,17 @@
       "id": "era",
       "field": "year",
       "type": "range",
-      "value": [1926, 2026],
-      "domain": [1900, 2026],
-      "applies_to": ["quakes"]
+      "value": [
+        1926,
+        2026
+      ],
+      "domain": [
+        1900,
+        2026
+      ],
+      "applies_to": [
+        "quakes"
+      ]
     }
   ],
   "links": [

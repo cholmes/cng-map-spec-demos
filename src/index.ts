@@ -61,6 +61,8 @@ export { defaultPortrayal, defaultPortrayalFor } from './style/defaults.js';
 export { findLabelBoundary, buildBasemapStyle, placementDiagnostics } from './basemap.js';
 export {
   loadMapDocument,
+  extensionDiagnostics,
+  IMPLEMENTED_EXTENSIONS,
   patchLayers,
   mergePatch,
   unmatchedOverrides,

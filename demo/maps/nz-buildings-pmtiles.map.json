@@ -49,5 +49,8 @@
       "minzoom": 12,
       "slot": "above-labels"
     }
+  ],
+  "extensions": [
+    "https://cholmes.github.io/cng-map-spec/extensions/styles/schema.json"
   ]
 }

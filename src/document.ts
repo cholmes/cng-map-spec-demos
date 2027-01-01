@@ -76,6 +76,8 @@ export async function loadMapDocument(
     });
   }
 
+  diagnostics.push(...extensionDiagnostics(doc));
+
   const selfLink = doc.links?.find((l) => l.rel === 'self')?.href;
   const base = selfLink ?? baseUrl;
   if (!base) {
@@ -93,6 +95,74 @@ export async function loadMapDocument(
   }
 
   return { doc: absolutize(doc, base), baseUrl: base, diagnostics };
+}
+
+/**
+ * An official extension identifier: `extensions/<name>/schema.json` under the
+ * spec repository's pages. Anything else in `extensions` is a vendor
+ * extension, silently ignored per the unknown-fields rule.
+ */
+const OFFICIAL_EXTENSION_URI = /^https:\/\/cholmes\.github\.io\/cng-map-spec\/extensions\/([a-z0-9-]+)\/schema\.json$/;
+
+/**
+ * Official extensions this client implements: it reads their fields and either
+ * acts on them or reports the precise degradation where the field appears.
+ *
+ * - `styles` — style/translate.ts (partial: sprite and glyphs are reported
+ *   `approximated` per stylesheet).
+ * - `legends` — legend.ts.
+ * - `popups` — `popup`/`tooltip`/`highlight` via `layerInteraction` and the
+ *   picking pass.
+ * - `groups` — `initialVisibility`/`exclusiveGroupLosers`.
+ * - `projections` — recognized, not rendered: deck.gl is Web-Mercator-only,
+ *   and a non-3857 `projection` is already reported `approximated` where the
+ *   field appears, so a blanket note here would double-report (and would be
+ *   false for a declared-but-3857 document using only the `crs` hint).
+ * - `alternates` — sources/alternates.ts.
+ * - `ogc-services` — `wms`/`wmts` in sources/tiles.ts.
+ * - `controls` — `interaction` via `interactionPlan`.
+ * - `maplibre` — basemap.ts (light/sky/projection/transition) and
+ *   `maplibre:paint-overrides` in layers.ts.
+ *
+ * Not here, so declaring them draws a map-level `approximated` note:
+ * `provenance`, `filters`, `annotations`, `session-delta` — their fields are
+ * silently ignored by this client.
+ */
+export const IMPLEMENTED_EXTENSIONS: ReadonlySet<string> = new Set([
+  'styles',
+  'legends',
+  'popups',
+  'groups',
+  'projections',
+  'alternates',
+  'ogc-services',
+  'controls',
+  'maplibre'
+]);
+
+/**
+ * A map-level `approximated` note for every *official* extension the document
+ * declares that this client does not implement, named by short name. Vendor
+ * extensions (any other URI) stay silently ignored per the unknown-fields
+ * rule.
+ */
+export function extensionDiagnostics(doc: MapDocument): Diagnostic[] {
+  const out: Diagnostic[] = [];
+  for (const uri of doc.extensions ?? []) {
+    if (typeof uri !== 'string') continue;
+    const name = OFFICIAL_EXTENSION_URI.exec(uri)?.[1];
+    if (name && !IMPLEMENTED_EXTENSIONS.has(name)) {
+      out.push({
+        scope: 'map',
+        kind: 'approximated',
+        construct: 'extensions',
+        message:
+          `document declares the official "${name}" extension, which this client does not ` +
+          'implement; its fields are ignored and the map is drawn without them.'
+      });
+    }
+  }
+  return out;
 }
 
 /** During 0.x the minor version plays the major-version role. */
