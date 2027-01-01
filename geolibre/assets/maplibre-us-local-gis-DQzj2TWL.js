@@ -1,0 +1,1 @@
+import{ut as L}from"./plugin-ids-C6Rh7k6H.js";import{n as s,r as a,t as _}from"./maplibre-us-local-gis-cVR1bWLN.js";export{_ as DEFAULT_US_LOCAL_GIS_LABELS,L as US_LOCAL_GIS_PLUGIN_ID,s as default,s as maplibreUsLocalGisPlugin,a as setUsLocalGisLabels};

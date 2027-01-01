@@ -1,0 +1,1 @@
+import{st as s}from"./plugin-ids-C6Rh7k6H.js";import{n as m,r,t as a}from"./maplibre-usgs-dem-DD7tH3Tp.js";export{a as DEFAULT_USGS_DEM_LABELS,s as USGS_DEM_PLUGIN_ID,m as maplibreUsgsDemPlugin,r as setUsgsDemLabels};

@@ -1,1 +1,0 @@
-import{M as I}from"./plugin-ids-C6Rh7k6H.js";import{n as a,r as s,t as i}from"./maplibre-india-gis-Ctsy1elF.js";export{i as DEFAULT_INDIA_GIS_LABELS,I as INDIA_GIS_PLUGIN_ID,a as default,a as maplibreIndiaGisPlugin,s as setIndiaGisLabels};
