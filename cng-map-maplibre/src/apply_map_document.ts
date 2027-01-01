@@ -132,6 +132,32 @@ function applyInteraction(map: MapLibreMap, doc: MapDocumentSpecification, statu
     }
 }
 
+/**
+ * The official extensions this plugin knows, by the short name in their identifier
+ * `https://cholmes.github.io/cng-map-spec/extensions/<name>/schema.json`. Every one of the nine has
+ * defined behaviour here: styles, groups, alternates and interaction are honoured; projections and
+ * ogc-services degrade with a report; legends, popups and provenance are delivered on the layer
+ * states for the embedding application to draw, which is all a rendering library should do with
+ * them. A declared official extension outside this set is newer than this plugin and is reported.
+ */
+const KNOWN_EXTENSIONS = new Set([
+    'styles', 'legends', 'popups', 'groups', 'projections',
+    'provenance', 'alternates', 'ogc-services', 'controls', 'maplibre'
+]);
+
+const OFFICIAL_EXTENSION_PATTERN =
+    /^https:\/\/cholmes\.github\.io\/cng-map-spec\/extensions\/([a-z-]+)\/(?:v[\d.]+\/)?schema\.json$/;
+
+/** Reports any declared official extension this plugin does not know, once, at map level. */
+function checkDeclaredExtensions(doc: MapDocumentSpecification, statuses: MapDocumentStatus[]): void {
+    for (const id of doc.extensions ?? []) {
+        const name = OFFICIAL_EXTENSION_PATTERN.exec(id)?.[1];
+        if (name && !KNOWN_EXTENSIONS.has(name)) {
+            statuses.push({status: 'approximated', reason: `The document declares the \`${name}\` extension, which this plugin does not know; its fields are ignored.`});
+        }
+    }
+}
+
 /** A projection other than Web Mercator, which this renderer presents on the sphere it knows. */
 function checkProjection(doc: MapDocumentSpecification, warnings: MapDocumentWarning[], statuses: MapDocumentStatus[]): void {
     const projection = doc.projection;
@@ -188,6 +214,7 @@ export async function applyMapDocument(
 
     const built = await buildMapDocumentStyle(doc, {baseUrl});
     checkProjection(doc, built.warnings, built.statuses);
+    checkDeclaredExtensions(doc, built.statuses);
 
     map.setStyle(built.style);
     if (options.applyView !== false) applyView(map, doc);

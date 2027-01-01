@@ -9,7 +9,7 @@ import type {
 import type {LayerSpecification} from 'maplibre-gl';
 
 /** The JSON Schema URI that identifies the `maplibre:` vendor extension in a document's `extensions`. */
-export const MAPLIBRE_EXTENSION_SCHEMA = 'https://cholmes.github.io/cng-map-spec/extensions/maplibre/v0.1.0/schema.json';
+export const MAPLIBRE_EXTENSION_SCHEMA = 'https://cholmes.github.io/cng-map-spec/extensions/maplibre/schema.json';
 
 /**
  * Terrain as the extension carries it: the core specification has no digital-elevation source type,
