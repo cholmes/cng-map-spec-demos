@@ -7,16 +7,46 @@
   "license": "CC-BY-4.0",
   "created": "2026-12-30T00:00:00Z",
   "updated": "2026-12-30T00:00:00Z",
-  "keywords": ["imagery", "italy", "addresses"],
-  "view": { "center": [12.4964, 41.9028], "zoom": 12 },
-  "extent": { "bbox": [6.6, 35.4, 18.8, 47.2], "zoom_range": [4, 18] },
+  "keywords": [
+    "imagery",
+    "italy",
+    "addresses"
+  ],
+  "view": {
+    "center": [
+      12.4964,
+      41.9028
+    ],
+    "zoom": 12
+  },
+  "extent": {
+    "bbox": [
+      6.6,
+      35.4,
+      18.8,
+      47.2
+    ],
+    "zoom_range": [
+      4,
+      18
+    ]
+  },
   "basemap": {
     "id": "basemap",
     "title": "Portolan Light",
-    "source": { "type": "maplibre-style", "href": "https://tiles.portolan-sdi.org/basemaps/styles/portolan-light.json" },
+    "source": {
+      "type": "maplibre-style",
+      "href": "https://tiles.portolan-sdi.org/basemaps/styles/portolan-light.json"
+    },
     "attribution": "© OpenStreetMap contributors · Protomaps"
   },
-  "groups": [{ "id": "imagery", "title": "Imagery", "visibility_mode": "exclusive" }],
+  "groups": [
+    {
+      "id": "imagery",
+      "title": "Imagery",
+      "visibility_mode": "exclusive"
+    }
+  ],
   "layers": [
     {
       "id": "osm-raster",
@@ -24,7 +54,13 @@
       "group": "imagery",
       "visible": false,
       "attribution": "© OpenStreetMap contributors",
-      "source": { "type": "xyz", "href": "https://tile.openstreetmap.org/{z}/{x}/{y}.png", "format": "png", "min_tile_zoom": 0, "max_tile_zoom": 19 }
+      "source": {
+        "type": "xyz",
+        "href": "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
+        "format": "png",
+        "min_tile_zoom": 0,
+        "max_tile_zoom": 19
+      }
     },
     {
       "id": "agea-ortho",
@@ -37,8 +73,16 @@
         "href": "https://tiles.portolan-sdi.org/raster/agea-it-aerial-ortho/orthophoto-mosaic/natural/tilejson.json",
         "data_type": "raster"
       },
-      "provenance": { "href": "https://data.source.coop/portolan-mirrors/agea-it-aerial-ortho/catalog.json", "type": "application/json" },
-      "bbox": [6.58, 35.42, 18.62, 47.08]
+      "provenance": {
+        "href": "https://data.source.coop/portolan-mirrors/agea-it-aerial-ortho/catalog.json",
+        "type": "application/json"
+      },
+      "bbox": [
+        6.58,
+        35.42,
+        18.62,
+        47.08
+      ]
     },
     {
       "id": "addresses",
@@ -51,13 +95,51 @@
         "href": "https://tiles.portolan-sdi.org/vector/anncsu/indirizzi/tilejson.json",
         "data_type": "vector"
       },
-      "style": { "href": "https://tiles.portolan-sdi.org/styles/anncsu/indirizzi/style-indirizzi.json" },
-      "popup": { "attributes": ["ODONIMO", "CIVICO", "ESPONENTE", "NOME_COMUNE", "CODICE_ISTAT"] },
-      "bbox": [6.7, 35.5, 18.66, 47.08],
-      "legend": { "entries": [{ "label": "Address", "symbol": { "type": "circle", "color": "#0066cc", "radius": 4 } }] }
+      "style": {
+        "href": "https://tiles.portolan-sdi.org/styles/anncsu/indirizzi/style-indirizzi.json"
+      },
+      "popup": {
+        "attributes": [
+          "ODONIMO",
+          "CIVICO",
+          "ESPONENTE",
+          "NOME_COMUNE",
+          "CODICE_ISTAT"
+        ]
+      },
+      "bbox": [
+        6.7,
+        35.5,
+        18.66,
+        47.08
+      ],
+      "legend": {
+        "entries": [
+          {
+            "label": "Address",
+            "symbol": {
+              "type": "circle",
+              "color": "#0066cc",
+              "radius": 4
+            }
+          }
+        ]
+      }
     }
   ],
   "links": [
-    { "href": "https://data.source.coop/portolan-mirrors/agea-it-aerial-ortho/catalog.json", "rel": "uses", "type": "application/json", "title": "AGEA orthophotos" }
+    {
+      "href": "https://data.source.coop/portolan-mirrors/agea-it-aerial-ortho/catalog.json",
+      "rel": "uses",
+      "type": "application/json",
+      "title": "AGEA orthophotos"
+    }
+  ],
+  "extensions": [
+    "https://cholmes.github.io/cng-map-spec/extensions/styles/schema.json",
+    "https://cholmes.github.io/cng-map-spec/extensions/legends/schema.json",
+    "https://cholmes.github.io/cng-map-spec/extensions/popups/schema.json",
+    "https://cholmes.github.io/cng-map-spec/extensions/groups/schema.json",
+    "https://cholmes.github.io/cng-map-spec/extensions/provenance/schema.json"
   ]
 }

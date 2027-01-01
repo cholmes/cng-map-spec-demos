@@ -7,12 +7,25 @@
   "license": "CC-BY-4.0",
   "created": "2026-12-30T00:00:00Z",
   "updated": "2026-12-30T00:00:00Z",
-  "keywords": ["imagery", "cog", "sentinel-2"],
-  "view": { "center": [33.52, 16.69], "zoom": 9 },
+  "keywords": [
+    "imagery",
+    "cog",
+    "sentinel-2"
+  ],
+  "view": {
+    "center": [
+      33.52,
+      16.69
+    ],
+    "zoom": 9
+  },
   "basemap": {
     "id": "basemap",
     "title": "Portolan Dark",
-    "source": { "type": "maplibre-style", "href": "https://tiles.portolan-sdi.org/basemaps/styles/portolan-dark.json" },
+    "source": {
+      "type": "maplibre-style",
+      "href": "https://tiles.portolan-sdi.org/basemaps/styles/portolan-dark.json"
+    },
     "attribution": "© OpenStreetMap contributors · Protomaps"
   },
   "layers": [
@@ -26,12 +39,37 @@
         "href": "https://sentinel-cogs.s3.us-west-2.amazonaws.com/sentinel-s2-l2a-cogs/36/Q/WD/2020/7/S2A_36QWD_20200701_0_L2A/TCI.tif",
         "nodata": 0
       },
-      "bbox": [32.9997, 16.1899, 34.0323, 17.185],
+      "bbox": [
+        32.9997,
+        16.1899,
+        34.0323,
+        17.185
+      ],
       "legend": {
         "title": "Sentinel-2, 1 July 2020",
-        "entries": [{ "label": "True colour (bands 4-3-2)", "symbol": { "type": "fill", "color": "#5b6b4a", "outline": "#2f3b26" } }]
+        "entries": [
+          {
+            "label": "True colour (bands 4-3-2)",
+            "symbol": {
+              "type": "fill",
+              "color": "#5b6b4a",
+              "outline": "#2f3b26"
+            }
+          }
+        ]
       }
     }
   ],
-  "links": [{ "href": "https://registry.opendata.aws/sentinel-2-l2a-cogs/", "rel": "uses", "type": "text/html", "title": "Sentinel-2 Cloud-Optimized GeoTIFFs" }]
+  "links": [
+    {
+      "href": "https://registry.opendata.aws/sentinel-2-l2a-cogs/",
+      "rel": "uses",
+      "type": "text/html",
+      "title": "Sentinel-2 Cloud-Optimized GeoTIFFs"
+    }
+  ],
+  "extensions": [
+    "https://cholmes.github.io/cng-map-spec/extensions/legends/schema.json",
+    "https://cholmes.github.io/cng-map-spec/extensions/provenance/schema.json"
+  ]
 }

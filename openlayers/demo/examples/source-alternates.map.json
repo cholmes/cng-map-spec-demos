@@ -40,5 +40,8 @@
       },
       "opacity": 0.85
     }
+  ],
+  "extensions": [
+    "https://cholmes.github.io/cng-map-spec/extensions/alternates/schema.json"
   ]
 }

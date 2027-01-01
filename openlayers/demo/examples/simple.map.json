@@ -107,5 +107,11 @@
       "type": "application/json",
       "title": "All The Places: brand locations"
     }
+  ],
+  "extensions": [
+    "https://cholmes.github.io/cng-map-spec/extensions/styles/schema.json",
+    "https://cholmes.github.io/cng-map-spec/extensions/legends/schema.json",
+    "https://cholmes.github.io/cng-map-spec/extensions/popups/schema.json",
+    "https://cholmes.github.io/cng-map-spec/extensions/provenance/schema.json"
   ]
 }

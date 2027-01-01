@@ -8,9 +8,26 @@
   "attribution": "Imagery courtesy NASA Global Imagery Browse Services (GIBS), NASA ESDIS",
   "created": "2026-12-30T00:00:00Z",
   "updated": "2026-12-30T00:00:00Z",
-  "keywords": ["nasa", "gibs", "wmts", "viirs", "daily imagery"],
-  "view": { "center": [20, 8], "zoom": 2.2 },
-  "extent": { "zoom_range": [0, 9] },
+  "keywords": [
+    "nasa",
+    "gibs",
+    "wmts",
+    "viirs",
+    "daily imagery"
+  ],
+  "view": {
+    "center": [
+      20,
+      8
+    ],
+    "zoom": 2.2
+  },
+  "extent": {
+    "zoom_range": [
+      0,
+      9
+    ]
+  },
   "basemap": {
     "id": "blue-marble",
     "title": "Blue Marble (shaded relief and bathymetry)",
@@ -35,7 +52,11 @@
     }
   },
   "groups": [
-    { "id": "daily", "title": "Latest daily imagery", "visibility_mode": "exclusive" }
+    {
+      "id": "daily",
+      "title": "Latest daily imagery",
+      "visibility_mode": "exclusive"
+    }
   ],
   "layers": [
     {
@@ -50,7 +71,9 @@
         "layer": "VIIRS_NOAA20_CorrectedReflectance_TrueColor",
         "format": "image/jpeg",
         "tile_matrix_set": "GoogleMapsCompatible_Level9",
-        "dimensions": { "Time": "default" },
+        "dimensions": {
+          "Time": "default"
+        },
         "template": "https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/VIIRS_NOAA20_CorrectedReflectance_TrueColor/default/{Time}/GoogleMapsCompatible_Level9/{TileMatrix}/{TileRow}/{TileCol}.jpg",
         "alternates": [
           {
@@ -76,7 +99,9 @@
         "layer": "VIIRS_SNPP_CorrectedReflectance_TrueColor",
         "format": "image/jpeg",
         "tile_matrix_set": "GoogleMapsCompatible_Level9",
-        "dimensions": { "Time": "default" },
+        "dimensions": {
+          "Time": "default"
+        },
         "template": "https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/VIIRS_SNPP_CorrectedReflectance_TrueColor/default/{Time}/GoogleMapsCompatible_Level9/{TileMatrix}/{TileRow}/{TileCol}.jpg",
         "alternates": [
           {
@@ -108,19 +133,61 @@
             "paint": {
               "line-color": "#ffffff",
               "line-opacity": 0.45,
-              "line-width": ["interpolate", ["linear"], ["zoom"], 1, 0.4, 6, 1.2]
+              "line-width": [
+                "interpolate",
+                [
+                  "linear"
+                ],
+                [
+                  "zoom"
+                ],
+                1,
+                0.4,
+                6,
+                1.2
+              ]
             }
           }
         ]
       },
-      "tooltip": { "attributes": ["NAME"] },
-      "bbox": [-180, -90, 180, 83.65]
+      "tooltip": {
+        "attributes": [
+          "NAME"
+        ]
+      },
+      "bbox": [
+        -180,
+        -90,
+        180,
+        83.65
+      ]
     }
   ],
   "legend": {
     "entries": [
-      { "label": "VIIRS corrected reflectance, most recent day", "symbol": { "type": "fill", "color": "#6d8aa0" } },
-      { "label": "Country outline", "symbol": { "type": "line", "color": "#ffffff", "width": 1 } }
+      {
+        "label": "VIIRS corrected reflectance, most recent day",
+        "symbol": {
+          "type": "fill",
+          "color": "#6d8aa0"
+        }
+      },
+      {
+        "label": "Country outline",
+        "symbol": {
+          "type": "line",
+          "color": "#ffffff",
+          "width": 1
+        }
+      }
     ]
-  }
+  },
+  "extensions": [
+    "https://cholmes.github.io/cng-map-spec/extensions/styles/schema.json",
+    "https://cholmes.github.io/cng-map-spec/extensions/legends/schema.json",
+    "https://cholmes.github.io/cng-map-spec/extensions/popups/schema.json",
+    "https://cholmes.github.io/cng-map-spec/extensions/groups/schema.json",
+    "https://cholmes.github.io/cng-map-spec/extensions/alternates/schema.json",
+    "https://cholmes.github.io/cng-map-spec/extensions/ogc-services/schema.json"
+  ]
 }

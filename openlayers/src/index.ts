@@ -1,4 +1,4 @@
-export { applyMapDocument } from './applyMapDocument.js';
+export { applyMapDocument, unimplementedExtensionWarnings, IMPLEMENTED_EXTENSIONS } from './applyMapDocument.js';
 export type { ApplyMapDocumentResult } from './applyMapDocument.js';
 
 export { wirePopups, normalizePopupFields } from './popup.js';

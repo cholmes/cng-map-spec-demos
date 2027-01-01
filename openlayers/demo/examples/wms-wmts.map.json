@@ -58,5 +58,9 @@
       "slot": "above-labels",
       "visible": false
     }
+  ],
+  "extensions": [
+    "https://cholmes.github.io/cng-map-spec/extensions/groups/schema.json",
+    "https://cholmes.github.io/cng-map-spec/extensions/ogc-services/schema.json"
   ]
 }

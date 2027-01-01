@@ -7,22 +7,66 @@
   "license": "CC-BY-4.0",
   "created": "2026-12-30T00:00:00Z",
   "updated": "2026-12-30T00:00:00Z",
-  "keywords": ["hurricane", "jamaica", "disaster", "nhc", "h3"],
-  "extensions": [
-    "https://cholmes.github.io/cng-map-spec/extensions/annotations/schema.json"
+  "keywords": [
+    "hurricane",
+    "jamaica",
+    "disaster",
+    "nhc",
+    "h3"
   ],
-  "view": { "bbox": [-79.6, 16.9, -74.6, 19.8] },
-  "extent": { "bbox": [-86, 12, -58, 34], "zoom_range": [4, 15] },
+  "extensions": [
+    "https://cholmes.github.io/cng-map-spec/extensions/annotations/schema.json",
+    "https://cholmes.github.io/cng-map-spec/extensions/styles/schema.json",
+    "https://cholmes.github.io/cng-map-spec/extensions/legends/schema.json",
+    "https://cholmes.github.io/cng-map-spec/extensions/popups/schema.json",
+    "https://cholmes.github.io/cng-map-spec/extensions/groups/schema.json",
+    "https://cholmes.github.io/cng-map-spec/extensions/provenance/schema.json",
+    "https://cholmes.github.io/cng-map-spec/extensions/alternates/schema.json"
+  ],
+  "view": {
+    "bbox": [
+      -79.6,
+      16.9,
+      -74.6,
+      19.8
+    ]
+  },
+  "extent": {
+    "bbox": [
+      -86,
+      12,
+      -58,
+      34
+    ],
+    "zoom_range": [
+      4,
+      15
+    ]
+  },
   "basemap": {
     "id": "basemap",
     "title": "Portolan Dark",
-    "source": { "type": "maplibre-style", "href": "https://tiles.portolan-sdi.org/basemaps/styles/portolan-dark.json" },
+    "source": {
+      "type": "maplibre-style",
+      "href": "https://tiles.portolan-sdi.org/basemaps/styles/portolan-dark.json"
+    },
     "attribution": "© OpenStreetMap contributors, Protomaps"
   },
   "groups": [
-    { "id": "storm", "title": "The storm (NOAA NHC)" },
-    { "id": "footprint", "title": "Storm footprint", "parent": "storm", "visibility_mode": "exclusive" },
-    { "id": "impact", "title": "Impact on the ground" }
+    {
+      "id": "storm",
+      "title": "The storm (NOAA NHC)"
+    },
+    {
+      "id": "footprint",
+      "title": "Storm footprint",
+      "parent": "storm",
+      "visibility_mode": "exclusive"
+    },
+    {
+      "id": "impact",
+      "title": "Impact on the ground"
+    }
   ],
   "layers": [
     {
@@ -36,8 +80,15 @@
         "type": "cog",
         "href": "https://storage.googleapis.com/carto-open-catalogs/worldpop-jamaica/main/children-0-19/children-0-19.tif",
         "size": 818986,
-        "bidx": [1],
-        "rescale": [[0, 30]],
+        "bidx": [
+          1
+        ],
+        "rescale": [
+          [
+            0,
+            30
+          ]
+        ],
         "nodata": -99999,
         "resampling": "bilinear",
         "colormap_name": "viridis"
@@ -54,16 +105,33 @@
             "symbol": {
               "type": "gradient",
               "stops": [
-                { "color": "#440154", "value": 0 },
-                { "color": "#31688e", "value": 10 },
-                { "color": "#35b779", "value": 20 },
-                { "color": "#fde725", "value": 30 }
+                {
+                  "color": "#440154",
+                  "value": 0
+                },
+                {
+                  "color": "#31688e",
+                  "value": 10
+                },
+                {
+                  "color": "#35b779",
+                  "value": 20
+                },
+                {
+                  "color": "#fde725",
+                  "value": 30
+                }
               ]
             }
           }
         ]
       },
-      "bbox": [-78.4, 17.7, -76.1, 18.6]
+      "bbox": [
+        -78.4,
+        17.7,
+        -76.1,
+        18.6
+      ]
     },
     {
       "id": "wind-swath",
@@ -84,10 +152,19 @@
             "source-layer": "best-track-wind-swath",
             "paint": {
               "fill-color": [
-                "step", ["to-number", ["get", "RADII"]],
+                "step",
+                [
+                  "to-number",
+                  [
+                    "get",
+                    "RADII"
+                  ]
+                ],
                 "#f9d976",
-                50, "#f08c42",
-                64, "#d7263d"
+                50,
+                "#f08c42",
+                64,
+                "#d7263d"
               ],
               "fill-opacity": 0.35
             }
@@ -98,16 +175,51 @@
         "title": "Sustained wind",
         "field": "RADII",
         "entries": [
-          { "label": "Tropical storm (34 kt)", "values": [34], "symbol": { "type": "fill", "color": "#f9d976", "opacity": 0.6 } },
-          { "label": "Storm force (50 kt)", "values": [50], "symbol": { "type": "fill", "color": "#f08c42", "opacity": 0.6 } },
-          { "label": "Hurricane force (64 kt)", "values": [64], "symbol": { "type": "fill", "color": "#d7263d", "opacity": 0.6 } }
+          {
+            "label": "Tropical storm (34 kt)",
+            "values": [
+              34
+            ],
+            "symbol": {
+              "type": "fill",
+              "color": "#f9d976",
+              "opacity": 0.6
+            }
+          },
+          {
+            "label": "Storm force (50 kt)",
+            "values": [
+              50
+            ],
+            "symbol": {
+              "type": "fill",
+              "color": "#f08c42",
+              "opacity": 0.6
+            }
+          },
+          {
+            "label": "Hurricane force (64 kt)",
+            "values": [
+              64
+            ],
+            "symbol": {
+              "type": "fill",
+              "color": "#d7263d",
+              "opacity": 0.6
+            }
+          }
         ]
       },
       "provenance": {
         "href": "https://storage.googleapis.com/carto-open-catalogs/nhc-hurricane-melissa-2025/main/best-track/wind-swath/collection.json",
         "type": "application/json"
       },
-      "bbox": [-79.74, 13.04, -42.64, 50.17]
+      "bbox": [
+        -79.74,
+        13.04,
+        -42.64,
+        50.17
+      ]
     },
     {
       "id": "forecast-cone",
@@ -119,7 +231,9 @@
         "type": "pmtiles",
         "href": "https://storage.googleapis.com/carto-open-catalogs/nhc-hurricane-melissa-2025/main/forecast/cone/forecast-cone.pmtiles",
         "data_type": "vector",
-        "source_layers": ["forecast-cone"],
+        "source_layers": [
+          "forecast-cone"
+        ],
         "size": 331648514,
         "alternates": [
           {
@@ -136,25 +250,61 @@
             "id": "cone-fill",
             "type": "fill",
             "source-layer": "forecast-cone",
-            "filter": ["==", ["get", "advisory_seq"], 80],
-            "paint": { "fill-color": "#8ecae6", "fill-opacity": 0.18 }
+            "filter": [
+              "==",
+              [
+                "get",
+                "advisory_seq"
+              ],
+              80
+            ],
+            "paint": {
+              "fill-color": "#8ecae6",
+              "fill-opacity": 0.18
+            }
           },
           {
             "id": "cone-edge",
             "type": "line",
             "source-layer": "forecast-cone",
-            "filter": ["==", ["get", "advisory_seq"], 80],
-            "paint": { "line-color": "#8ecae6", "line-width": 1.5, "line-dasharray": [3, 2], "line-opacity": 0.9 }
+            "filter": [
+              "==",
+              [
+                "get",
+                "advisory_seq"
+              ],
+              80
+            ],
+            "paint": {
+              "line-color": "#8ecae6",
+              "line-width": 1.5,
+              "line-dasharray": [
+                3,
+                2
+              ],
+              "line-opacity": 0.9
+            }
           }
         ]
       },
-      "popup": { "attributes": ["STORMNAME", "ADVISNUM", "ADVDATE"] },
+      "popup": {
+        "attributes": [
+          "STORMNAME",
+          "ADVISNUM",
+          "ADVDATE"
+        ]
+      },
       "provenance": {
         "href": "https://storage.googleapis.com/carto-open-catalogs/nhc-hurricane-melissa-2025/main/forecast/cone/collection.json",
         "type": "application/json",
         "asset": "data"
       },
-      "bbox": [-82.26, 12.46, -3.98, 66.16]
+      "bbox": [
+        -82.26,
+        12.46,
+        -3.98,
+        66.16
+      ]
     },
     {
       "id": "damage-h3",
@@ -165,7 +315,9 @@
         "type": "pmtiles",
         "href": "https://storage.googleapis.com/carto-open-catalogs/hurricane-melissa-impact/main/building-damage-h3/data.pmtiles",
         "data_type": "vector",
-        "source_layers": ["data"],
+        "source_layers": [
+          "data"
+        ],
         "size": 3588465,
         "alternates": [
           {
@@ -190,20 +342,44 @@
             "source-layer": "data",
             "paint": {
               "fill-color": [
-                "interpolate", ["linear"], ["get", "share_damaged"],
-                0, "#fff5eb",
-                0.25, "#fdae6b",
-                0.5, "#f16913",
-                0.75, "#d94801",
-                1, "#7f2704"
+                "interpolate",
+                [
+                  "linear"
+                ],
+                [
+                  "get",
+                  "share_damaged"
+                ],
+                0,
+                "#fff5eb",
+                0.25,
+                "#fdae6b",
+                0.5,
+                "#f16913",
+                0.75,
+                "#d94801",
+                1,
+                "#7f2704"
               ],
               "fill-opacity": 0.8
             }
           }
         ]
       },
-      "tooltip": { "attributes": ["adm1_name"] },
-      "popup": { "attributes": ["adm1_name", "n_buildings", "n_damaged", "share_damaged", "imagery_date"] },
+      "tooltip": {
+        "attributes": [
+          "adm1_name"
+        ]
+      },
+      "popup": {
+        "attributes": [
+          "adm1_name",
+          "n_buildings",
+          "n_damaged",
+          "share_damaged",
+          "imagery_date"
+        ]
+      },
       "highlight": true,
       "legend": {
         "title": "Share of buildings damaged",
@@ -211,15 +387,35 @@
         "entries": [
           {
             "label": "0% – 100%",
-            "values": [[0, 1]],
+            "values": [
+              [
+                0,
+                1
+              ]
+            ],
             "symbol": {
               "type": "gradient",
               "stops": [
-                { "color": "#fff5eb", "value": 0 },
-                { "color": "#fdae6b", "value": 0.25 },
-                { "color": "#f16913", "value": 0.5 },
-                { "color": "#d94801", "value": 0.75 },
-                { "color": "#7f2704", "value": 1 }
+                {
+                  "color": "#fff5eb",
+                  "value": 0
+                },
+                {
+                  "color": "#fdae6b",
+                  "value": 0.25
+                },
+                {
+                  "color": "#f16913",
+                  "value": 0.5
+                },
+                {
+                  "color": "#d94801",
+                  "value": 0.75
+                },
+                {
+                  "color": "#7f2704",
+                  "value": 1
+                }
               ]
             }
           }
@@ -230,7 +426,12 @@
         "type": "application/json",
         "asset": "data"
       },
-      "bbox": [-78.347, 17.859, -77.667, 18.484]
+      "bbox": [
+        -78.347,
+        17.859,
+        -77.667,
+        18.484
+      ]
     },
     {
       "id": "best-track",
@@ -241,7 +442,9 @@
         "type": "pmtiles",
         "href": "https://storage.googleapis.com/carto-open-catalogs/nhc-hurricane-melissa-2025/main/best-track/line/best-track-line.pmtiles",
         "data_type": "vector",
-        "source_layers": ["best-track-line"],
+        "source_layers": [
+          "best-track-line"
+        ],
         "size": 708539,
         "alternates": [
           {
@@ -260,7 +463,19 @@
             "source-layer": "best-track-line",
             "paint": {
               "line-color": "#0b1020",
-              "line-width": ["interpolate", ["linear"], ["zoom"], 4, 3.5, 10, 8],
+              "line-width": [
+                "interpolate",
+                [
+                  "linear"
+                ],
+                [
+                  "zoom"
+                ],
+                4,
+                3.5,
+                10,
+                8
+              ],
               "line-opacity": 0.6
             }
           },
@@ -270,36 +485,116 @@
             "source-layer": "best-track-line",
             "paint": {
               "line-color": [
-                "step", ["to-number", ["get", "SS"]],
+                "step",
+                [
+                  "to-number",
+                  [
+                    "get",
+                    "SS"
+                  ]
+                ],
                 "#9ecae1",
-                1, "#ffffb2",
-                2, "#fed976",
-                3, "#feb24c",
-                4, "#fd8d3c",
-                5, "#e31a1c"
+                1,
+                "#ffffb2",
+                2,
+                "#fed976",
+                3,
+                "#feb24c",
+                4,
+                "#fd8d3c",
+                5,
+                "#e31a1c"
               ],
-              "line-width": ["interpolate", ["linear"], ["zoom"], 4, 2, 10, 5]
+              "line-width": [
+                "interpolate",
+                [
+                  "linear"
+                ],
+                [
+                  "zoom"
+                ],
+                4,
+                2,
+                10,
+                5
+              ]
             }
           }
         ]
       },
-      "tooltip": { "attributes": ["STORMTYPE"] },
-      "popup": { "attributes": ["STORMTYPE", "SS"] },
+      "tooltip": {
+        "attributes": [
+          "STORMTYPE"
+        ]
+      },
+      "popup": {
+        "attributes": [
+          "STORMTYPE",
+          "SS"
+        ]
+      },
       "legend": {
         "title": "Saffir–Simpson category",
         "field": "SS",
         "entries": [
-          { "label": "Tropical storm", "values": [0], "symbol": { "type": "line", "color": "#9ecae1", "width": 3 } },
-          { "label": "Category 1–2", "values": [1, 2], "symbol": { "type": "line", "color": "#fed976", "width": 3 } },
-          { "label": "Category 3–4", "values": [3, 4], "symbol": { "type": "line", "color": "#fd8d3c", "width": 3 } },
-          { "label": "Category 5", "values": [5], "symbol": { "type": "line", "color": "#e31a1c", "width": 3 } }
+          {
+            "label": "Tropical storm",
+            "values": [
+              0
+            ],
+            "symbol": {
+              "type": "line",
+              "color": "#9ecae1",
+              "width": 3
+            }
+          },
+          {
+            "label": "Category 1–2",
+            "values": [
+              1,
+              2
+            ],
+            "symbol": {
+              "type": "line",
+              "color": "#fed976",
+              "width": 3
+            }
+          },
+          {
+            "label": "Category 3–4",
+            "values": [
+              3,
+              4
+            ],
+            "symbol": {
+              "type": "line",
+              "color": "#fd8d3c",
+              "width": 3
+            }
+          },
+          {
+            "label": "Category 5",
+            "values": [
+              5
+            ],
+            "symbol": {
+              "type": "line",
+              "color": "#e31a1c",
+              "width": 3
+            }
+          }
         ]
       },
       "provenance": {
         "href": "https://storage.googleapis.com/carto-open-catalogs/nhc-hurricane-melissa-2025/main/best-track/line/collection.json",
         "type": "application/json"
       },
-      "bbox": [-78.6, 14.0, -51.3, 46.6]
+      "bbox": [
+        -78.6,
+        14.0,
+        -51.3,
+        46.6
+      ]
     },
     {
       "id": "parishes",
@@ -310,7 +605,9 @@
         "type": "pmtiles",
         "href": "https://storage.googleapis.com/carto-open-catalogs/ocha-cod-jamaica/main/parishes/parishes.pmtiles",
         "data_type": "vector",
-        "source_layers": ["parishes"],
+        "source_layers": [
+          "parishes"
+        ],
         "size": 1432601,
         "alternates": [
           {
@@ -327,7 +624,11 @@
             "id": "parish-line",
             "type": "line",
             "source-layer": "parishes",
-            "paint": { "line-color": "#ffffff", "line-width": 0.8, "line-opacity": 0.5 }
+            "paint": {
+              "line-color": "#ffffff",
+              "line-width": 0.8,
+              "line-opacity": 0.5
+            }
           },
           {
             "id": "parish-label",
@@ -335,9 +636,26 @@
             "source-layer": "parishes",
             "minzoom": 8,
             "layout": {
-              "text-field": ["get", "adm1_name"],
-              "text-font": ["Noto Sans Regular"],
-              "text-size": ["interpolate", ["linear"], ["zoom"], 8, 10, 12, 15]
+              "text-field": [
+                "get",
+                "adm1_name"
+              ],
+              "text-font": [
+                "Noto Sans Regular"
+              ],
+              "text-size": [
+                "interpolate",
+                [
+                  "linear"
+                ],
+                [
+                  "zoom"
+                ],
+                8,
+                10,
+                12,
+                15
+              ]
             },
             "paint": {
               "text-color": "#e8e8e8",
@@ -347,13 +665,28 @@
           }
         ]
       },
-      "tooltip": { "attributes": ["adm1_name"] },
-      "popup": { "attributes": ["adm1_name", "T_TL", "area_sqkm"] },
+      "tooltip": {
+        "attributes": [
+          "adm1_name"
+        ]
+      },
+      "popup": {
+        "attributes": [
+          "adm1_name",
+          "T_TL",
+          "area_sqkm"
+        ]
+      },
       "provenance": {
         "href": "https://storage.googleapis.com/carto-open-catalogs/ocha-cod-jamaica/main/parishes/collection.json",
         "type": "application/json"
       },
-      "bbox": [-78.4, 17.7, -76.2, 18.53]
+      "bbox": [
+        -78.4,
+        17.7,
+        -76.2,
+        18.53
+      ]
     }
   ],
   "annotations:features": {
@@ -361,7 +694,13 @@
     "features": [
       {
         "type": "Feature",
-        "geometry": { "type": "Point", "coordinates": [-77.87, 17.94] },
+        "geometry": {
+          "type": "Point",
+          "coordinates": [
+            -77.87,
+            17.94
+          ]
+        },
         "properties": {
           "annotations:kind": "text",
           "annotations:text": "Landfall, 28 Oct 2025 — category 5",
