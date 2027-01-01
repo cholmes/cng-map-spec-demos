@@ -168,3 +168,88 @@ def test_a_discovered_delivery_that_is_no_better_is_refused():
     assert with_discovery(entry, worse, "a/b") is False
     unknown = Source(type="future-format", href="https://t/a")
     assert with_discovery(entry, unknown, "a/b") is False
+
+
+PORTOLAN_XYZ = {
+    "type": "xyz",
+    "href": "https://tiles.portolan-sdi.org/a/{z}/{x}/{y}.mvt",
+    "format": "mvt",
+}
+PORTOLAN_TILEJSON = {"type": "tilejson", "href": "https://portolan-sdi.org/a/tiles.json"}
+RASTER_PMTILES = {**PMTILES, "data_type": "raster"}
+
+
+def test_a_portolan_xyz_alternate_beats_a_native_canonical_pmtiles():
+    layer = document({**RASTER_PMTILES, "alternates": [PORTOLAN_XYZ]}).layers[0]
+    drawn, index, rank, reason = choose(layer.source)
+    assert (drawn.type, index, rank) == ("xyz", 1, NATIVE)
+    assert "load fastest" in reason
+
+
+def test_a_portolan_tilejson_alternate_beats_a_native_canonical_pmtiles():
+    layer = document({**RASTER_PMTILES, "alternates": [PORTOLAN_TILEJSON]}).layers[0]
+    drawn, index, rank, _reason = choose(layer.source)
+    assert (drawn.type, index, rank) == ("tilejson", 1, NATIVE)
+
+
+def test_a_non_portolan_tile_alternate_does_not_beat_a_native_canonical():
+    layer = document({**RASTER_PMTILES, "alternates": [XYZ_MVT]}).layers[0]
+    drawn, index, _rank, _reason = choose(layer.source)
+    assert (drawn.type, index) == ("pmtiles", 0)
+
+
+def test_a_lookalike_host_is_not_preferred():
+    lookalikes = [
+        "https://notportolan-sdi.org/a/{z}/{x}/{y}.mvt",
+        "https://portolan-sdi.org.example.com/a/{z}/{x}/{y}.mvt",
+    ]
+    for href in lookalikes:
+        layer = document({**RASTER_PMTILES, "alternates": [{**PORTOLAN_XYZ, "href": href}]}).layers[
+            0
+        ]
+        assert choose(layer.source)[1] == 0
+
+
+def test_a_portolan_pmtiles_delivery_is_not_a_fast_tile_service():
+    portolan_pmtiles = {
+        "type": "pmtiles",
+        "href": "https://portolan-sdi.org/a.pmtiles",
+        "data_type": "vector",
+    }
+    layer = document({**portolan_pmtiles, "alternates": [XYZ_MVT]}).layers[0]
+    drawn, index, _rank, _reason = choose(layer.source)
+    assert (drawn.type, index) == ("xyz", 1)
+
+
+def test_the_first_portolan_delivery_wins_in_the_authors_order():
+    layer = document({**RASTER_PMTILES, "alternates": [PORTOLAN_TILEJSON, PORTOLAN_XYZ]}).layers[0]
+    drawn, index, _rank, _reason = choose(layer.source)
+    assert (drawn.type, index) == ("tilejson", 1)
+
+
+def test_a_portolan_canonical_tile_source_stays_canonical():
+    layer = document({**PORTOLAN_XYZ, "alternates": [RASTER_PMTILES]}).layers[0]
+    drawn, index, _rank, _reason = choose(layer.source)
+    assert (drawn.type, index) == ("xyz", 0)
+
+
+def test_a_degraded_portolan_delivery_is_still_loadable_so_still_preferred():
+    flipped = {**PORTOLAN_XYZ, "scheme": "tms"}
+    layer = document({**RASTER_PMTILES, "alternates": [flipped]}).layers[0]
+    drawn, index, rank, _reason = choose(layer.source)
+    assert (drawn.type, index, rank) == ("xyz", 1, DEGRADED)
+
+
+def test_behavior_is_unchanged_without_a_portolan_delivery():
+    layer = document({**PMTILES, "alternates": [XYZ_MVT]}).layers[0]
+    drawn, index, rank, _reason = choose(layer.source)
+    assert (drawn.type, index, rank) == ("xyz", 1, NATIVE)
+
+
+def test_a_preferred_portolan_alternate_does_not_degrade_the_layer():
+    entry = build(document({**RASTER_PMTILES, "alternates": [PORTOLAN_XYZ]})).entries[0]
+    assert entry.supported
+    assert (entry.delivery, entry.delivery_kind) == (1, ALTERNATE)
+    assert not any("degraded in QGIS" in note for note in entry.notes)
+    assert not any("approximated" in note for note in entry.notes)
+    assert any("alternate delivery 1" in note for note in entry.notes)

@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from qgis_cng_map.core import extensions
 from qgis_cng_map.core.credentials import warning as credential_warning
@@ -32,6 +33,13 @@ SUPPORT = {
     "maplibre-style": "one vector tile layer per tiled source, style converted",
     "local": "a file beside the document, read by GDAL or OGR",
 }
+
+# Hosts whose tile services this client prefers outright. A tilejson or xyz
+# delivery served from one of these hosts, or from a subdomain of one, is
+# drawn ahead of every other delivery QGIS can read, the canonical source
+# included. This is a client preference, not a spec rule.
+FAST_TILE_HOSTS = ("portolan-sdi.org",)
+FAST_TILE_TYPES = ("tilejson", "xyz")
 
 # Purposes an alternate may declare. A client SHOULD NOT prefer a
 # lower-fidelity or rendered delivery over a readable one unless its
@@ -79,12 +87,23 @@ def demoted(source: Source) -> bool:
     return str(source.get("purpose") or "") in DEMOTED_PURPOSES
 
 
+def fast_tiles(source: Source) -> bool:
+    """Return whether a delivery is a tile service on a preferred fast host."""
+    if source.type not in FAST_TILE_TYPES or not source.href:
+        return False
+    host = urlsplit(source.href).hostname or ""
+    return any(host == fast or host.endswith("." + fast) for fast in FAST_TILE_HOSTS)
+
+
 def choose(source: Source) -> tuple[Source, int, int, str]:
     """Return the delivery to draw, its index, its quality, and why.
 
-    Index 0 is the canonical source. The walk takes the first delivery QGIS
-    draws natively; with none, the first it can draw at all; with none of
-    those, the canonical source, which the caller then skips. Within each
+    Index 0 is the canonical source. A tilejson or xyz delivery served from
+    a host in FAST_TILE_HOSTS wins first, if QGIS can read it at all: the
+    first such delivery in the author's order. Otherwise the walk takes the
+    first delivery QGIS draws natively; with none, the first it can draw at
+    all; with none of those, the canonical source, which the caller then
+    skips. Within each
     quality rank an entry whose ``purpose`` is ``lower-fidelity`` or
     ``rendered`` yields to one without — the spec's "SHOULD NOT prefer them
     over a readable delivery unless capabilities force it". A demoted entry
@@ -92,6 +111,10 @@ def choose(source: Source) -> tuple[Source, int, int, str]:
     that is the capability-forced case.
     """
     graded = [(index, item, *quality(item)) for index, item in enumerate(source.deliveries)]
+    for index, item, rank, reason in graded:
+        if rank != UNSUPPORTED and fast_tiles(item):
+            host = urlsplit(item.href or "").hostname
+            return item, index, rank, f"{reason}; tiles from {host} load fastest"
     for wanted in (NATIVE, DEGRADED):
         for avoid_demoted in (True, False):
             for index, item, rank, reason in graded:
