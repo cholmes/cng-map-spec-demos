@@ -127,6 +127,22 @@ describe('planCogGpu', () => {
     expect(plan.lut).not.toBeNull();
   });
 
+  /*
+   * The Namib document gives B04 a `colormap_name` and B08 none, so one band
+   * renders in magma and the next in grey. That is the document's doing, and
+   * the panel has to say so or it reads as a bug in the client.
+   */
+  it('says why a lone band with no colormap_name came out grey', () => {
+    const plan = gpu(planCogGpu(cog({ bidx: [1], rescale: [[0, 5000]] }), facts()));
+    expect(note(plan, 'colormap_name')).toMatch(/names no colormap_name/);
+  });
+
+  it('keeps the multi-band wording when there are bands to choose between', () => {
+    const plan = gpu(planCogGpu(cog({ bidx: [1] }), facts({ samplesPerPixel: 3 })));
+    expect(note(plan, 'cog')).toMatch(/drawing band 1 in greyscale/);
+    expect(note(plan, 'colormap_name')).toBeUndefined();
+  });
+
   it('uses one band when bidx names neither 1 nor 3, and reports it', () => {
     const plan = gpu(planCogGpu(cog({ bidx: [2, 3] }), facts({ samplesPerPixel: 4 })));
     expect(plan.bands).toEqual([1]);

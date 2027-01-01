@@ -212,6 +212,17 @@ export async function openCog(
     });
     lut = buildLut('gray');
   } else if (!rgb) {
+    // A single band and no ramp asked for is greyscale, and the panel should
+    // say so: "why is this one grey when the next one is not" is a question
+    // about the *document*, not about the client.
+    diagnostics.push({
+      scope,
+      kind: 'loaded',
+      construct: 'colormap_name',
+      message:
+        'the source names no colormap_name, so the single band is drawn in greyscale. A ramp ' +
+        'is a portrayal decision the document has to make; this client does not invent one.'
+    });
     lut = buildLut('gray');
   }
 
