@@ -52,6 +52,7 @@ jobs:
         run: |
           mkdir -p site
           cp web/index.html site/index.html
+          cp web/*.map.json site/ 2>/dev/null || true
           cp -R remix/apps/remix/dist site/remix
           cp -R deckgl/dist-demo site/deckgl
           cp -R openlayers/dist-demo site/openlayers
