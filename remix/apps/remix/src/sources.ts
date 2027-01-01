@@ -51,7 +51,7 @@ async function localBlob(href: string): Promise<Blob> {
 const isLocal = (href: string | undefined): boolean => typeof href === 'string' && localRef(href) !== null;
 
 /** Vector-layer names from a PMTiles archive's own metadata. */
-async function pmtilesVectorLayers(url: string): Promise<{ names: string[] | null; raster: boolean; bbox?: [number, number, number, number] }> {
+export async function pmtilesVectorLayers(url: string): Promise<{ names: string[] | null; raster: boolean; bbox?: [number, number, number, number] }> {
   const archive = new PMTiles(url);
   const header = await archive.getHeader();
   const bbox: [number, number, number, number] | undefined =

@@ -7,6 +7,7 @@
 
 import { SOURCE_TYPES, type Layer, type Source, type SourceType } from '@cng-map-remix/map-doc';
 import { dialog, h, toast } from '../dom.ts';
+import { pmtilesVectorLayers } from '../sources.ts';
 
 const LABELS: Record<SourceType, string> = {
   pmtiles: 'PMTiles archive',
@@ -80,6 +81,49 @@ export async function probeWmts(href: string): Promise<WmtsCapability> {
 
 export interface AddLayerResult {
   layer: Layer;
+}
+
+/**
+ * Finish a pmtiles source with what the archive itself knows. The spec makes
+ * `data_type` REQUIRED on a pmtiles source, and a vector archive's
+ * `source_layers` are what let another client bind a style — or apply the
+ * default portrayal — without reading the archive, so both are written into
+ * the document at add time rather than discovered again by every reader.
+ *
+ * An explicit Vector/Raster choice in the dialog wins over the probe; the
+ * probe fills the field when the choice was left at Unknown. With no choice
+ * and no readable archive there is nothing valid to write, and the add is
+ * refused with the returned message.
+ */
+export function completedPmtilesSource(
+  source: Record<string, unknown>,
+  probe: { names: string[] | null; raster: boolean } | null,
+): { source?: Record<string, unknown>; error?: string } {
+  const chosen = source['data_type'] as string | undefined;
+  const dataType = chosen ?? (probe ? (probe.raster ? 'raster' : 'vector') : undefined);
+  if (!dataType) return { error: 'The archive could not be read. Pick Vector or Raster under “Data type”.' };
+  const out: Record<string, unknown> = { ...source, data_type: dataType };
+  if (dataType === 'vector' && probe?.names?.length) out['source_layers'] = probe.names;
+  return { source: out };
+}
+
+/** Probe the archive and complete the source; `null` means the add is refused. */
+async function finishPmtilesLayer(layer: Layer): Promise<Layer | null> {
+  const source = layer.source as unknown as Record<string, unknown>;
+  // An explicit Raster choice needs nothing from the archive.
+  if (source['data_type'] === 'raster') return layer;
+  let probe: { names: string[] | null; raster: boolean } | null = null;
+  try {
+    probe = await pmtilesVectorLayers(source['href'] as string);
+  } catch {
+    probe = null;
+  }
+  const completed = completedPmtilesSource(source, probe);
+  if (!completed.source) {
+    toast(completed.error as string, 'error', 9000);
+    return null;
+  }
+  return { ...layer, source: completed.source as unknown as Source };
 }
 
 const slug = (text: string): string => text.replace(/[^A-Za-z0-9_-]+/g, '-').replace(/^-+|-+$/g, '').toLowerCase() || 'layer';
@@ -275,10 +319,23 @@ export function openAddLayerDialog(existingIds: Set<string>, onAdd: (layer: Laye
     h('label', { class: 'field' }, h('span', { text: 'Attribution' }), attribution),
     h('footer', { class: 'dialog-actions' },
       h('button', { class: 'button', text: 'Cancel', on: { click: () => handle.close() } }),
-      h('button', { class: 'button button-primary', text: 'Add layer', on: { click: () => {
+      h('button', { class: 'button button-primary', text: 'Add layer', on: { click: async (event) => {
         const layer = build();
         if (!layer) return;
-        onAdd(layer);
+        let finished: Layer | null = layer;
+        if (layer.source.type === 'pmtiles') {
+          const button = event.currentTarget as HTMLButtonElement;
+          button.disabled = true;
+          button.textContent = 'Reading archive…';
+          try {
+            finished = await finishPmtilesLayer(layer);
+          } finally {
+            button.disabled = false;
+            button.textContent = 'Add layer';
+          }
+        }
+        if (!finished) return;
+        onAdd(finished);
         handle.close();
       } } }),
     ),
