@@ -29,6 +29,7 @@ interface ExampleEntry {
 // placeholder URLs). Edit the documents there, not in demo/examples/.
 const examples: ExampleEntry[] = [
   { group: 'Samples (real data)', label: 'simple.map.json (All The Places cafes)', path: './examples/simple.map.json' },
+  { group: 'Samples (real data)', label: 'Hurricane Melissa (groups, COG, alternates)', path: './examples/hurricane-melissa.map.json' },
   { group: 'Samples (real data)', label: 'maplibre-extension.map.json (maplibre: fields ignored)', path: './examples/maplibre-extension.map.json' },
   { group: 'Samples (real data)', label: 'Store locators (PMTiles + hosted style + provenance)', path: './examples/store-locators.map.json' },
   { group: 'Samples (real data)', label: 'US counties (FlatGeobuf, inline style)', path: './examples/us-counties.map.json' },
