@@ -4,7 +4,7 @@
 // document packed into a link) has no base: such documents MUST use absolute
 // references, and editors MUST absolutize when exporting or sharing them."
 
-import { absolutizeMap, localWarning, MAP_SUFFIX, normalizeMapDocument, withoutDataThumbnail, withoutLocalLayers, type MapDocument } from '@cng-map-remix/map-doc';
+import { absolutizeMap, declareExtensions, localWarning, MAP_SUFFIX, normalizeMapDocument, withoutDataThumbnail, withoutLocalLayers, type MapDocument } from '@cng-map-remix/map-doc';
 
 export interface ShareResult {
   url: string;
@@ -24,7 +24,10 @@ export function exportable(doc: MapDocument, retrievedFrom?: string): { doc: Map
   const absolute = normalizeMapDocument(absolutizeMap(doc, retrievedFrom));
   const all = [...(absolute.basemap ? [absolute.basemap] : []), ...(absolute.layers ?? [])];
   const warning = localWarning(all);
-  return { doc: withoutDataThumbnail(withoutLocalLayers(absolute)), ...(warning ? { warning } : {}) };
+  // Exporter conformance: "list the official extensions it used in
+  // `extensions`" — detected from the fields, other entries preserved.
+  const out = declareExtensions(withoutDataThumbnail(withoutLocalLayers(absolute)));
+  return { doc: out, ...(warning ? { warning } : {}) };
 }
 
 function saveBlob(blob: Blob, filename: string): void {

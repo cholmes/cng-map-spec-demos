@@ -29,7 +29,13 @@ export const SAMPLES: MapDocument[] = [
       "h3"
     ],
     "extensions": [
-      "https://cholmes.github.io/cng-map-spec/extensions/annotations/schema.json"
+      "https://cholmes.github.io/cng-map-spec/extensions/annotations/schema.json",
+      "https://cholmes.github.io/cng-map-spec/extensions/styles/schema.json",
+      "https://cholmes.github.io/cng-map-spec/extensions/legends/schema.json",
+      "https://cholmes.github.io/cng-map-spec/extensions/popups/schema.json",
+      "https://cholmes.github.io/cng-map-spec/extensions/groups/schema.json",
+      "https://cholmes.github.io/cng-map-spec/extensions/provenance/schema.json",
+      "https://cholmes.github.io/cng-map-spec/extensions/alternates/schema.json"
     ],
     "view": {
       "bbox": [
@@ -921,6 +927,12 @@ export const SAMPLES: MapDocument[] = [
         "type": "application/geo+json",
         "title": "Earth Search STAC item for this scene"
       }
+    ],
+    "extensions": [
+      "https://cholmes.github.io/cng-map-spec/extensions/legends/schema.json",
+      "https://cholmes.github.io/cng-map-spec/extensions/groups/schema.json",
+      "https://cholmes.github.io/cng-map-spec/extensions/projections/schema.json",
+      "https://cholmes.github.io/cng-map-spec/extensions/provenance/schema.json"
     ]
   },
   {
@@ -1170,6 +1182,13 @@ export const SAMPLES: MapDocument[] = [
         "type": "application/json",
         "title": "US Census county demographics (Portolan mirror)"
       }
+    ],
+    "extensions": [
+      "https://cholmes.github.io/cng-map-spec/extensions/styles/schema.json",
+      "https://cholmes.github.io/cng-map-spec/extensions/legends/schema.json",
+      "https://cholmes.github.io/cng-map-spec/extensions/popups/schema.json",
+      "https://cholmes.github.io/cng-map-spec/extensions/provenance/schema.json",
+      "https://cholmes.github.io/cng-map-spec/extensions/alternates/schema.json"
     ]
   },
   {
@@ -1189,7 +1208,12 @@ export const SAMPLES: MapDocument[] = [
       "filters"
     ],
     "extensions": [
-      "https://cholmes.github.io/cng-map-spec/extensions/filters/schema.json"
+      "https://cholmes.github.io/cng-map-spec/extensions/filters/schema.json",
+      "https://cholmes.github.io/cng-map-spec/extensions/styles/schema.json",
+      "https://cholmes.github.io/cng-map-spec/extensions/legends/schema.json",
+      "https://cholmes.github.io/cng-map-spec/extensions/popups/schema.json",
+      "https://cholmes.github.io/cng-map-spec/extensions/provenance/schema.json",
+      "https://cholmes.github.io/cng-map-spec/extensions/alternates/schema.json"
     ],
     "view": {
       "center": [
@@ -1775,6 +1799,11 @@ export const SAMPLES: MapDocument[] = [
         "type": "text/html",
         "title": "USGS GeoJSON feed documentation"
       }
+    ],
+    "extensions": [
+      "https://cholmes.github.io/cng-map-spec/extensions/styles/schema.json",
+      "https://cholmes.github.io/cng-map-spec/extensions/legends/schema.json",
+      "https://cholmes.github.io/cng-map-spec/extensions/popups/schema.json"
     ]
   },
   {
@@ -1935,6 +1964,11 @@ export const SAMPLES: MapDocument[] = [
         "type": "text/html",
         "title": "VIDA combined building footprints on Source Cooperative"
       }
+    ],
+    "extensions": [
+      "https://cholmes.github.io/cng-map-spec/extensions/styles/schema.json",
+      "https://cholmes.github.io/cng-map-spec/extensions/legends/schema.json",
+      "https://cholmes.github.io/cng-map-spec/extensions/popups/schema.json"
     ]
   },
   {
@@ -2120,7 +2154,15 @@ export const SAMPLES: MapDocument[] = [
           }
         }
       ]
-    }
+    },
+    "extensions": [
+      "https://cholmes.github.io/cng-map-spec/extensions/styles/schema.json",
+      "https://cholmes.github.io/cng-map-spec/extensions/legends/schema.json",
+      "https://cholmes.github.io/cng-map-spec/extensions/popups/schema.json",
+      "https://cholmes.github.io/cng-map-spec/extensions/groups/schema.json",
+      "https://cholmes.github.io/cng-map-spec/extensions/alternates/schema.json",
+      "https://cholmes.github.io/cng-map-spec/extensions/ogc-services/schema.json"
+    ]
   },
   {
     "map_version": "0.1.0",
@@ -2285,6 +2327,12 @@ export const SAMPLES: MapDocument[] = [
         "type": "application/json",
         "title": "ESA WorldCover 2021 v200 (Portolan mirror)"
       }
+    ],
+    "extensions": [
+      "https://cholmes.github.io/cng-map-spec/extensions/legends/schema.json",
+      "https://cholmes.github.io/cng-map-spec/extensions/provenance/schema.json",
+      "https://cholmes.github.io/cng-map-spec/extensions/alternates/schema.json",
+      "https://cholmes.github.io/cng-map-spec/extensions/controls/schema.json"
     ]
   },
   {
@@ -2423,6 +2471,13 @@ export const SAMPLES: MapDocument[] = [
         "type": "application/json",
         "title": "AGEA orthophotos"
       }
+    ],
+    "extensions": [
+      "https://cholmes.github.io/cng-map-spec/extensions/styles/schema.json",
+      "https://cholmes.github.io/cng-map-spec/extensions/legends/schema.json",
+      "https://cholmes.github.io/cng-map-spec/extensions/popups/schema.json",
+      "https://cholmes.github.io/cng-map-spec/extensions/groups/schema.json",
+      "https://cholmes.github.io/cng-map-spec/extensions/provenance/schema.json"
     ]
   },
   {
@@ -2494,6 +2549,10 @@ export const SAMPLES: MapDocument[] = [
         "type": "text/html",
         "title": "Sentinel-2 Cloud-Optimized GeoTIFFs"
       }
+    ],
+    "extensions": [
+      "https://cholmes.github.io/cng-map-spec/extensions/legends/schema.json",
+      "https://cholmes.github.io/cng-map-spec/extensions/provenance/schema.json"
     ]
   },
   {
@@ -2620,6 +2679,12 @@ export const SAMPLES: MapDocument[] = [
         "type": "application/json",
         "title": "All The Places: brand locations"
       }
+    ],
+    "extensions": [
+      "https://cholmes.github.io/cng-map-spec/extensions/styles/schema.json",
+      "https://cholmes.github.io/cng-map-spec/extensions/legends/schema.json",
+      "https://cholmes.github.io/cng-map-spec/extensions/popups/schema.json",
+      "https://cholmes.github.io/cng-map-spec/extensions/provenance/schema.json"
     ]
   },
   {
@@ -2720,6 +2785,11 @@ export const SAMPLES: MapDocument[] = [
           ]
         }
       }
+    ],
+    "extensions": [
+      "https://cholmes.github.io/cng-map-spec/extensions/styles/schema.json",
+      "https://cholmes.github.io/cng-map-spec/extensions/legends/schema.json",
+      "https://cholmes.github.io/cng-map-spec/extensions/popups/schema.json"
     ]
   }
 ] as unknown as MapDocument[];

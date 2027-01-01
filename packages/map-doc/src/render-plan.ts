@@ -10,6 +10,7 @@ import { styleApplies } from './validate.ts';
 import { effectiveBBox, flatten } from './document.ts';
 import { extentZoomRange } from './normalize.ts';
 import { groupParentCycles } from './groups.ts';
+import { unknownExtensions } from './extensions.ts';
 import type { Group, Layer, MapDocument, Slot, View } from './types.ts';
 import { overlays } from './validate.ts';
 
@@ -118,6 +119,13 @@ export function buildRenderPlan(doc: MapDocument): RenderPlan {
   // an ignored `projection`, an unsupported document-level field. Clients
   // SHOULD report these at map level with the same vocabulary." `warnings` is
   // that list for this client; every entry below is an `approximated`.
+
+  // A declared extension this client does not recognize: the fields are
+  // carried, never drawn, so the reader may be seeing less than the document
+  // asks for, and is told which identifier by name.
+  for (const uri of unknownExtensions(doc)) {
+    warnings.push(`Approximated: this document declares ${uri}, which this client does not implement; its fields are ignored.`);
+  }
 
   // A MapLibre map draws WebMercatorQuad and nothing else here, and "a
   // display-only client … MUST report `approximated` at map level naming the
