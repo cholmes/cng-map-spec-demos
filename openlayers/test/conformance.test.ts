@@ -163,6 +163,58 @@ test('a TileJSON advertising vector_layers beats a declared data_type of raster,
   }
 });
 
+test('raster TileJSON is built from the one fetched document — ready immediately, no second fetch to fail', async () => {
+  const { default: XYZ } = await import('ol/source/XYZ.js');
+  const { default: TileLayer } = await import('ol/layer/Tile.js');
+  const originalFetch = globalThis.fetch;
+  let fetches = 0;
+  globalThis.fetch = (async () => {
+    fetches++;
+    return {
+      ok: true,
+      json: async () => ({
+        tiles: ['https://e.com/raster/{z}/{x}/{y}.png'],
+        minzoom: 7,
+        maxzoom: 18,
+        bounds: [6.6, 35.4, 18.8, 47.2],
+      }),
+    };
+  }) as unknown as typeof fetch;
+  try {
+    const built = await buildTilejsonSource(
+      { type: 'tilejson', href: 'https://e.com/t.json', data_type: 'raster' },
+      { projection: 'EPSG:3857' },
+    );
+    assert.equal(fetches, 1, 'exactly one fetch of the TileJSON: ol/source/TileJSON would have made a second');
+    assert.ok(built.layer instanceof TileLayer);
+    const source = (built.layer as InstanceType<typeof TileLayer>).getSource();
+    assert.ok(source instanceof XYZ, 'an XYZ built from the parsed document, not a refetching TileJSON source');
+    assert.equal(source.getState(), 'ready', 'ready at construction: nothing left to race or rate-limit');
+    assert.deepEqual((source as InstanceType<typeof XYZ>).getUrls(), ['https://e.com/raster/{z}/{x}/{y}.png']);
+    assert.equal(source.getTileGrid()!.getMinZoom(), 7);
+    assert.equal(source.getTileGrid()!.getMaxZoom(), 18);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test('raster TileJSON with scheme tms flips the y template for OL', async () => {
+  const { default: TileLayer } = await import('ol/layer/Tile.js');
+  const { default: XYZ } = await import('ol/source/XYZ.js');
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = (async () => ({
+    ok: true,
+    json: async () => ({ tiles: ['https://e.com/tms/{z}/{x}/{y}.png'], scheme: 'tms' }),
+  })) as unknown as typeof fetch;
+  try {
+    const built = await buildTilejsonSource({ type: 'tilejson', href: 'https://e.com/t.json' }, { projection: 'EPSG:3857' });
+    const source = (built.layer as InstanceType<typeof TileLayer>).getSource() as InstanceType<typeof XYZ>;
+    assert.deepEqual(source.getUrls(), ['https://e.com/tms/{z}/{x}/{-y}.png']);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
 // --- 6. the template brace carve-out ---
 
 test('resolveHref restores percent-encoded template braces, in either case', () => {

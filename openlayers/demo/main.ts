@@ -28,7 +28,6 @@ interface ExampleEntry {
 // link-checked), the teaching group is its examples/ directory (deliberate
 // placeholder URLs). Edit the documents there, not in demo/examples/.
 const examples: ExampleEntry[] = [
-  { group: 'Samples (real data)', label: 'Jamaica, on paper (built in GeoLibre, remixed)', path: 'https://cholmes.github.io/cng-map-spec-demos/paper-final.map.json' },
   { group: 'Samples (real data)', label: 'simple.map.json (All The Places cafes)', path: './examples/simple.map.json' },
   { group: 'Samples (real data)', label: 'Hurricane Melissa (groups, COG, alternates)', path: './examples/hurricane-melissa.map.json' },
   { group: 'Samples (real data)', label: 'maplibre-extension.map.json (maplibre: fields ignored)', path: './examples/maplibre-extension.map.json' },
@@ -49,6 +48,7 @@ const map = new Map({
   target: 'map',
   view: new View({ center: [0, 0], zoom: 2 }),
 });
+(globalThis as Record<string, unknown>).__cngMap = map; // debug handle
 
 wirePopups(map);
 map.on('moveend', renderLegend); // zoom/pan can change minzoom/maxzoom-driven visibility
