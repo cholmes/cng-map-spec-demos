@@ -20,9 +20,9 @@
   <script type="module">
 let bindings, wasm;
 try {
-  window.rustgisWorkerBundle = ['./rustgis-web-16baf3e5947f9d78.js', './rustgis-web-a964631070714d5d_bg.wasm'].map(path => new URL(path, document.baseURI).href);
-  bindings = await import('./rustgis-web-16baf3e5947f9d78.js');
-  wasm = await bindings.default({ module_or_path: './rustgis-web-a964631070714d5d_bg.wasm' });
+  window.rustgisWorkerBundle = ['./rustgis-web-c7bbe78f0489e4ac.js', './rustgis-web-de0ad84a5d5bbb87_bg.wasm'].map(path => new URL(path, document.baseURI).href);
+  bindings = await import('./rustgis-web-c7bbe78f0489e4ac.js');
+  wasm = await bindings.default({ module_or_path: './rustgis-web-de0ad84a5d5bbb87_bg.wasm' });
 } catch (error) {
   console.error("RustGIS couldn't load:", error);
   const loading = document.getElementById("rustgis_loading");
@@ -68,7 +68,7 @@ if (wasm !== undefined) {
     #rustgis_update button { font: inherit; padding: 4px 12px; border: 0; border-radius: 6px; background: #e4783d; color: #fff; cursor: pointer; }
     #rustgis_update button.dismiss { background: transparent; color: #aab2bf; padding: 4px 6px; }
   </style>
-<link rel="modulepreload" href="./rustgis-web-16baf3e5947f9d78.js" crossorigin="anonymous" integrity="sha384-xk+Rp6uz4fT62OAyCKGgladdKamYOx8XB0BhZU2YTrcr4y+SxFLrvIKEIBZuG+gq"><link rel="modulepreload" href="./snippets/rustgis-web-9e32b19ca62ea588/src/worker.js" crossorigin="anonymous" integrity="sha384-nmlpejccyGzEEsikfRPQuaYGyEMuxAw61OIaJClB+YBrONpShHf8QwqkgeFXaJsI"><link rel="modulepreload" href="./snippets/rustgis-web-9e32b19ca62ea588/inline0.js" crossorigin="anonymous" integrity="sha384-EosA/tUYu7sS8xI35EfiHD5eggpvpU1KO/8CQiFN/PUCYxJwrAB6zkXbUppuoInu"><link rel="preload" href="./rustgis-web-a964631070714d5d_bg.wasm" crossorigin="anonymous" integrity="sha384-FJPN8gIvepsqMHhruPyNNWnpdtSWlQxDHDS7Yo1HpDzeJJuYwYbNzjFCwWxPHcnT" as="fetch" type="application/wasm"></head>
+<link rel="modulepreload" href="./rustgis-web-c7bbe78f0489e4ac.js" crossorigin="anonymous" integrity="sha384-RdPfOLr2BKH5hyClmCelkEz5d2Q0NBkw3wxfa80NgcsIedXrVwZakkHvj/BYUowA"><link rel="modulepreload" href="./snippets/rustgis-web-9e32b19ca62ea588/src/worker.js" crossorigin="anonymous" integrity="sha384-nmlpejccyGzEEsikfRPQuaYGyEMuxAw61OIaJClB+YBrONpShHf8QwqkgeFXaJsI"><link rel="modulepreload" href="./snippets/rustgis-web-9e32b19ca62ea588/inline0.js" crossorigin="anonymous" integrity="sha384-EosA/tUYu7sS8xI35EfiHD5eggpvpU1KO/8CQiFN/PUCYxJwrAB6zkXbUppuoInu"><link rel="preload" href="./rustgis-web-de0ad84a5d5bbb87_bg.wasm" crossorigin="anonymous" integrity="sha384-l8Jd8tPBX8J6lf2OM3El8dbNuQKpDDMrEf2euZDrnqAM9dNHBUlBeh4bCAadTjxd" as="fetch" type="application/wasm"></head>
 <body>
   <canvas id="rustgis_canvas"></canvas>
   <div id="rustgis_loading"><img src="https://assets.rustgis.app/images/logo.svg" alt=""><div>Loading RustGIS&hellip;</div></div>
