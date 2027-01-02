@@ -351,5 +351,15 @@ function escapeHtml(s: string): string {
   return s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
 }
 
-selectEl.value = examples[0].path;
-loadExample(examples[0].path);
+const urlDoc = new URLSearchParams(location.search).get('map');
+if (urlDoc) {
+  const option = document.createElement('option');
+  option.value = urlDoc;
+  option.textContent = `(from URL) ${urlDoc}`;
+  selectEl.appendChild(option);
+  selectEl.value = urlDoc;
+  loadExample(urlDoc);
+} else {
+  selectEl.value = examples[0].path;
+  loadExample(examples[0].path);
+}

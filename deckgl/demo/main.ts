@@ -575,5 +575,15 @@ exportBtn.onclick = () => {
 };
 
 map.once('load', () => {
+  const urlDoc = new URLSearchParams(location.search).get('map');
+  if (urlDoc) {
+    const entry: DemoEntry = { id: 'from-url', group: 'Imported', label: `(from URL) ${urlDoc}`, url: urlDoc };
+    DOCS.push(entry);
+    const option = document.createElement('option');
+    option.value = entry.id;
+    option.textContent = entry.label;
+    docSelect.append(option);
+    docSelect.value = entry.id;
+  }
   void load();
 });

@@ -360,7 +360,13 @@
         if (event.key === 'Enter') show(event.target.value.trim());
     });
 
-    show(documents[picker.value], location.href);
+    const urlDoc = new URLSearchParams(location.search).get('map');
+    if (urlDoc) {
+        document.getElementById('document-url').value = urlDoc;
+        show(urlDoc);
+    } else {
+        show(documents[picker.value], location.href);
+    }
 </script>
 </body>
 </html>

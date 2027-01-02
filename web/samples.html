@@ -14,7 +14,6 @@
         padding: 0 1.25rem;
       }
       h1 { font-size: 1.6rem; margin-bottom: 0.25rem; }
-      h2 { font-size: 1.15rem; margin-top: 2.25rem; }
       p.intro { color: #4a5568; margin-top: 0; }
       a { color: #2b6cb0; }
       .sample { margin: 1.1rem 0; padding-bottom: 1.1rem; border-bottom: 1px solid #edf2f7; }
@@ -29,141 +28,136 @@
         border: 1px solid #cbd5e0; border-radius: 6px; background: #fff; cursor: pointer;
       }
       .urlrow button:hover { background: #ebf4ff; }
+      .openrow { margin-top: 0.45rem; font-size: 0.9rem; color: #4a5568; }
+      .openrow a { margin-right: 0.35rem; }
     </style>
   </head>
   <body>
     <h1>Sample maps</h1>
     <p class="intro">
-      Copy a document URL and paste it into any of the
-      <a href="./">demo clients</a>: remix and GeoLibre take it in their open/add dialogs,
-      MapLibre and RustGIS have a URL box, deck.gl and OpenLayers list these in their pickers.
+      Copy a document URL to paste anywhere, or open it straight in one of the
+      <a href="./">demo clients</a>. In QGIS, install the plugin from the
+      <a href="./">demos page</a> and paste the URL into its open dialog.
     </p>
-    <h2>Spec samples</h2>
       <div class="sample">
         <div class="head"><strong>2.5 billion buildings, two mappers</strong></div>
         <p>Google&#x27;s Open Buildings and Microsoft&#x27;s Building Footprints, merged by VIDA into one 208 GB PMTiles archive and read here by range request.</p>
         <div class="urlrow"><code>https://cholmes.github.io/cng-map-spec/samples/buildings-two-mappers.map.json</code><button data-url="https://cholmes.github.io/cng-map-spec/samples/buildings-two-mappers.map.json">Copy</button></div>
+        <div class="openrow">Open in: <a href="https://cholmes.github.io/cng-map-spec-demos/geolibre/?plugin=cng-map&amp;data=https%3A%2F%2Fcholmes.github.io%2Fcng-map-spec%2Fsamples%2Fbuildings-two-mappers.map.json&amp;dataType=cng-map">GeoLibre</a> <a href="https://cholmes.github.io/cng-map-spec-demos/remix/?map=https%3A%2F%2Fcholmes.github.io%2Fcng-map-spec%2Fsamples%2Fbuildings-two-mappers.map.json">remix</a> <a href="https://cholmes.github.io/cng-map-spec-demos/maplibre/?map=https%3A%2F%2Fcholmes.github.io%2Fcng-map-spec%2Fsamples%2Fbuildings-two-mappers.map.json">MapLibre</a> <a href="https://cholmes.github.io/cng-map-spec-demos/deckgl/?map=https%3A%2F%2Fcholmes.github.io%2Fcng-map-spec%2Fsamples%2Fbuildings-two-mappers.map.json">deck.gl</a> <a href="https://cholmes.github.io/cng-map-spec-demos/openlayers/?map=https%3A%2F%2Fcholmes.github.io%2Fcng-map-spec%2Fsamples%2Fbuildings-two-mappers.map.json">OpenLayers</a> <a href="https://cholmes.github.io/cng-map-spec-demos/rustgis/?project=https%3A%2F%2Fcholmes.github.io%2Fcng-map-spec%2Fsamples%2Fbuildings-two-mappers.map.json">RustGIS</a></div>
       </div>
       <div class="sample">
         <div class="head"><strong>COG, rendered client-side with rescale</strong></div>
         <p>A Cloud-Optimized GeoTIFF decoded and rendered directly in the browser, no tiling service in between, reprojected from UTM 21N on the fly.</p>
         <div class="urlrow"><code>https://cholmes.github.io/cng-map-spec/samples/cog-rescale.map.json</code><button data-url="https://cholmes.github.io/cng-map-spec/samples/cog-rescale.map.json">Copy</button></div>
+        <div class="openrow">Open in: <a href="https://cholmes.github.io/cng-map-spec-demos/geolibre/?plugin=cng-map&amp;data=https%3A%2F%2Fcholmes.github.io%2Fcng-map-spec%2Fsamples%2Fcog-rescale.map.json&amp;dataType=cng-map">GeoLibre</a> <a href="https://cholmes.github.io/cng-map-spec-demos/remix/?map=https%3A%2F%2Fcholmes.github.io%2Fcng-map-spec%2Fsamples%2Fcog-rescale.map.json">remix</a> <a href="https://cholmes.github.io/cng-map-spec-demos/maplibre/?map=https%3A%2F%2Fcholmes.github.io%2Fcng-map-spec%2Fsamples%2Fcog-rescale.map.json">MapLibre</a> <a href="https://cholmes.github.io/cng-map-spec-demos/deckgl/?map=https%3A%2F%2Fcholmes.github.io%2Fcng-map-spec%2Fsamples%2Fcog-rescale.map.json">deck.gl</a> <a href="https://cholmes.github.io/cng-map-spec-demos/openlayers/?map=https%3A%2F%2Fcholmes.github.io%2Fcng-map-spec%2Fsamples%2Fcog-rescale.map.json">OpenLayers</a> <a href="https://cholmes.github.io/cng-map-spec-demos/rustgis/?project=https%3A%2F%2Fcholmes.github.io%2Fcng-map-spec%2Fsamples%2Fcog-rescale.map.json">RustGIS</a></div>
       </div>
       <div class="sample">
         <div class="head"><strong>A month of earthquakes, live</strong></div>
         <p>Every M2.5+ earthquake of the last 30 days, straight from the USGS real-time GeoJSON feed — the document never changes, the map does.</p>
         <div class="urlrow"><code>https://cholmes.github.io/cng-map-spec/samples/earthquakes-live.map.json</code><button data-url="https://cholmes.github.io/cng-map-spec/samples/earthquakes-live.map.json">Copy</button></div>
+        <div class="openrow">Open in: <a href="https://cholmes.github.io/cng-map-spec-demos/geolibre/?plugin=cng-map&amp;data=https%3A%2F%2Fcholmes.github.io%2Fcng-map-spec%2Fsamples%2Fearthquakes-live.map.json&amp;dataType=cng-map">GeoLibre</a> <a href="https://cholmes.github.io/cng-map-spec-demos/remix/?map=https%3A%2F%2Fcholmes.github.io%2Fcng-map-spec%2Fsamples%2Fearthquakes-live.map.json">remix</a> <a href="https://cholmes.github.io/cng-map-spec-demos/maplibre/?map=https%3A%2F%2Fcholmes.github.io%2Fcng-map-spec%2Fsamples%2Fearthquakes-live.map.json">MapLibre</a> <a href="https://cholmes.github.io/cng-map-spec-demos/deckgl/?map=https%3A%2F%2Fcholmes.github.io%2Fcng-map-spec%2Fsamples%2Fearthquakes-live.map.json">deck.gl</a> <a href="https://cholmes.github.io/cng-map-spec-demos/openlayers/?map=https%3A%2F%2Fcholmes.github.io%2Fcng-map-spec%2Fsamples%2Fearthquakes-live.map.json">OpenLayers</a> <a href="https://cholmes.github.io/cng-map-spec-demos/rustgis/?project=https%3A%2F%2Fcholmes.github.io%2Fcng-map-spec%2Fsamples%2Fearthquakes-live.map.json">RustGIS</a></div>
       </div>
       <div class="sample">
         <div class="head"><strong>Yesterday&#x27;s Earth</strong></div>
         <p>The whole planet as the VIIRS sensors saw it on their most recent pass, over NASA&#x27;s Blue Marble.</p>
         <div class="urlrow"><code>https://cholmes.github.io/cng-map-spec/samples/gibs-daily-earth.map.json</code><button data-url="https://cholmes.github.io/cng-map-spec/samples/gibs-daily-earth.map.json">Copy</button></div>
+        <div class="openrow">Open in: <a href="https://cholmes.github.io/cng-map-spec-demos/geolibre/?plugin=cng-map&amp;data=https%3A%2F%2Fcholmes.github.io%2Fcng-map-spec%2Fsamples%2Fgibs-daily-earth.map.json&amp;dataType=cng-map">GeoLibre</a> <a href="https://cholmes.github.io/cng-map-spec-demos/remix/?map=https%3A%2F%2Fcholmes.github.io%2Fcng-map-spec%2Fsamples%2Fgibs-daily-earth.map.json">remix</a> <a href="https://cholmes.github.io/cng-map-spec-demos/maplibre/?map=https%3A%2F%2Fcholmes.github.io%2Fcng-map-spec%2Fsamples%2Fgibs-daily-earth.map.json">MapLibre</a> <a href="https://cholmes.github.io/cng-map-spec-demos/deckgl/?map=https%3A%2F%2Fcholmes.github.io%2Fcng-map-spec%2Fsamples%2Fgibs-daily-earth.map.json">deck.gl</a> <a href="https://cholmes.github.io/cng-map-spec-demos/openlayers/?map=https%3A%2F%2Fcholmes.github.io%2Fcng-map-spec%2Fsamples%2Fgibs-daily-earth.map.json">OpenLayers</a> <a href="https://cholmes.github.io/cng-map-spec-demos/rustgis/?project=https%3A%2F%2Fcholmes.github.io%2Fcng-map-spec%2Fsamples%2Fgibs-daily-earth.map.json">RustGIS</a></div>
       </div>
       <div class="sample">
         <div class="head"><strong>Hurricane Melissa over Jamaica</strong></div>
         <p>October 2025: Melissa crossed western Jamaica as a category 5 storm.</p>
         <div class="urlrow"><code>https://cholmes.github.io/cng-map-spec/samples/hurricane-melissa.map.json</code><button data-url="https://cholmes.github.io/cng-map-spec/samples/hurricane-melissa.map.json">Copy</button></div>
+        <div class="openrow">Open in: <a href="https://cholmes.github.io/cng-map-spec-demos/geolibre/?plugin=cng-map&amp;data=https%3A%2F%2Fcholmes.github.io%2Fcng-map-spec%2Fsamples%2Fhurricane-melissa.map.json&amp;dataType=cng-map">GeoLibre</a> <a href="https://cholmes.github.io/cng-map-spec-demos/remix/?map=https%3A%2F%2Fcholmes.github.io%2Fcng-map-spec%2Fsamples%2Fhurricane-melissa.map.json">remix</a> <a href="https://cholmes.github.io/cng-map-spec-demos/maplibre/?map=https%3A%2F%2Fcholmes.github.io%2Fcng-map-spec%2Fsamples%2Fhurricane-melissa.map.json">MapLibre</a> <a href="https://cholmes.github.io/cng-map-spec-demos/deckgl/?map=https%3A%2F%2Fcholmes.github.io%2Fcng-map-spec%2Fsamples%2Fhurricane-melissa.map.json">deck.gl</a> <a href="https://cholmes.github.io/cng-map-spec-demos/openlayers/?map=https%3A%2F%2Fcholmes.github.io%2Fcng-map-spec%2Fsamples%2Fhurricane-melissa.map.json">OpenLayers</a> <a href="https://cholmes.github.io/cng-map-spec-demos/rustgis/?project=https%3A%2F%2Fcholmes.github.io%2Fcng-map-spec%2Fsamples%2Fhurricane-melissa.map.json">RustGIS</a></div>
       </div>
       <div class="sample">
         <div class="head"><strong>Italy from the air, two ways</strong></div>
         <p>An exclusive group: the AGEA orthophoto mosaic against OpenStreetMap raster tiles.</p>
         <div class="urlrow"><code>https://cholmes.github.io/cng-map-spec/samples/italy-orthophotos.map.json</code><button data-url="https://cholmes.github.io/cng-map-spec/samples/italy-orthophotos.map.json">Copy</button></div>
+        <div class="openrow">Open in: <a href="https://cholmes.github.io/cng-map-spec-demos/geolibre/?plugin=cng-map&amp;data=https%3A%2F%2Fcholmes.github.io%2Fcng-map-spec%2Fsamples%2Fitaly-orthophotos.map.json&amp;dataType=cng-map">GeoLibre</a> <a href="https://cholmes.github.io/cng-map-spec-demos/remix/?map=https%3A%2F%2Fcholmes.github.io%2Fcng-map-spec%2Fsamples%2Fitaly-orthophotos.map.json">remix</a> <a href="https://cholmes.github.io/cng-map-spec-demos/maplibre/?map=https%3A%2F%2Fcholmes.github.io%2Fcng-map-spec%2Fsamples%2Fitaly-orthophotos.map.json">MapLibre</a> <a href="https://cholmes.github.io/cng-map-spec-demos/deckgl/?map=https%3A%2F%2Fcholmes.github.io%2Fcng-map-spec%2Fsamples%2Fitaly-orthophotos.map.json">deck.gl</a> <a href="https://cholmes.github.io/cng-map-spec-demos/openlayers/?map=https%3A%2F%2Fcholmes.github.io%2Fcng-map-spec%2Fsamples%2Fitaly-orthophotos.map.json">OpenLayers</a> <a href="https://cholmes.github.io/cng-map-spec-demos/rustgis/?project=https%3A%2F%2Fcholmes.github.io%2Fcng-map-spec%2Fsamples%2Fitaly-orthophotos.map.json">RustGIS</a></div>
       </div>
       <div class="sample">
         <div class="head"><strong>The Alps, on a globe</strong></div>
         <p>Uses the MapLibre vendor extension for terrain, sky and the globe projection.</p>
         <div class="urlrow"><code>https://cholmes.github.io/cng-map-spec/samples/maplibre-extension.map.json</code><button data-url="https://cholmes.github.io/cng-map-spec/samples/maplibre-extension.map.json">Copy</button></div>
+        <div class="openrow">Open in: <a href="https://cholmes.github.io/cng-map-spec-demos/geolibre/?plugin=cng-map&amp;data=https%3A%2F%2Fcholmes.github.io%2Fcng-map-spec%2Fsamples%2Fmaplibre-extension.map.json&amp;dataType=cng-map">GeoLibre</a> <a href="https://cholmes.github.io/cng-map-spec-demos/remix/?map=https%3A%2F%2Fcholmes.github.io%2Fcng-map-spec%2Fsamples%2Fmaplibre-extension.map.json">remix</a> <a href="https://cholmes.github.io/cng-map-spec-demos/maplibre/?map=https%3A%2F%2Fcholmes.github.io%2Fcng-map-spec%2Fsamples%2Fmaplibre-extension.map.json">MapLibre</a> <a href="https://cholmes.github.io/cng-map-spec-demos/deckgl/?map=https%3A%2F%2Fcholmes.github.io%2Fcng-map-spec%2Fsamples%2Fmaplibre-extension.map.json">deck.gl</a> <a href="https://cholmes.github.io/cng-map-spec-demos/openlayers/?map=https%3A%2F%2Fcholmes.github.io%2Fcng-map-spec%2Fsamples%2Fmaplibre-extension.map.json">OpenLayers</a> <a href="https://cholmes.github.io/cng-map-spec-demos/rustgis/?project=https%3A%2F%2Fcholmes.github.io%2Fcng-map-spec%2Fsamples%2Fmaplibre-extension.map.json">RustGIS</a></div>
       </div>
       <div class="sample">
         <div class="head"><strong>The Namib Sand Sea, three ways</strong></div>
         <p>One cloud-free Sentinel-2 scene over the Namib Sand Sea and the Sossusvlei pan, read straight from object storage by range request.</p>
         <div class="urlrow"><code>https://cholmes.github.io/cng-map-spec/samples/namib-sand-sea.map.json</code><button data-url="https://cholmes.github.io/cng-map-spec/samples/namib-sand-sea.map.json">Copy</button></div>
+        <div class="openrow">Open in: <a href="https://cholmes.github.io/cng-map-spec-demos/geolibre/?plugin=cng-map&amp;data=https%3A%2F%2Fcholmes.github.io%2Fcng-map-spec%2Fsamples%2Fnamib-sand-sea.map.json&amp;dataType=cng-map">GeoLibre</a> <a href="https://cholmes.github.io/cng-map-spec-demos/remix/?map=https%3A%2F%2Fcholmes.github.io%2Fcng-map-spec%2Fsamples%2Fnamib-sand-sea.map.json">remix</a> <a href="https://cholmes.github.io/cng-map-spec-demos/maplibre/?map=https%3A%2F%2Fcholmes.github.io%2Fcng-map-spec%2Fsamples%2Fnamib-sand-sea.map.json">MapLibre</a> <a href="https://cholmes.github.io/cng-map-spec-demos/deckgl/?map=https%3A%2F%2Fcholmes.github.io%2Fcng-map-spec%2Fsamples%2Fnamib-sand-sea.map.json">deck.gl</a> <a href="https://cholmes.github.io/cng-map-spec-demos/openlayers/?map=https%3A%2F%2Fcholmes.github.io%2Fcng-map-spec%2Fsamples%2Fnamib-sand-sea.map.json">OpenLayers</a> <a href="https://cholmes.github.io/cng-map-spec-demos/rustgis/?project=https%3A%2F%2Fcholmes.github.io%2Fcng-map-spec%2Fsamples%2Fnamib-sand-sea.map.json">RustGIS</a></div>
       </div>
       <div class="sample">
         <div class="head"><strong>PMTiles vector archive, range-requested in the browser</strong></div>
         <p>A real PMTiles archive (288 MB) on Cloudflare R2: only the tiles the current view needs are ever fetched, as HTTP range requests against the single `.pmtiles`…</p>
         <div class="urlrow"><code>https://cholmes.github.io/cng-map-spec/samples/nz-buildings-pmtiles.map.json</code><button data-url="https://cholmes.github.io/cng-map-spec/samples/nz-buildings-pmtiles.map.json">Copy</button></div>
+        <div class="openrow">Open in: <a href="https://cholmes.github.io/cng-map-spec-demos/geolibre/?plugin=cng-map&amp;data=https%3A%2F%2Fcholmes.github.io%2Fcng-map-spec%2Fsamples%2Fnz-buildings-pmtiles.map.json&amp;dataType=cng-map">GeoLibre</a> <a href="https://cholmes.github.io/cng-map-spec-demos/remix/?map=https%3A%2F%2Fcholmes.github.io%2Fcng-map-spec%2Fsamples%2Fnz-buildings-pmtiles.map.json">remix</a> <a href="https://cholmes.github.io/cng-map-spec-demos/maplibre/?map=https%3A%2F%2Fcholmes.github.io%2Fcng-map-spec%2Fsamples%2Fnz-buildings-pmtiles.map.json">MapLibre</a> <a href="https://cholmes.github.io/cng-map-spec-demos/deckgl/?map=https%3A%2F%2Fcholmes.github.io%2Fcng-map-spec%2Fsamples%2Fnz-buildings-pmtiles.map.json">deck.gl</a> <a href="https://cholmes.github.io/cng-map-spec-demos/openlayers/?map=https%3A%2F%2Fcholmes.github.io%2Fcng-map-spec%2Fsamples%2Fnz-buildings-pmtiles.map.json">OpenLayers</a> <a href="https://cholmes.github.io/cng-map-spec-demos/rustgis/?project=https%3A%2F%2Fcholmes.github.io%2Fcng-map-spec%2Fsamples%2Fnz-buildings-pmtiles.map.json">RustGIS</a></div>
       </div>
       <div class="sample">
         <div class="head"><strong>OGC API - Tiles: OS Open Zoomstack</strong></div>
         <p>Exercises the `ogc-tiles` source type against a real OGC API - Tiles vector tileset (ldproxy&#x27;s public Zoomstack demo, Great Britain).</p>
         <div class="urlrow"><code>https://cholmes.github.io/cng-map-spec/samples/ogc-api-tiles.map.json</code><button data-url="https://cholmes.github.io/cng-map-spec/samples/ogc-api-tiles.map.json">Copy</button></div>
+        <div class="openrow">Open in: <a href="https://cholmes.github.io/cng-map-spec-demos/geolibre/?plugin=cng-map&amp;data=https%3A%2F%2Fcholmes.github.io%2Fcng-map-spec%2Fsamples%2Fogc-api-tiles.map.json&amp;dataType=cng-map">GeoLibre</a> <a href="https://cholmes.github.io/cng-map-spec-demos/remix/?map=https%3A%2F%2Fcholmes.github.io%2Fcng-map-spec%2Fsamples%2Fogc-api-tiles.map.json">remix</a> <a href="https://cholmes.github.io/cng-map-spec-demos/maplibre/?map=https%3A%2F%2Fcholmes.github.io%2Fcng-map-spec%2Fsamples%2Fogc-api-tiles.map.json">MapLibre</a> <a href="https://cholmes.github.io/cng-map-spec-demos/deckgl/?map=https%3A%2F%2Fcholmes.github.io%2Fcng-map-spec%2Fsamples%2Fogc-api-tiles.map.json">deck.gl</a> <a href="https://cholmes.github.io/cng-map-spec-demos/openlayers/?map=https%3A%2F%2Fcholmes.github.io%2Fcng-map-spec%2Fsamples%2Fogc-api-tiles.map.json">OpenLayers</a> <a href="https://cholmes.github.io/cng-map-spec-demos/rustgis/?project=https%3A%2F%2Fcholmes.github.io%2Fcng-map-spec%2Fsamples%2Fogc-api-tiles.map.json">RustGIS</a></div>
       </div>
       <div class="sample">
         <div class="head"><strong>Living on the Ring of Fire</strong></div>
         <p>A century of M5+ earthquakes from the USGS ComCat catalog over the GEM global active-fault traces: the quakes land where the faults are, and the subduction mar…</p>
         <div class="urlrow"><code>https://cholmes.github.io/cng-map-spec/samples/ring-of-fire.map.json</code><button data-url="https://cholmes.github.io/cng-map-spec/samples/ring-of-fire.map.json">Copy</button></div>
+        <div class="openrow">Open in: <a href="https://cholmes.github.io/cng-map-spec-demos/geolibre/?plugin=cng-map&amp;data=https%3A%2F%2Fcholmes.github.io%2Fcng-map-spec%2Fsamples%2Fring-of-fire.map.json&amp;dataType=cng-map">GeoLibre</a> <a href="https://cholmes.github.io/cng-map-spec-demos/remix/?map=https%3A%2F%2Fcholmes.github.io%2Fcng-map-spec%2Fsamples%2Fring-of-fire.map.json">remix</a> <a href="https://cholmes.github.io/cng-map-spec-demos/maplibre/?map=https%3A%2F%2Fcholmes.github.io%2Fcng-map-spec%2Fsamples%2Fring-of-fire.map.json">MapLibre</a> <a href="https://cholmes.github.io/cng-map-spec-demos/deckgl/?map=https%3A%2F%2Fcholmes.github.io%2Fcng-map-spec%2Fsamples%2Fring-of-fire.map.json">deck.gl</a> <a href="https://cholmes.github.io/cng-map-spec-demos/openlayers/?map=https%3A%2F%2Fcholmes.github.io%2Fcng-map-spec%2Fsamples%2Fring-of-fire.map.json">OpenLayers</a> <a href="https://cholmes.github.io/cng-map-spec-demos/rustgis/?project=https%3A%2F%2Fcholmes.github.io%2Fcng-map-spec%2Fsamples%2Fring-of-fire.map.json">RustGIS</a></div>
       </div>
       <div class="sample">
         <div class="head"><strong>A Sentinel-2 scene, read by range request</strong></div>
         <p>A Cloud-Optimized GeoTIFF in UTM zone 36N, reprojected on the fly straight from object storage.</p>
         <div class="urlrow"><code>https://cholmes.github.io/cng-map-spec/samples/sentinel-2-cog.map.json</code><button data-url="https://cholmes.github.io/cng-map-spec/samples/sentinel-2-cog.map.json">Copy</button></div>
+        <div class="openrow">Open in: <a href="https://cholmes.github.io/cng-map-spec-demos/geolibre/?plugin=cng-map&amp;data=https%3A%2F%2Fcholmes.github.io%2Fcng-map-spec%2Fsamples%2Fsentinel-2-cog.map.json&amp;dataType=cng-map">GeoLibre</a> <a href="https://cholmes.github.io/cng-map-spec-demos/remix/?map=https%3A%2F%2Fcholmes.github.io%2Fcng-map-spec%2Fsamples%2Fsentinel-2-cog.map.json">remix</a> <a href="https://cholmes.github.io/cng-map-spec-demos/maplibre/?map=https%3A%2F%2Fcholmes.github.io%2Fcng-map-spec%2Fsamples%2Fsentinel-2-cog.map.json">MapLibre</a> <a href="https://cholmes.github.io/cng-map-spec-demos/deckgl/?map=https%3A%2F%2Fcholmes.github.io%2Fcng-map-spec%2Fsamples%2Fsentinel-2-cog.map.json">deck.gl</a> <a href="https://cholmes.github.io/cng-map-spec-demos/openlayers/?map=https%3A%2F%2Fcholmes.github.io%2Fcng-map-spec%2Fsamples%2Fsentinel-2-cog.map.json">OpenLayers</a> <a href="https://cholmes.github.io/cng-map-spec-demos/rustgis/?project=https%3A%2F%2Fcholmes.github.io%2Fcng-map-spec%2Fsamples%2Fsentinel-2-cog.map.json">RustGIS</a></div>
       </div>
       <div class="sample">
         <div class="head"><strong>Coffee in the East Village</strong></div>
         <p>Cafes from All The Places, over a light basemap.</p>
         <div class="urlrow"><code>https://cholmes.github.io/cng-map-spec/samples/simple.map.json</code><button data-url="https://cholmes.github.io/cng-map-spec/samples/simple.map.json">Copy</button></div>
+        <div class="openrow">Open in: <a href="https://cholmes.github.io/cng-map-spec-demos/geolibre/?plugin=cng-map&amp;data=https%3A%2F%2Fcholmes.github.io%2Fcng-map-spec%2Fsamples%2Fsimple.map.json&amp;dataType=cng-map">GeoLibre</a> <a href="https://cholmes.github.io/cng-map-spec-demos/remix/?map=https%3A%2F%2Fcholmes.github.io%2Fcng-map-spec%2Fsamples%2Fsimple.map.json">remix</a> <a href="https://cholmes.github.io/cng-map-spec-demos/maplibre/?map=https%3A%2F%2Fcholmes.github.io%2Fcng-map-spec%2Fsamples%2Fsimple.map.json">MapLibre</a> <a href="https://cholmes.github.io/cng-map-spec-demos/deckgl/?map=https%3A%2F%2Fcholmes.github.io%2Fcng-map-spec%2Fsamples%2Fsimple.map.json">deck.gl</a> <a href="https://cholmes.github.io/cng-map-spec-demos/openlayers/?map=https%3A%2F%2Fcholmes.github.io%2Fcng-map-spec%2Fsamples%2Fsimple.map.json">OpenLayers</a> <a href="https://cholmes.github.io/cng-map-spec-demos/rustgis/?project=https%3A%2F%2Fcholmes.github.io%2Fcng-map-spec%2Fsamples%2Fsimple.map.json">RustGIS</a></div>
       </div>
       <div class="sample">
         <div class="head"><strong>Alternate deliveries: a broken primary source falls back</strong></div>
         <p>The layer&#x27;s `source` is a deliberately unreachable PMTiles archive (a 404).</p>
         <div class="urlrow"><code>https://cholmes.github.io/cng-map-spec/samples/source-alternates.map.json</code><button data-url="https://cholmes.github.io/cng-map-spec/samples/source-alternates.map.json">Copy</button></div>
+        <div class="openrow">Open in: <a href="https://cholmes.github.io/cng-map-spec-demos/geolibre/?plugin=cng-map&amp;data=https%3A%2F%2Fcholmes.github.io%2Fcng-map-spec%2Fsamples%2Fsource-alternates.map.json&amp;dataType=cng-map">GeoLibre</a> <a href="https://cholmes.github.io/cng-map-spec-demos/remix/?map=https%3A%2F%2Fcholmes.github.io%2Fcng-map-spec%2Fsamples%2Fsource-alternates.map.json">remix</a> <a href="https://cholmes.github.io/cng-map-spec-demos/maplibre/?map=https%3A%2F%2Fcholmes.github.io%2Fcng-map-spec%2Fsamples%2Fsource-alternates.map.json">MapLibre</a> <a href="https://cholmes.github.io/cng-map-spec-demos/deckgl/?map=https%3A%2F%2Fcholmes.github.io%2Fcng-map-spec%2Fsamples%2Fsource-alternates.map.json">deck.gl</a> <a href="https://cholmes.github.io/cng-map-spec-demos/openlayers/?map=https%3A%2F%2Fcholmes.github.io%2Fcng-map-spec%2Fsamples%2Fsource-alternates.map.json">OpenLayers</a> <a href="https://cholmes.github.io/cng-map-spec-demos/rustgis/?project=https%3A%2F%2Fcholmes.github.io%2Fcng-map-spec%2Fsamples%2Fsource-alternates.map.json">RustGIS</a></div>
       </div>
       <div class="sample">
         <div class="head"><strong>Every store locator on Earth</strong></div>
         <p>A weekly All The Places run as vector tiles, drawn with the publisher&#x27;s stylesheet: one colour per category.</p>
         <div class="urlrow"><code>https://cholmes.github.io/cng-map-spec/samples/store-locators.map.json</code><button data-url="https://cholmes.github.io/cng-map-spec/samples/store-locators.map.json">Copy</button></div>
+        <div class="openrow">Open in: <a href="https://cholmes.github.io/cng-map-spec-demos/geolibre/?plugin=cng-map&amp;data=https%3A%2F%2Fcholmes.github.io%2Fcng-map-spec%2Fsamples%2Fstore-locators.map.json&amp;dataType=cng-map">GeoLibre</a> <a href="https://cholmes.github.io/cng-map-spec-demos/remix/?map=https%3A%2F%2Fcholmes.github.io%2Fcng-map-spec%2Fsamples%2Fstore-locators.map.json">remix</a> <a href="https://cholmes.github.io/cng-map-spec-demos/maplibre/?map=https%3A%2F%2Fcholmes.github.io%2Fcng-map-spec%2Fsamples%2Fstore-locators.map.json">MapLibre</a> <a href="https://cholmes.github.io/cng-map-spec-demos/deckgl/?map=https%3A%2F%2Fcholmes.github.io%2Fcng-map-spec%2Fsamples%2Fstore-locators.map.json">deck.gl</a> <a href="https://cholmes.github.io/cng-map-spec-demos/openlayers/?map=https%3A%2F%2Fcholmes.github.io%2Fcng-map-spec%2Fsamples%2Fstore-locators.map.json">OpenLayers</a> <a href="https://cholmes.github.io/cng-map-spec-demos/rustgis/?project=https%3A%2F%2Fcholmes.github.io%2Fcng-map-spec%2Fsamples%2Fstore-locators.map.json">RustGIS</a></div>
       </div>
       <div class="sample">
         <div class="head"><strong>US counties, straight from a file</strong></div>
         <p>A FlatGeobuf file read in the browser and drawn with an inline style.</p>
         <div class="urlrow"><code>https://cholmes.github.io/cng-map-spec/samples/us-counties.map.json</code><button data-url="https://cholmes.github.io/cng-map-spec/samples/us-counties.map.json">Copy</button></div>
+        <div class="openrow">Open in: <a href="https://cholmes.github.io/cng-map-spec-demos/geolibre/?plugin=cng-map&amp;data=https%3A%2F%2Fcholmes.github.io%2Fcng-map-spec%2Fsamples%2Fus-counties.map.json&amp;dataType=cng-map">GeoLibre</a> <a href="https://cholmes.github.io/cng-map-spec-demos/remix/?map=https%3A%2F%2Fcholmes.github.io%2Fcng-map-spec%2Fsamples%2Fus-counties.map.json">remix</a> <a href="https://cholmes.github.io/cng-map-spec-demos/maplibre/?map=https%3A%2F%2Fcholmes.github.io%2Fcng-map-spec%2Fsamples%2Fus-counties.map.json">MapLibre</a> <a href="https://cholmes.github.io/cng-map-spec-demos/deckgl/?map=https%3A%2F%2Fcholmes.github.io%2Fcng-map-spec%2Fsamples%2Fus-counties.map.json">deck.gl</a> <a href="https://cholmes.github.io/cng-map-spec-demos/openlayers/?map=https%3A%2F%2Fcholmes.github.io%2Fcng-map-spec%2Fsamples%2Fus-counties.map.json">OpenLayers</a> <a href="https://cholmes.github.io/cng-map-spec-demos/rustgis/?project=https%3A%2F%2Fcholmes.github.io%2Fcng-map-spec%2Fsamples%2Fus-counties.map.json">RustGIS</a></div>
       </div>
       <div class="sample">
         <div class="head"><strong>What a household makes, county by county</strong></div>
         <p>Median household income from the American Community Survey, every US county.</p>
         <div class="urlrow"><code>https://cholmes.github.io/cng-map-spec/samples/us-county-income.map.json</code><button data-url="https://cholmes.github.io/cng-map-spec/samples/us-county-income.map.json">Copy</button></div>
+        <div class="openrow">Open in: <a href="https://cholmes.github.io/cng-map-spec-demos/geolibre/?plugin=cng-map&amp;data=https%3A%2F%2Fcholmes.github.io%2Fcng-map-spec%2Fsamples%2Fus-county-income.map.json&amp;dataType=cng-map">GeoLibre</a> <a href="https://cholmes.github.io/cng-map-spec-demos/remix/?map=https%3A%2F%2Fcholmes.github.io%2Fcng-map-spec%2Fsamples%2Fus-county-income.map.json">remix</a> <a href="https://cholmes.github.io/cng-map-spec-demos/maplibre/?map=https%3A%2F%2Fcholmes.github.io%2Fcng-map-spec%2Fsamples%2Fus-county-income.map.json">MapLibre</a> <a href="https://cholmes.github.io/cng-map-spec-demos/deckgl/?map=https%3A%2F%2Fcholmes.github.io%2Fcng-map-spec%2Fsamples%2Fus-county-income.map.json">deck.gl</a> <a href="https://cholmes.github.io/cng-map-spec-demos/openlayers/?map=https%3A%2F%2Fcholmes.github.io%2Fcng-map-spec%2Fsamples%2Fus-county-income.map.json">OpenLayers</a> <a href="https://cholmes.github.io/cng-map-spec-demos/rustgis/?project=https%3A%2F%2Fcholmes.github.io%2Fcng-map-spec%2Fsamples%2Fus-county-income.map.json">RustGIS</a></div>
       </div>
       <div class="sample">
         <div class="head"><strong>FlatGeobuf + GeoParquet, read directly in the browser</strong></div>
         <p>A `flatgeobuf` countries file (its packed R-tree answers a bbox-scoped range request, so a client never downloads the whole file) and a `geoparquet` excerpt, t…</p>
         <div class="urlrow"><code>https://cholmes.github.io/cng-map-spec/samples/vector-files.map.json</code><button data-url="https://cholmes.github.io/cng-map-spec/samples/vector-files.map.json">Copy</button></div>
+        <div class="openrow">Open in: <a href="https://cholmes.github.io/cng-map-spec-demos/geolibre/?plugin=cng-map&amp;data=https%3A%2F%2Fcholmes.github.io%2Fcng-map-spec%2Fsamples%2Fvector-files.map.json&amp;dataType=cng-map">GeoLibre</a> <a href="https://cholmes.github.io/cng-map-spec-demos/remix/?map=https%3A%2F%2Fcholmes.github.io%2Fcng-map-spec%2Fsamples%2Fvector-files.map.json">remix</a> <a href="https://cholmes.github.io/cng-map-spec-demos/maplibre/?map=https%3A%2F%2Fcholmes.github.io%2Fcng-map-spec%2Fsamples%2Fvector-files.map.json">MapLibre</a> <a href="https://cholmes.github.io/cng-map-spec-demos/deckgl/?map=https%3A%2F%2Fcholmes.github.io%2Fcng-map-spec%2Fsamples%2Fvector-files.map.json">deck.gl</a> <a href="https://cholmes.github.io/cng-map-spec-demos/openlayers/?map=https%3A%2F%2Fcholmes.github.io%2Fcng-map-spec%2Fsamples%2Fvector-files.map.json">OpenLayers</a> <a href="https://cholmes.github.io/cng-map-spec-demos/rustgis/?project=https%3A%2F%2Fcholmes.github.io%2Fcng-map-spec%2Fsamples%2Fvector-files.map.json">RustGIS</a></div>
       </div>
       <div class="sample">
         <div class="head"><strong>WMS + WMTS alternate base imagery</strong></div>
         <p>Two classic OGC services: a `wmts` source built from a real GetCapabilities document (USGS National Map imagery) and a `wms` (terrestris&#x27; public OSM-WMS), in a…</p>
         <div class="urlrow"><code>https://cholmes.github.io/cng-map-spec/samples/wms-wmts.map.json</code><button data-url="https://cholmes.github.io/cng-map-spec/samples/wms-wmts.map.json">Copy</button></div>
+        <div class="openrow">Open in: <a href="https://cholmes.github.io/cng-map-spec-demos/geolibre/?plugin=cng-map&amp;data=https%3A%2F%2Fcholmes.github.io%2Fcng-map-spec%2Fsamples%2Fwms-wmts.map.json&amp;dataType=cng-map">GeoLibre</a> <a href="https://cholmes.github.io/cng-map-spec-demos/remix/?map=https%3A%2F%2Fcholmes.github.io%2Fcng-map-spec%2Fsamples%2Fwms-wmts.map.json">remix</a> <a href="https://cholmes.github.io/cng-map-spec-demos/maplibre/?map=https%3A%2F%2Fcholmes.github.io%2Fcng-map-spec%2Fsamples%2Fwms-wmts.map.json">MapLibre</a> <a href="https://cholmes.github.io/cng-map-spec-demos/deckgl/?map=https%3A%2F%2Fcholmes.github.io%2Fcng-map-spec%2Fsamples%2Fwms-wmts.map.json">deck.gl</a> <a href="https://cholmes.github.io/cng-map-spec-demos/openlayers/?map=https%3A%2F%2Fcholmes.github.io%2Fcng-map-spec%2Fsamples%2Fwms-wmts.map.json">OpenLayers</a> <a href="https://cholmes.github.io/cng-map-spec-demos/rustgis/?project=https%3A%2F%2Fcholmes.github.io%2Fcng-map-spec%2Fsamples%2Fwms-wmts.map.json">RustGIS</a></div>
       </div>
       <div class="sample">
         <div class="head"><strong>The world&#x27;s land cover</strong></div>
         <p>ESA WorldCover 2021: eleven land-cover classes mapped globally at 10 m from Sentinel-1 and Sentinel-2.</p>
         <div class="urlrow"><code>https://cholmes.github.io/cng-map-spec/samples/world-land-cover.map.json</code><button data-url="https://cholmes.github.io/cng-map-spec/samples/world-land-cover.map.json">Copy</button></div>
-      </div>
-    <h2>Built in the demos</h2>
-      <div class="sample">
-        <div class="head"><strong>Hurricane Melissa over Jamaica</strong></div>
-        <p>The Hurricane Melissa map restyled onto the Portolan Paper basemap.</p>
-        <div class="urlrow"><code>https://cholmes.github.io/cng-map-spec-demos/melissa-paper.map.json</code><button data-url="https://cholmes.github.io/cng-map-spec-demos/melissa-paper.map.json">Copy</button></div>
-      </div>
-      <div class="sample">
-        <div class="head"><strong>Jamaica, on paper</strong></div>
-        <p>A nearly empty map: just the paper basemap over Jamaica, ready to build on.</p>
-        <div class="urlrow"><code>https://cholmes.github.io/cng-map-spec-demos/paper-starter.map.json</code><button data-url="https://cholmes.github.io/cng-map-spec-demos/paper-starter.map.json">Copy</button></div>
-      </div>
-      <div class="sample">
-        <div class="head"><strong>Jamaica, on paper</strong></div>
-        <p>The starter map after GeoLibre added and styled the parishes and the storm track.</p>
-        <div class="urlrow"><code>https://cholmes.github.io/cng-map-spec-demos/paper-built.map.json</code><button data-url="https://cholmes.github.io/cng-map-spec-demos/paper-built.map.json">Copy</button></div>
-      </div>
-      <div class="sample">
-        <div class="head"><strong>Jamaica, on paper</strong></div>
-        <p>The built map after the remix client added the predicted building damage layer.</p>
-        <div class="urlrow"><code>https://cholmes.github.io/cng-map-spec-demos/paper-final.map.json</code><button data-url="https://cholmes.github.io/cng-map-spec-demos/paper-final.map.json">Copy</button></div>
-      </div>
-      <div class="sample">
-        <div class="head"><strong>Hurricane Melissa over Jamaica (remix)</strong></div>
-        <p>A remixed variant of the Hurricane Melissa map.</p>
-        <div class="urlrow"><code>https://cholmes.github.io/cng-map-spec-demos/melissa-remix.map.json</code><button data-url="https://cholmes.github.io/cng-map-spec-demos/melissa-remix.map.json">Copy</button></div>
+        <div class="openrow">Open in: <a href="https://cholmes.github.io/cng-map-spec-demos/geolibre/?plugin=cng-map&amp;data=https%3A%2F%2Fcholmes.github.io%2Fcng-map-spec%2Fsamples%2Fworld-land-cover.map.json&amp;dataType=cng-map">GeoLibre</a> <a href="https://cholmes.github.io/cng-map-spec-demos/remix/?map=https%3A%2F%2Fcholmes.github.io%2Fcng-map-spec%2Fsamples%2Fworld-land-cover.map.json">remix</a> <a href="https://cholmes.github.io/cng-map-spec-demos/maplibre/?map=https%3A%2F%2Fcholmes.github.io%2Fcng-map-spec%2Fsamples%2Fworld-land-cover.map.json">MapLibre</a> <a href="https://cholmes.github.io/cng-map-spec-demos/deckgl/?map=https%3A%2F%2Fcholmes.github.io%2Fcng-map-spec%2Fsamples%2Fworld-land-cover.map.json">deck.gl</a> <a href="https://cholmes.github.io/cng-map-spec-demos/openlayers/?map=https%3A%2F%2Fcholmes.github.io%2Fcng-map-spec%2Fsamples%2Fworld-land-cover.map.json">OpenLayers</a> <a href="https://cholmes.github.io/cng-map-spec-demos/rustgis/?project=https%3A%2F%2Fcholmes.github.io%2Fcng-map-spec%2Fsamples%2Fworld-land-cover.map.json">RustGIS</a></div>
       </div>
     <script>
       document.querySelectorAll('.urlrow button').forEach((b) => {
