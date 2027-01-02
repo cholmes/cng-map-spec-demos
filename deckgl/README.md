@@ -420,8 +420,10 @@ uniform update end to end means diffing the source object, not the document.
 ### The `maplibre:` vendor extension
 
 Because the basemap *is* a MapLibre map here, `maplibre:light`, `maplibre:sky`
-and `maplibre:transition` apply in full. `maplibre:terrain` and
-`maplibre:projection` do not survive the renderer split (friction #3).
+and `maplibre:transition` apply in full, and so does
+`maplibre:projection: globe` above about zoom 6. `maplibre:terrain` is applied
+only to a document with no drawable overlay: deck.gl cannot drape, and a
+raised basemap hides every overlay (friction #3).
 `maplibre:paint-overrides` applies to vector layers (merged over paint, with
 `*-opacity` replacing rather than compounding `opacity`) but is **dropped** for
 raster layers, where only `opacity` reaches a `BitmapLayer`.
@@ -504,15 +506,21 @@ approximated outside MapLibre, so publishers can prefer `step` over
 
 **3. `maplibre:terrain` has no defined relationship to overlays.** (maplibre
 extension, Terrain Object.) The extension says terrain has "its own elevation
-source" and leaves it there. Measured here: in interleaved mode, enabling
-terrain makes **every deck.gl overlay vanish** — not float, *vanish*. In
-overlaid mode they draw but flat, visibly offset from the draped basemap.
-Either way a document combining `maplibre:terrain` with overlays does not
-render as authored. *Decision:* apply terrain and emit a loud diagnostic.
-*Suggestion:* the extension should state that terrain affects the basemap only
-and that overlay draping is renderer-defined — otherwise a MapLibre-authored
-map silently loses its overlays elsewhere. The same applies to
-`maplibre:projection: globe`, which breaks camera registration entirely.
+source" and leaves it there. Measured here: deck.gl draws every overlay at
+elevation 0 and cannot drape onto MapLibre's DEM mesh, so the raised basemap
+occludes them. Over the Alps the mesh stands kilometres above sea level and at
+the document's pitch of 65 **every overlay is hidden**. Looking straight down
+they reappear, which is the tell: the overlays are drawn, just buried. No
+overlay prop fixes it (depth test, billboarding, extensions) because the
+positions themselves are at sea level. *Decision:* when deck.gl has anything
+to draw, leave terrain off, draw the authored overlays over the authored
+basemap, flat, and report `maplibre:terrain` as `approximated`. A document
+with no drawable overlay gets the terrain in full. *Suggestion:* the extension
+should state that terrain affects the basemap only and that overlay draping is
+renderer-defined, otherwise a MapLibre-authored map silently loses its
+overlays elsewhere. `maplibre:projection: globe` is milder: MapLibre's globe
+agrees with the overlay's Web Mercator camera from about zoom 6 up, and only
+drifts below that.
 
 **4. `slot` is binary, not best-effort.** See
 [the slot measurement](#the-slot-measurement). The Known-gaps entry frames the

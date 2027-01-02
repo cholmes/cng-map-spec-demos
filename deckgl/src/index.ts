@@ -273,11 +273,9 @@ export async function applyMapDocument(
   delete (basemap.style as Record<string, unknown>).__terrain;
 
   await setStyleAndWait(map, basemap.style);
-  if (terrain) {
-    const t = terrain as { source: Record<string, unknown>; exaggeration?: number };
-    map.addSource('cng-terrain-dem', t.source as never);
-    map.setTerrain({ source: 'cng-terrain-dem', exaggeration: t.exaggeration ?? 1 });
-  }
+  // Terrain is decided after step 2: whether it can be honoured depends on
+  // whether deck.gl ends up with anything to draw. See `applyTerrain` below.
+  map.setTerrain(null);
 
   diagnostics.push(...placementDiagnostics(doc, interleaved, basemap.labelBoundaryLayerId));
 
@@ -414,6 +412,49 @@ export async function applyMapDocument(
       styleLayers,
       visible: visibility.get(layer.id) ?? true
     });
+  }
+
+  /*
+   * ---- terrain, now that we know what deck.gl will draw ----
+   *
+   * MapLibre can raise the basemap onto a DEM mesh, but deck.gl draws every
+   * overlay at elevation 0 and has no way to drape onto that mesh. Measured
+   * here: with terrain on over the Alps at pitch 60, the mesh stands kilometres
+   * above the overlays and hides all of them; nothing the overlay props can say
+   * (depth test, billboarding, extensions) puts them back where they belong,
+   * because the positions themselves are at sea level. Flat and faithful beats
+   * 3D with the document's own layers missing.
+   *
+   * So terrain is applied only when deck.gl has nothing to bury: a document
+   * with no drawable overlay gets its 3D basemap in full.
+   */
+  if (terrain) {
+    const t = terrain as { source: Record<string, unknown>; exaggeration?: number };
+    const drawn = prepared.filter((p) => p.visible && p.resolved.kind !== 'unsupported');
+    if (drawn.length === 0) {
+      if (!map.getSource('cng-terrain-dem')) map.addSource('cng-terrain-dem', t.source as never);
+      map.setTerrain({ source: 'cng-terrain-dem', exaggeration: t.exaggeration ?? 1 });
+      diagnostics.push({
+        scope: 'map',
+        kind: 'loaded',
+        construct: 'maplibre:terrain',
+        message:
+          'terrain is applied to the MapLibre basemap. This document has no overlay for ' +
+          'deck.gl to draw, so there is nothing the mesh can hide.'
+      });
+    } else {
+      diagnostics.push({
+        scope: 'map',
+        kind: 'approximated',
+        construct: 'maplibre:terrain',
+        message:
+          'the basemap is drawn flat: terrain is not enabled. deck.gl draws every overlay at ' +
+          'elevation 0 and cannot drape onto MapLibre`s DEM mesh, so with terrain on the raised ' +
+          'basemap hides them. Measured here over the Alps at pitch 60: every overlay gone. ' +
+          'This client keeps the document`s layers and drops the 3D; the basemap is the ' +
+          'authored one, flat. A document with no overlays does get the terrain.'
+      });
+    }
   }
 
   // The basemap is drawn by MapLibre, outside deck.gl's picking pass, and

@@ -80,7 +80,16 @@ export function isLegacyFilter(f: unknown): boolean {
   if (typeof op !== 'string') return false;
   if (LEGACY_ONLY.has(op)) return true;
   if (op === 'has') return typeof f[1] === 'string';
-  if (op === 'in') return f.length > 2 || typeof f[1] === 'string';
+  /*
+   * `in` is the one operator both syntaxes spell with the same name and a
+   * compatible arity, so MapLibre reads it by shape: it is an *expression*
+   * when it has at least three elements and either the needle is not a bare
+   * string (`["in", ["get", "class"], ["literal", […]]]`) or the haystack is
+   * an array. Anything else is the legacy `["in", key, v1, v2, …]`. Counting
+   * elements alone calls the modern three-element form legacy, and converting
+   * it wraps the needle expression in another `get`, which matches nothing.
+   */
+  if (op === 'in') return !(f.length >= 3 && (typeof f[1] !== 'string' || Array.isArray(f[2])));
   if (LEGACY_COMPARISON.has(op)) return typeof f[1] === 'string';
   if (op === 'all' || op === 'any') return f.slice(1).some(isLegacyFilter);
   return false;

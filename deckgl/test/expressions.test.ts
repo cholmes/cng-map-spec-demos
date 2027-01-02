@@ -203,6 +203,23 @@ describe('legacy filter syntax', () => {
     expect(isLegacyFilter(['all', ['==', 'a', 1]])).toBe(true);
   });
 
+  it('tells the two spellings of `in` apart by shape, not by length', () => {
+    // Legacy: a bare key, then the values.
+    expect(isLegacyFilter(['in', 'class', 'path'])).toBe(true);
+    expect(isLegacyFilter(['in', 'class', 'path', 'track'])).toBe(true);
+    expect(isLegacyFilter(['in', 'class'])).toBe(true);
+    // Expression: an expression needle, or an array haystack.
+    expect(isLegacyFilter(['in', ['get', 'class'], ['literal', ['path']]])).toBe(false);
+    expect(isLegacyFilter(['in', 'path', ['literal', ['path', 'track']]])).toBe(false);
+  });
+
+  it('keeps a three-element `in` expression working as a filter', () => {
+    const c = compile(['in', ['get', 'class'], ['literal', ['path', 'track']]]);
+    expect(c.eval(f({ class: 'path' }), 0)).toBe(true);
+    expect(c.eval(f({ class: 'track' }), 0)).toBe(true);
+    expect(c.eval(f({ class: 'motorway' }), 0)).toBe(false);
+  });
+
   it('converts $type and $id', () => {
     expect(convertLegacyFilter(['==', '$type', 'Polygon'])).toEqual([
       '==',

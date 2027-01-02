@@ -395,8 +395,9 @@ function attachAttribution(style: Record<string, unknown>, attribution: string):
 
 /**
  * The `maplibre:` vendor extension, Map scope. Because the basemap really is
- * a MapLibre map here, this implementation can honour terrain, sky, light and
- * the globe projection in full, even though every overlay is drawn by deck.gl.
+ * a MapLibre map here, this implementation can honour sky, light and the globe
+ * projection in full, even though every overlay is drawn by deck.gl. Terrain
+ * is the exception: see the terrain block in index.ts.
  */
 function applyMapLibreExtension(doc: MapDocument, diagnostics: Diagnostic[]): Record<string, unknown> {
   const out: Record<string, unknown> = {};
@@ -414,30 +415,18 @@ function applyMapLibreExtension(doc: MapDocument, diagnostics: Diagnostic[]): Re
   if (doc['maplibre:sky']) out.sky = doc['maplibre:sky'];
   if (doc['maplibre:projection']) out.projection = doc['maplibre:projection'];
   if (doc['maplibre:transition']) out.transition = doc['maplibre:transition'];
-  if (doc['maplibre:terrain']) {
-    const t = doc['maplibre:terrain'];
-    out.__terrain = t;
-    diagnostics.push({
-      scope: 'map',
-      kind: 'approximated',
-      construct: 'maplibre:terrain',
-      message:
-        'terrain is applied to the MapLibre basemap, but deck.gl does not drape over it. ' +
-        'Measured in this implementation: in INTERLEAVED mode, enabling terrain makes every ' +
-        'deck.gl overlay vanish — they are not drawn at all. In OVERLAID mode they are drawn, ' +
-        'but flat on the ellipsoid, so they sit visibly offset from the draped basemap. Either ' +
-        'way a map document combining `maplibre:terrain` with overlays does not render as ' +
-        'authored here. This is the sharpest cost of splitting the renderers.'
-    });
-  }
+  // Whether terrain can be honoured depends on what deck.gl ends up drawing,
+  // which is not known yet: the decision and its diagnostic live in index.ts.
+  if (doc['maplibre:terrain']) out.__terrain = doc['maplibre:terrain'];
   if (doc['maplibre:projection'] && (doc['maplibre:projection'] as { type?: string }).type === 'globe') {
     diagnostics.push({
       scope: 'map',
       kind: 'approximated',
       construct: 'maplibre:projection globe',
       message:
-        'the basemap renders on a globe but deck.gl`s MapboxOverlay shares a Web Mercator ' +
-        'camera, so overlays do not register with the basemap. Use a flat projection.'
+        'the basemap renders on a globe, but deck.gl`s MapboxOverlay shares a Web Mercator ' +
+        'camera. MapLibre`s globe matches Web Mercator from about zoom 6 up, so overlays ' +
+        'register there; zoomed out past that the basemap curves away from them and they drift.'
     });
   }
   return out;
