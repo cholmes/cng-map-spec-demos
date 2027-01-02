@@ -14,10 +14,10 @@
   ],
   "view": {
     "center": [
-      12.4964,
-      41.9028
+      12.4924,
+      41.8902
     ],
-    "zoom": 12
+    "zoom": 16
   },
   "extent": {
     "bbox": [
@@ -105,6 +105,12 @@
           "ESPONENTE",
           "NOME_COMUNE",
           "CODICE_ISTAT"
+        ]
+      },
+      "tooltip": {
+        "attributes": [
+          "ODONIMO",
+          "CIVICO"
         ]
       },
       "bbox": [
