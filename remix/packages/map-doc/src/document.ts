@@ -233,6 +233,8 @@ const REPRESENTED_DOC = new Set([
   'projection', 'basemap', 'layers', 'groups', 'legend', 'links',
   // Managed, not carried: declareExtensions() rewrites it on every export.
   'extensions',
+  // The maplibre vendor extension's map-level fields, honoured by the engine.
+  'maplibre:terrain', 'maplibre:sky', 'maplibre:light', 'maplibre:projection', 'maplibre:transition',
 ]);
 
 /** Layer fields this client represents. `description` is notably absent. */

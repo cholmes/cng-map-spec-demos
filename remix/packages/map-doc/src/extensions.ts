@@ -15,7 +15,7 @@ export const EXTENSION_BASE = 'https://cholmes.github.io/cng-map-spec/extensions
 export const extensionUri = (name: string): string => `${EXTENSION_BASE}${name}/schema.json`;
 
 /** Official extensions whose use this library can detect from document fields. */
-export const DETECTABLE_EXTENSIONS = ['styles', 'legends', 'popups', 'groups', 'projections', 'provenance', 'alternates', 'ogc-services', 'controls'] as const;
+export const DETECTABLE_EXTENSIONS = ['styles', 'legends', 'popups', 'groups', 'projections', 'provenance', 'alternates', 'ogc-services', 'controls', 'maplibre'] as const;
 
 export type DetectableExtension = (typeof DETECTABLE_EXTENSIONS)[number];
 
@@ -25,7 +25,9 @@ export type DetectableExtension = (typeof DETECTABLE_EXTENSIONS)[number];
  * for `projections` it reads the fields and reports a non-Web-Mercator
  * display projection `approximated` at map level — the extension's required
  * fallback for a display-only client, so the identifier is recognized, not
- * unknown.
+ * unknown. The `maplibre` vendor extension is implemented at map level
+ * (terrain, sky, light, projection, transition); the layer-level
+ * `maplibre:paint-overrides` is carried and reported, not applied.
  */
 export const IMPLEMENTED_EXTENSIONS: ReadonlySet<string> = new Set(DETECTABLE_EXTENSIONS.map(extensionUri));
 
@@ -66,6 +68,9 @@ export function detectExtensions(doc: MapDocument): string[] {
     alternates: srcs.some((s) => Array.isArray(s.alternates) || s.purpose !== undefined),
     'ogc-services': srcs.some((s) => s.type === 'wms' || s.type === 'wmts'),
     controls: doc.interaction !== undefined,
+    // A vendor extension owns a prefix rather than field names, so any
+    // `maplibre:` key on the map or a layer counts.
+    maplibre: Object.keys(doc).some((k) => k.startsWith('maplibre:')) || layers.some((l) => Object.keys(l).some((k) => k.startsWith('maplibre:'))),
   };
   return DETECTABLE_EXTENSIONS.filter((name) => used[name]).map(extensionUri);
 }

@@ -348,3 +348,18 @@ test('a document this client fully represents carries nothing', () => {
   };
   assert.deepEqual(carriedFieldNotes(doc), []);
 });
+
+test('the maplibre map-level fields are honoured, not carried; paint-overrides on a layer still is', () => {
+  const doc: MapDocument = {
+    ...base(),
+    'maplibre:terrain': { source: { type: 'raster-dem', tiles: ['https://x/{z}/{x}/{y}.webp'] }, exaggeration: 1.3 },
+    'maplibre:sky': { 'sky-color': '#0a1a3c' },
+    'maplibre:light': { anchor: 'map' },
+    'maplibre:projection': { type: 'globe' },
+    'maplibre:transition': { duration: 300 },
+    layers: [{ id: 'a', source: { type: 'xyz', href: 'https://x/{z}/{x}/{y}.png' }, 'maplibre:paint-overrides': { 'raster-resampling': 'nearest' } }],
+  };
+  const notes = carriedFieldNotes(doc);
+  assert.equal(notes.some((n) => n.includes('maplibre:terrain') || n.includes('maplibre:sky') || n.includes('maplibre:light') || n.includes('maplibre:projection') || n.includes('maplibre:transition')), false);
+  assert.ok(notes.some((n) => n.includes('`maplibre:paint-overrides` on 1 layer')));
+});

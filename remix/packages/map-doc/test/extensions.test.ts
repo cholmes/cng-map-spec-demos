@@ -40,6 +40,25 @@ test('detectExtensions: source crs counts as projections; highlight as popups; p
   assert.deepEqual(detectExtensions(doc), ['popups', 'projections', 'provenance'].map(extensionUri));
 });
 
+test('detectExtensions: any maplibre-prefixed field, on the map or a layer, counts as the maplibre extension', () => {
+  const doc = base();
+  doc['maplibre:terrain'] = { source: { type: 'raster-dem', tiles: ['https://x.example/{z}/{x}/{y}.webp'] }, exaggeration: 1.3 };
+  assert.deepEqual(detectExtensions(doc), [extensionUri('maplibre')]);
+  const layered = base();
+  layered.layers = [{ id: 'a', source: { type: 'xyz', href: 'https://x.example/{z}/{x}/{y}.png' }, 'maplibre:paint-overrides': { 'raster-resampling': 'nearest' } }];
+  assert.deepEqual(detectExtensions(layered), [extensionUri('maplibre')]);
+});
+
+test('declareExtensions: keeps the maplibre identifier while its fields are present, drops it when they go', () => {
+  const doc = base();
+  doc.extensions = [extensionUri('maplibre')];
+  doc['maplibre:projection'] = { type: 'globe' };
+  assert.deepEqual(declareExtensions(doc).extensions, [extensionUri('maplibre')]);
+  const bare = base();
+  bare.extensions = [extensionUri('maplibre')];
+  assert.equal(declareExtensions(bare).extensions, undefined);
+});
+
 test('declareExtensions: writes detected identifiers, preserves foreign entries, drops stale ones', () => {
   const doc = base();
   doc.extensions = ['https://example.com/vendor/schema.json', extensionUri('ogc-services')];

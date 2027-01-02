@@ -51,6 +51,8 @@ import { cogRenderer } from './cog-renderer.ts';
 
 export const LABEL_BOUNDARY_ID = 'cngmap-label-boundary';
 const BOUNDARY_SOURCE = 'cngmap-label-boundary-src';
+/** The raster-dem source `maplibre:terrain` adds; the name is this client's. */
+const TERRAIN_SOURCE = 'cngmap-terrain-dem';
 const FALLBACK_GLYPHS = 'https://tiles.portolan-sdi.org/basemaps/fonts/{fontstack}/{range}.pbf';
 
 /**
@@ -246,6 +248,9 @@ export class MapEngine {
       pitch: initialView?.pitch ?? 0,
       attributionControl: false,
       hash: false,
+      // MapLibre's default maxPitch (60) would clamp an authored view before
+      // the document is even read; terrain documents routinely pitch past it.
+      maxPitch: 85,
       // The spec's `thumbnail` wants a picture of the map, and a WebGL canvas
       // is blank by the time `toDataURL` runs unless the drawing buffer is
       // kept (MapLibre 5 puts it under canvasContextAttributes). Measured on the bundled samples: no visible frame-rate change,
@@ -326,12 +331,15 @@ export class MapEngine {
     }
 
     this.applyCamera(this.plan);
-    this.events.onWarnings?.([...this.plan.warnings, ...this.applyInteraction(doc.interaction)]);
+    this.events.onWarnings?.([...this.plan.warnings, ...this.extensionNotes, ...this.applyInteraction(doc.interaction)]);
 
     // Bottom to top, inside each slot, so the manager's own order matches.
     for (const entry of this.plan.below) await this.addEntry(entry, this.below, epoch);
     for (const entry of this.plan.above) await this.addEntry(entry, this.above, epoch);
     this.applyZoomRanges();
+    if (epoch === this.styleEpoch && this.pendingTerrain) {
+      this.withShadesHidden(() => this.map.setTerrain(this.pendingTerrain as never));
+    }
   }
 
   /**
@@ -386,11 +394,85 @@ export class MapEngine {
     // Remember which layers need their icon names namespaced.
     this.spriteOwners = new Set(layerSprites.length > 1 || basemapSprite ? layerSprites.map((s) => s.layerId) : []);
     this.layerStyleDocs = new Map(plan.entries.map((entry, i) => [entry.layer.id, layerStyles[i]]));
+    this.extensionNotes = this.applyMapLibreExtension(doc, style, plan);
     return style;
   }
 
   private spriteOwners = new Set<string>();
   private layerStyleDocs = new Map<string, Unknown | undefined>();
+  /** Map-level notes from the maplibre: vendor extension, for the warnings channel. */
+  private extensionNotes: string[] = [];
+
+  /**
+   * The `maplibre:` vendor extension's map-level fields — terrain, sky, light,
+   * projection (the globe), transition — written into the style itself rather
+   * than set on the live map, so every re-render (a document switch, a basemap
+   * switch) rebuilds them with the style, and a document without them clears
+   * them the same way.
+   *
+   * A basemap stylesheet's own terrain/sky/light were already stripped when
+   * the style was loaded, so the document's values are the only ones here.
+   */
+  private applyMapLibreExtension(doc: MapDocument, style: StyleSpecification, plan: RenderPlan): string[] {
+    const notes: string[] = [];
+    const obj = (value: unknown): Record<string, unknown> | undefined =>
+      value !== null && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : undefined;
+    const sky = obj(doc['maplibre:sky']);
+    if (sky) style.sky = sky as never;
+    const light = obj(doc['maplibre:light']);
+    if (light) style.light = light as never;
+    const transition = obj(doc['maplibre:transition']);
+    if (transition) style.transition = transition as never;
+    const projection = obj(doc['maplibre:projection']);
+    if (projection) style.projection = projection as never;
+
+    // Terrain is NOT written into the style: MapLibre 5 renders every frame
+    // black when terrain starts against a style that holds a visible
+    // hillshade layer, and it drops every layer added after terrain starts.
+    // So the style only carries the raster-dem source, and render() turns
+    // terrain on once the document's layers are on the map.
+    let terrainOn = false;
+    this.pendingTerrain = null;
+    const terrain = obj(doc['maplibre:terrain']);
+    if (terrain) {
+      const source = obj(terrain['source']);
+      if (source) {
+        style.sources = style.sources ?? {};
+        style.sources[TERRAIN_SOURCE] = { ...source, type: 'raster-dem' } as never;
+        const exaggeration = typeof terrain['exaggeration'] === 'number' ? terrain['exaggeration'] : 1;
+        this.pendingTerrain = { source: TERRAIN_SOURCE, exaggeration };
+        terrainOn = true;
+      } else {
+        notes.push('Approximated: maplibre:terrain has no source object, so terrain stays off.');
+      }
+    }
+
+    // MapLibre 5 does not drape terrain on the globe: both set at once render
+    // the camera lifted but every tile flat (verified against this sample).
+    // Terrain is the visible half of the request, so it wins.
+    if (terrainOn && projection?.['type'] === 'globe') {
+      delete (style as { projection?: unknown }).projection;
+      notes.push('Approximated: this MapLibre build cannot drape terrain on the globe, so the globe projection is dropped in favor of terrain.');
+    }
+
+    // The extension is explicit that terrain affects the basemap only and that
+    // overlay draping is renderer-defined. MapLibre drapes its own style
+    // layers, which is every overlay this engine merges in; the exception is a
+    // cog, composited by deck.gl, whose camera follows neither terrain nor the
+    // globe.
+    const globe = projection?.['type'] === 'globe' && !terrainOn;
+    if (terrainOn || globe) {
+      const cause = [terrainOn ? 'terrain' : undefined, globe ? 'the globe projection' : undefined].filter(Boolean).join(' and ');
+      for (const entry of plan.entries) {
+        if (entry.layer.source.type !== 'cog') continue;
+        this.approximations.set(entry.layer.id, `Approximated: this layer is composited by deck.gl, which does not follow ${cause}; it may sit offset from the draped basemap.`);
+      }
+    }
+    if (plan.entries.some((entry) => obj(entry.layer['maplibre:paint-overrides']))) {
+      notes.push('Approximated: maplibre:paint-overrides is carried, not applied, by this client.');
+    }
+    return notes;
+  }
 
   /** A minimal style around a non-`maplibre-style` basemap source. */
   private async synthesizeBasemapStyle(basemap: Layer): Promise<StyleSpecification> {
@@ -535,6 +617,7 @@ export class MapEngine {
         );
       }
       if (approximations.length) this.approximations.set(layer.id, approximations.join(' '));
+      this.refreshTerrain();
       this.syncStatuses();
     } catch (cause) {
       const current = this.statuses.get(layer.id);
@@ -582,6 +665,50 @@ export class MapEngine {
         `so this layer is drawn from ${which}, a ${next.source.type} the document marks “${next.purpose}”.`,
     );
     await this.attempt(attempt.entry, attempt.manager, attempt.epoch, next, index);
+  }
+
+  /**
+   * MapLibre 5's terrain renders style layers to texture in precomputed
+   * stacks; a layer added after terrain is enabled joins no stack and simply
+   * does not draw. (The extension README's "every overlay vanishes" client
+   * was this one.) Re-setting terrain rebuilds the stacks, so this runs when
+   * a document layer lands on a map whose terrain is already on.
+   */
+  private refreshTerrain(): void {
+    const terrain = this.map.getTerrain();
+    if (!terrain) return;
+    this.withShadesHidden(() => {
+      this.map.setTerrain(null);
+      this.map.setTerrain(terrain);
+    });
+  }
+
+  /** The document's terrain, enabled by render() once its layers are on the map. */
+  private pendingTerrain: { source: string; exaggeration: number } | null = null;
+
+  /**
+   * Run a terrain change with the hillshade layers hidden, revealing them
+   * once the change has drawn. MapLibre 5 renders every frame black when
+   * terrain (re)starts against a visible hillshade layer, wherever it sits
+   * in the stack; a later visibility change does not rebuild the terrain's
+   * render cache, so the shading composes correctly once revealed.
+   */
+  private withShadesHidden(change: () => void): void {
+    const shades = ((this.map.getStyle().layers ?? []) as { id: string; type?: string }[])
+      .filter((l) => l.type === 'hillshade')
+      .map((l) => l.id)
+      .filter((id) => this.map.getLayoutProperty(id, 'visibility') !== 'none');
+    for (const id of shades) this.map.setLayoutProperty(id, 'visibility', 'none');
+    change();
+    if (shades.length) {
+      const epoch = this.styleEpoch;
+      this.map.once('idle', () => {
+        if (epoch !== this.styleEpoch) return;
+        for (const id of shades) {
+          if (this.map.getLayer(id)) this.map.setLayoutProperty(id, 'visibility', 'visible');
+        }
+      });
+    }
   }
 
   private syncStatuses(): void {
@@ -965,6 +1092,7 @@ export class MapEngine {
         },
         { visible: entry.visible, opacity: entry.opacity, ...(position < 0 ? {} : { index: position }) },
       );
+      this.refreshTerrain();
     } catch (cause) {
       this.statuses.set(id, { id, status: 'error', message: (cause as Error).message });
       this.syncStatuses();
