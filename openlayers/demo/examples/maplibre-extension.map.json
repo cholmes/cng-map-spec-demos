@@ -24,16 +24,16 @@
       7.6583,
       45.9763
     ],
-    "zoom": 11,
+    "zoom": 13,
     "bearing": -15,
     "pitch": 65
   },
   "basemap": {
     "id": "basemap",
-    "title": "Liberty",
+    "title": "Liberty with relief",
     "source": {
       "type": "maplibre-style",
-      "href": "https://tiles.openfreemap.org/styles/liberty"
+      "href": "https://cholmes.github.io/cng-map-spec/samples/styles/liberty-hillshade.json"
     }
   },
   "layers": [
